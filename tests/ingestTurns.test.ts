@@ -1,6 +1,7 @@
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { Archive } from '../src/core/archive';
 import { ARRIVAL } from '../src/core/arrival';
+import { compact, rekey } from '../src/core/db';
 import { INGEST_MAX_ROWS, ingestInTurns } from '../src/core/ingestTurns';
 import { ArchiveChanges } from '@shared/archiveChanges';
 import { rawMessage, seedArchive, tempDb } from './helpers';
@@ -12,6 +13,7 @@ import { writeStatement } from '../src/core/writeStatements';
 const CHANNEL = '200000000000000001';
 const START = Date.UTC(2026, 0, 1);
 const ROWS = INGEST_MAX_ROWS * 3 + 1; // Cross three commit boundaries and leave a short final slice.
+const TEMP_STORE_MEMORY = 2;
 const page = () => Array.from({ length: ROWS }, (_, n) => rawMessage(CHANNEL, START + n, `message ${n}`, {
   attachments: [{ id: `file-${n}`, filename: 'file.txt', url: 'https://example.test/file' }],
   embeds: [],
@@ -58,6 +60,20 @@ it('rolls back a failing slice, retains prior notifications, and makes retries i
   db.exec('DROP TRIGGER reject_ingest');
   expect(await archive.ingestMessagesBatched(input, ARRIVAL.import)).toMatchObject({ inserted: ROWS - INGEST_MAX_ROWS });
   expect(await archive.ingestMessagesBatched(input, ARRIVAL.import)).toEqual({ inserted: 0, edited: 0, skipped: 0 });
+});
+
+it.each([null, 'fixture_key'])('keeps memory temp storage and writer triggers across compaction with key %s', (key) => {
+  const { db, archive } = fixture();
+  if (key !== null) rekey(db, key);
+  db.exec(`CREATE TEMP TABLE seen (attachment_id TEXT);
+    CREATE TEMP TRIGGER record_attachment AFTER INSERT ON main.attachments
+    BEGIN INSERT INTO seen VALUES (NEW.id); END;`);
+  expect(db.pragma('temp_store', { simple: true })).toBe(TEMP_STORE_MEMORY);
+  archive.ingestMessages(page().slice(0, 1), ARRIVAL.import);
+  compact(db);
+  expect(db.pragma('temp_store', { simple: true })).toBe(TEMP_STORE_MEMORY);
+  archive.ingestMessages(page().slice(1, 2), ARRIVAL.import);
+  expect(db.prepare('SELECT attachment_id FROM temp.seen ORDER BY rowid').pluck().all()).toEqual(['file-0', 'file-1']);
 });
 
 it('stops a sync page if the account changes during a yield and rejects mismatched channels before writing', async () => {

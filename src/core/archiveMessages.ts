@@ -102,13 +102,17 @@ export class ArchiveMessages {
           result.inserted++;
         } else {
           const storedJson = rawJsonText(existing.raw_json);
-          before = parseRawJson<object>(storedJson);
-          const raw = JSON.stringify(mergeFullPayload(before, m));
-          payloadChanged = raw !== storedJson || editedTs !== existing.edited_ts;
-          if (changed) {
-            this.reviseContent(m.id, existing, m.content, editedTs, raw, now);
-            result.edited++;
-          } else if (payloadChanged) refresh.run(editedTs, raw, m.id); // unchanged rows keep their compression
+          if (!changed && editedTs === existing.edited_ts && JSON.stringify(m) === storedJson) {
+            payloadChanged = false;
+          } else {
+            before = parseRawJson<object>(storedJson);
+            const raw = JSON.stringify(mergeFullPayload(before, m));
+            payloadChanged = raw !== storedJson || editedTs !== existing.edited_ts;
+            if (changed) {
+              this.reviseContent(m.id, existing, m.content, editedTs, raw, now);
+              result.edited++;
+            } else if (payloadChanged) refresh.run(editedTs, raw, m.id); // unchanged rows keep their compression
+          }
         }
         const writesBefore = !payloadChanged && texted !== undefined ? totalChanges?.get() : undefined;
         // Derived first: matching reads the message's attachments and links.

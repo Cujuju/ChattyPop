@@ -11,6 +11,7 @@ export { readStatus } from './archiveStatus';
 
 /** PRAGMA auto_vacuum value for INCREMENTAL. */
 const AUTO_VACUUM_INCREMENTAL = 2;
+const archiveKeys = new WeakMap<Db, string | null>();
 
 export { compressRawJson, parseRawJson, rawJsonText } from './rawJson';
 
@@ -24,10 +25,27 @@ export function fromJson<T>(json: string | null, guard?: (v: unknown) => v is T)
 /** A value as a nullable JSON column: null and undefined are stored as NULL. */
 export const toJson = (v: unknown): string | null => (v === null || v === undefined ? null : JSON.stringify(v));
 
-/** Rewrites the database without free space, then shrinks the WAL the rewrite passed through. */
-export function compact(db: Db): void {
+function vacuumAndCheckpoint(db: Db): void {
   db.exec('VACUUM');
   db.pragma('wal_checkpoint(TRUNCATE)');
+}
+
+/** Rewrites the archive with disk-backed scratch space and shrinks the WAL. */
+export function compact(db: Db): void {
+  const key = archiveKeys.get(db);
+  if (key === undefined || db.memory || db.inTransaction) return vacuumAndCheckpoint(db);
+
+  const file = db.prepare("SELECT file FROM pragma_database_list WHERE name = 'main'").pluck().get() as string;
+  // Changing the writer's temp_store would drop its temporary tables and triggers.
+  const maintenance = new Database(file, { fileMustExist: true });
+  try {
+    if (key !== null) maintenance.pragma(`key = '${keyLiteral(key)}'`);
+    registerPayloadSql(maintenance);
+    maintenance.pragma('temp_store = FILE');
+    vacuumAndCheckpoint(maintenance);
+  } finally {
+    maintenance.close();
+  }
 }
 
 /** Settings values are JSON-encoded; unknown keys read as undefined. */
@@ -67,7 +85,7 @@ const keyLiteral = (key: string): string => {
 export function rekey(db: Db, key: string | null): void {
   db.pragma('journal_mode = DELETE');
   db.pragma(`rekey = '${key === null ? '' : keyLiteral(key)}'`);
-  configureArchiveReads(db, key);
+  configureArchiveConnections(db, key);
   db.pragma('journal_mode = WAL');
 }
 
@@ -115,6 +133,16 @@ function openEncrypted(path: string, keys: readonly string[]): { db: Db; key: st
   throw new Error('The archive is encrypted, and no stored archive key opens it.');
 }
 
+function configureArchiveConnections(db: Db, key: string | null): void {
+  archiveKeys.set(db, key);
+  configureArchiveReads(db, key);
+}
+
+/** SQL reads of the payload go through payloadSql (messageContent.ts), whose msg_json() reads compressed rows like plain ones. */
+function registerPayloadSql(db: Db): void {
+  db.function('msg_json', { deterministic: true }, (v: unknown) => rawJsonText(v as string | Buffer | null));
+}
+
 /**
  * Opens (creating if needed) the archive database, and brings its schema up to date. An encrypted file opens with
  * whichever of `keys` it was encrypted with; a plaintext or new file with none (an unused key may be one a stopped change left).
@@ -133,9 +161,10 @@ export function openDb(path: string, keys: readonly string[] = []): Db {
   }
   // The WAL file keeps its largest size until truncated (a VACUUM passes the whole database through it).
   db.pragma('wal_checkpoint(TRUNCATE)');
-  // SQL reads of the payload go through payloadSql (messageContent.ts), whose msg_json() reads compressed rows like plain ones.
-  db.function('msg_json', { deterministic: true }, (v: unknown) => rawJsonText(v as string | Buffer | null));
-  configureArchiveReads(db, opened.key);
+  // Startup maintenance can spill to disk. Keep trigger statement journals in memory without changing WAL durability.
+  db.pragma('temp_store = MEMORY');
+  registerPayloadSql(db);
+  configureArchiveConnections(db, opened.key);
   return db;
 }
 
