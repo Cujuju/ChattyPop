@@ -1,6 +1,6 @@
 import { writeStatement } from './writeStatements';
 // Users and their server nicknames and roles (members), as message authors and member events report them.
-import type { MemberPayloadMode, RawMemberPatch, RawUserPatch } from '@shared/discord';
+import type { MemberPayloadMode, RawMemberPatch, RawUser, RawUserPatch } from '@shared/discord';
 import type { Db } from './db';
 
 /** The server tag Discord draws beside the name: null when the user has none or turned it off. */
@@ -25,6 +25,35 @@ const UPSERT_USER = `INSERT INTO users (id, username, global_name, avatar, tag_g
 
 /** Historical mentions seed unknown identities; current observed facts may merge into existing users. */
 export type UserMergeMode = 'merge' | 'keep';
+
+function sameNameStyle(prior: RawUser['display_name_styles'], next: typeof prior): boolean {
+  if (prior === next) return true;
+  if (!prior || !next || prior.font_id !== next.font_id || prior.effect_id !== next.effect_id) return false;
+  // Style JSON keeps extra fields. Compare only shapes whose fields we understand.
+  for (const key in prior) {
+    if (!Object.hasOwn(next, key) || (key !== 'font_id' && key !== 'effect_id' && key !== 'colors')) return false;
+  }
+  for (const key in next) if (!Object.hasOwn(prior, key)) return false;
+  const colors = prior.colors;
+  const nextColors = next.colors;
+  if (colors === nextColors) return true;
+  if (!colors || !nextColors || colors.length !== nextColors.length) return false;
+  for (let i = 0; i < colors.length; i++) if (colors[i] !== nextColors[i]) return false;
+  return true;
+}
+
+/** Whether two snapshots of the same author supply equivalent identity fields. Omission preserves values that null clears. */
+export function sameAuthorIdentity(prior: RawUser, next: RawUser): boolean {
+  if (prior.username !== next.username || prior.global_name !== next.global_name || prior.avatar !== next.avatar || prior.bot !== next.bot) return false;
+  const tag = prior.primary_guild;
+  const nextTag = next.primary_guild;
+  if (tag !== nextTag && (!tag || !nextTag || tag.identity_guild_id !== nextTag.identity_guild_id
+    || tag.identity_enabled !== nextTag.identity_enabled || tag.tag !== nextTag.tag || tag.badge !== nextTag.badge)) return false;
+  const decoration = prior.avatar_decoration_data;
+  const nextDecoration = next.avatar_decoration_data;
+  if (decoration !== nextDecoration && (!decoration || !nextDecoration || decoration.asset !== nextDecoration.asset)) return false;
+  return sameNameStyle(prior.display_name_styles, next.display_name_styles);
+}
 
 export function upsertUser(db: Db, u: RawUserPatch, mode: UserMergeMode = 'merge'): void {
   if (!u.id) return;

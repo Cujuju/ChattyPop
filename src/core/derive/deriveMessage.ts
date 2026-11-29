@@ -74,6 +74,9 @@ const UPSERT_SHARE = `INSERT INTO message_links (message_id, link_id, ${SHARE_FI
 const RELATED_SHARES = `SELECT m.channel_id AS channelId, date(m.ts / ${MS_PER_S}, 'unixepoch') AS day, json_group_array(m.id) AS ids
   FROM message_links ml JOIN messages m ON m.id = ml.message_id WHERE ml.link_id = ? GROUP BY m.channel_id, day`;
 
+// Linkify's HTTP URLs start with a scheme, a dotted hostname, or localhost.
+const URL_CANDIDATE = /:\/\/|\.\S|localhost/i;
+
 export interface DerivedChange {
   kinds: ArchiveChangeKind[];
   insertOnly: boolean;
@@ -114,7 +117,9 @@ export function deriveMessage(db: Db, m: DerivableMessage, authorId: string, opt
     writeStatement(db, 'INSERT OR IGNORE INTO emojis (id, name, animated) VALUES (?, ?, ?)').run(e.id, e.name, e.animated ? 1 : 0);
   }
 
-  const links = extractLinks(m.content ?? '', m.embeds, m.author?.bot === true);
+  const content = m.content ?? '';
+  const unfurledOnly = m.author?.bot === true;
+  const links = extractLinks(!unfurledOnly && URL_CANDIDATE.test(content) ? content : '', m.embeds, unfurledOnly);
   const linkIds: number[] = [];
   const reconcileIds: number[] = [];
   if (links.length) {

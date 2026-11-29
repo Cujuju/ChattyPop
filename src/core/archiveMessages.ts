@@ -1,13 +1,13 @@
 import { MESSAGE_FLAG } from '@shared/components';
 import type { IngestResult } from '@shared/contract';
 import { changedMessages, type NoteArchiveChange } from '@shared/archiveChanges';
-import { compareSnowflakes, snowflakeToMs, type RawMessage, type RawMessageUpdate, type RawMember } from '@shared/discord';
+import { compareSnowflakes, snowflakeToMs, type RawMessage, type RawMessageUpdate, type RawMember, type RawUser } from '@shared/discord';
 import { parseRawJson, rawJsonText, type Db } from './db';
 import { messageChangeKinds, utcDay } from './archiveChangeSource';
 import { deriveMessage } from './derive/deriveMessage';
 import { queueConversationLinks, queueMessageRelink } from './conversations/store';
 import { mergeFullPayload, olderVersion } from './messageVersion';
-import { guildOf, putMember, upsertUser, type UserMergeMode } from './people';
+import { guildOf, putMember, sameAuthorIdentity, upsertUser, type UserMergeMode } from './people';
 import { addedTextArrival, textMessage, textedLinkCount } from './queries/messageText';
 import { ARRIVAL, type Arrival, type Arrived, type TextMessage } from './arrival';
 import { writeStatement } from './writeStatements';
@@ -31,9 +31,9 @@ export class ArchiveMessages {
   constructor(
     private readonly db: Db,
     private readonly optedIn: (channelId: string) => boolean,
-    private readonly onText: (m: TextMessage, arrived: Arrived) => void,
-    private readonly onLinkedText: (m: TextMessage, arrived: Arrived) => void,
-    private readonly onShown: (messageId: string) => void,
+    private readonly onText: ((m: TextMessage, arrived: Arrived) => void) | undefined,
+    private readonly onLinkedText: ((m: TextMessage, arrived: Arrived) => void) | undefined,
+    private readonly onShown: ((messageId: string) => void) | undefined,
     private readonly onChange: NoteArchiveChange,
   ) {}
 
@@ -56,18 +56,27 @@ export class ArchiveMessages {
     const now = Date.now();
     const insertedRanges = new Map<string, { newestBefore: string | undefined; from: number; until: number }>();
     const mentionMode = via === ARRIVAL.gateway ? 'merge' : 'keep';
+    // Synchronous callbacks can re-enter the archive and update identities.
+    const authors = messages.length > 1 && !this.onText && !this.onLinkedText && !this.onShown ? new Map<string, RawUser>() : undefined;
+    const mergedMentionAuthors = mentionMode === 'merge' ? authors : undefined;
+    const totalChanges = this.onLinkedText && writeStatement(this.db, 'SELECT total_changes()').pluck().safeIntegers();
     this.db.transaction(() => {
       for (const m of messages) {
         if (!this.optedIn(m.channel_id)) {
           result.skipped++;
           continue;
         }
-        upsertUser(this.db, m.author);
+        const author = m.author;
+        const previousAuthor = authors?.get(author.id);
+        if (!previousAuthor || !author.username || !sameAuthorIdentity(previousAuthor, author)) {
+          upsertUser(this.db, author);
+          authors?.set(author.id, author);
+        }
         const member = m.member && typeof m.member === 'object' ? m.member as RawMember : undefined;
         const guildId = member || m.mentions?.some((user) => user.member) ? guildOf(this.db, m.channel_id) : null;
         const seenAt = snowflakeToMs(m.id);
         if (member) putMember(this.db, guildId, m.author.id, member, seenAt);
-        this.ingestMentions(m.mentions, guildId, seenAt, mentionMode);
+        this.ingestMentions(m.mentions, guildId, seenAt, mentionMode, mergedMentionAuthors);
         const existing = getMsg.get(m.id) as StoredMessage | undefined;
         // Retention removed this text on purpose; a re-fetch or edit must not bring it back.
         if (existing?.pruned_at) continue;
@@ -75,7 +84,7 @@ export class ArchiveMessages {
         // Fetched before an edit the archive already holds (a history page delivered late).
         if (existing && olderVersion(editedTs, existing.edited_ts)) continue;
         const changed = !existing || existing.content !== m.content;
-        const texted = changed ? 0 : textedLinkCount(this.db, m.id);
+        const texted = !changed && this.onLinkedText ? textedLinkCount(this.db, m.id) : undefined;
         let before: object | null = null;
         let payloadChanged = true;
         let appendOnly = false;
@@ -101,6 +110,7 @@ export class ArchiveMessages {
             result.edited++;
           } else if (payloadChanged) refresh.run(editedTs, raw, m.id); // unchanged rows keep their compression
         }
+        const writesBefore = !payloadChanged && texted !== undefined ? totalChanges?.get() : undefined;
         // Derived first: matching reads the message's attachments and links.
         const derived = deriveMessage(this.db, m, m.author.id, {
           storedTs: existing?.ts ?? seenAt, priorMedia: inserted, reportRelatedLinks: payloadChanged,
@@ -111,9 +121,11 @@ export class ArchiveMessages {
           if (kinds.includes('links')) derived.relatedLinks.forEach(({ channelId, day, messageIds }) => changes.push([changedMessages(channelId, messageIds), ['links'], { day }]));
         }
         // Before matching: image text still to come is pending when rules look.
-        this.onShown(m.id);
-        if (changed) this.onText(this.stored(m.id), { via, at: now, edit: !!existing });
-        else this.noteLinkedText(m.id, texted, now);
+        this.onShown?.(m.id);
+        if (changed) this.onText?.(this.stored(m.id), { via, at: now, edit: !!existing });
+        else if (texted !== undefined && (writesBefore === undefined || totalChanges?.get() !== writesBefore)) {
+          this.noteLinkedText(m.id, texted, now);
+        }
       }
       // The conversation linker starts after this synchronous transaction.
       for (const [channelId, { from, until }] of insertedRanges) queueConversationLinks(this.db, channelId, from, until);
@@ -146,14 +158,14 @@ export class ArchiveMessages {
       const merged = JSON.stringify(mergedObj);
       const editedTs = u.edited_timestamp ? Date.parse(u.edited_timestamp) : row.edited_ts;
       const edited = typeof u.content === 'string' && u.content !== row.content ? u.content : null;
-      const texted = edited === null ? textedLinkCount(this.db, u.id) : 0;
+      const texted = edited === null && this.onLinkedText ? textedLinkCount(this.db, u.id) : undefined;
       if (edited !== null) this.reviseContent(u.id, row, edited, editedTs, merged, Date.now());
       // Same text: the version still advances, so a snapshot older than this update stays stale.
       else writeStatement(this.db, 'UPDATE messages SET edited_ts = ?, raw_json = ? WHERE id = ?').run(editedTs, merged, u.id);
       kinds = deriveMessage(this.db, mergedObj, row.author_id, { storedTs: row.ts }); // before matching, which reads attachments and links
-      this.onShown(u.id);
-      if (edited !== null) this.onText(this.stored(u.id), { via: ARRIVAL.gateway, at: Date.now(), edit: true });
-      else this.noteLinkedText(u.id, texted, Date.now());
+      this.onShown?.(u.id);
+      if (edited !== null) this.onText?.(this.stored(u.id), { via: ARRIVAL.gateway, at: Date.now(), edit: true });
+      else if (texted !== undefined) this.noteLinkedText(u.id, texted, Date.now());
     })();
     if (kinds) {
       const before = parseRawJson<object>(row.raw_json) ?? {};
@@ -172,13 +184,19 @@ export class ArchiveMessages {
 
   /** After a re-derive that left a message's own text alone: passes it on when more of its links now have text than `texted`. */
   private noteLinkedText(id: string, texted: number, at: number): void {
-    if (textedLinkCount(this.db, id) > texted) this.onLinkedText(this.stored(id), addedTextArrival(this.db, id, at));
+    if (this.onLinkedText && textedLinkCount(this.db, id) > texted) {
+      this.onLinkedText(this.stored(id), addedTextArrival(this.db, id, at));
+    }
   }
 
   /** Only called for opted-in messages. A mention alone never proves server membership. */
-  private ingestMentions(mentions: RawMessage['mentions'], guildId: string | null, seenAt: number, mode: UserMergeMode = 'merge'): void {
+  private ingestMentions(
+    mentions: RawMessage['mentions'], guildId: string | null, seenAt: number, mode: UserMergeMode = 'merge',
+    authors?: Map<string, RawUser>,
+  ): void {
     for (const user of mentions ?? []) {
       upsertUser(this.db, user, mode);
+      authors?.delete(user.id);
       if (user.member) putMember(this.db, guildId, user.id, user.member, seenAt);
     }
   }
