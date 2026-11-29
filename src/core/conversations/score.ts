@@ -13,7 +13,9 @@ export const isHeldOut = (id: string): boolean => Number(id.at(-1)) % 2 === 1;
 /** A conversation this large is a runaway: under the earlier rules, two in five messages were in one. */
 export const RUNAWAY_CONVERSATION = 200;
 /** Confidence levels compared, from linking every message to its best candidate (0) to linking only sure picks. */
-export const CONFIDENCE_LEVELS = [0, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7, 0.8] as const;
+export const CONFIDENCE_LEVELS: readonly number[] = [...new Set([
+  0, 0.2, 0.25, 0.3, LINK_MIN_CONFIDENCE, 0.35, 0.4, 0.5, 0.6, 0.7, 0.8,
+])].sort((a, b) => a - b);
 
 /** Every message's best link (replies and threads at confidence 1), and each held-out reply's hidden pick. */
 class Walk {

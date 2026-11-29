@@ -1,6 +1,6 @@
 // Links each message to the earlier message it continues, from archive evidence alone (no AI). Pure: the job and the scorer share it.
 import { argmax, probabilities, type Weights } from './chooser';
-import type { ChooserCandidate, ChooserMessage } from './features';
+import { FEATURE_COUNT, ruleParentIndex, type ChooserCandidate, type ChooserMessage } from './features';
 
 /** Why a message continues another; `start` begins a conversation. */
 export const LINK_KIND = {
@@ -22,14 +22,10 @@ export const LINK_KIND = {
 } as const;
 export type LinkKind = (typeof LINK_KIND)[keyof typeof LINK_KIND];
 
-/** Recent messages a message may continue: nine in ten same-channel replies answer one of the last 20. */
-export const CANDIDATE_MAX = 20;
-/**
- * Below this an inferred link becomes a start. On a 400,000-message archive, the lowest swept level whose largest conversation
- * stayed well under a runaway (149 messages; 0.25 reached 199). Hidden replies: 25% exact (always the previous message: 18%),
- * 41% in the right conversation.
- */
-export const LINK_MIN_CONFIDENCE = 0.3;
+/** Maximum prior messages considered within the channel's reach. */
+export const CANDIDATE_MAX = 32;
+/** Minimum confidence for an inferred link to extend a conversation. */
+export const LINK_MIN_CONFIDENCE = 0.32;
 
 export interface LinkInput extends ChooserCandidate {
   /** Its text, for judgments' freshness (conversations/judge.ts). */
@@ -75,16 +71,17 @@ export interface LinkOptions {
 /** Links `messages` (one channel, time order) after `before` (earlier messages of that channel, time order). */
 export function linkMessages(before: readonly LinkInput[], messages: readonly LinkInput[], ctx: LinkContext, options: LinkOptions = {}): Link[] {
   const recent = before.slice(-CANDIDATE_MAX);
+  const rows = new Float64Array(CANDIDATE_MAX * FEATURE_COUNT);
   return messages.map((m) => {
     while (recent.length && recent[0]!.ts < m.ts - ctx.reachMs) recent.shift();
-    const link = linkOne(m, recent, ctx, options);
+    const link = linkOne(m, recent, ctx, options, rows);
     recent.push(m);
     if (recent.length > CANDIDATE_MAX) recent.shift();
     return link;
   });
 }
 
-function linkOne(m: LinkInput, recent: readonly LinkInput[], ctx: LinkContext, options: LinkOptions): Link {
+function linkOne(m: LinkInput, recent: readonly LinkInput[], ctx: LinkContext, options: LinkOptions, rows: Float64Array): Link {
   const to = (parentId: string | null, kind: LinkKind, confidence: number): Link => ({ messageId: m.id, parentId, kind, confidence });
   const mark = options.hideReplies ? undefined : ctx.marked?.(m.id);
   if (mark?.added) return to(mark.parentId, LINK_KIND.owner, 1);
@@ -94,7 +91,7 @@ function linkOne(m: LinkInput, recent: readonly LinkInput[], ctx: LinkContext, o
   const rule = ruleLink(m, recent);
   if (rule) return to(rule.parentId, rule.kind, 1);
   if (!recent.length) return to(null, LINK_KIND.start, 0);
-  const p = probabilities(m, recent, ctx.weights);
+  const p = probabilities(m, recent, ctx.weights, rows);
   const best = argmax(p);
   if (p[best]! < (ctx.minConfidence ?? LINK_MIN_CONFIDENCE)) return to(null, LINK_KIND.start, p[best]!);
   // Only links the chooser already made are re-ranked: whether a message starts a conversation isn't Jev's to decide yet (#314).
@@ -107,15 +104,7 @@ function linkOne(m: LinkInput, recent: readonly LinkInput[], ctx: LinkContext, o
  * reply-marks their own message. The chooser is fitted only where these don't apply.
  */
 export function ruleLink(m: ChooserMessage, recent: readonly ChooserMessage[]): { parentId: string; kind: LinkKind } | null {
-  for (const user of m.mentions) {
-    const spoke = findLast(recent, (r) => r.authorId === user && user !== m.authorId);
-    if (spoke) return { parentId: spoke.id, kind: LINK_KIND.mention };
-  }
-  const previous = recent.at(-1);
-  return previous?.authorId === m.authorId ? { parentId: previous.id, kind: LINK_KIND.continuation } : null;
+  const parent = recent[ruleParentIndex(m, recent)];
+  if (!parent) return null;
+  return { parentId: parent.id, kind: parent.authorId === m.authorId ? LINK_KIND.continuation : LINK_KIND.mention };
 }
-
-const findLast = <T,>(items: readonly T[], match: (item: T) => boolean): T | undefined => {
-  for (let i = items.length - 1; i >= 0; i--) if (match(items[i]!)) return items[i];
-  return undefined;
-};

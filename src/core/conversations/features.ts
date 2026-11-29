@@ -12,9 +12,9 @@ export interface ChooserMessage {
   question: boolean;
   /** Users @mentioned in the text. */
   mentions: readonly string[];
+  /** Distinctive tokens from the author's username and display name. */
+  authorNames?: readonly string[];
   entities?: {
-    channels?: ReadonlySet<string>;
-    emoji?: ReadonlySet<string>;
     hosts?: ReadonlySet<string>;
   };
   contentCues?: {
@@ -34,8 +34,11 @@ export interface ChooserCandidate extends ChooserMessage {
 
 /** Keep short technical terms and numbers, while discarding single-character words. */
 export const TOPIC_WORD_MIN_LENGTH = 2;
+const NAME_TOKEN_MIN_LENGTH = 3;
 const STEM_MIN_LENGTH = 5;
 const WORD_GRAM_LENGTH = 4;
+const NEARBY_TURNS = 3;
+const RECENT_TURNS = 8;
 const WORD = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu;
 const STOPWORDS = new Set(`
   am an as at be by do go he if in is it me my no of oh ok on or so to up us we
@@ -53,7 +56,8 @@ const STOPWORDS = new Set(`
   with within without won't would wouldn't yeah you're you've your yours yourself yourselves
 `.trim().split(/\s+/));
 
-const DISCORD_TOKENS = /<(?:@[!&]?\d+|#(\d+)|a?:\w+:(\d+)|t:\d+(?::\w)?)>/g;
+const DISCORD_TOKENS = /<(?:@[!&]?\d+|#\d+|a?:\w+:\d+|t:\d+(?::\w)?)>/g;
+const CUSTOM_EMOJI = /<a?:\w+:\d+>/;
 const REACTION = /^(?:(?:k|ok(?:ay)?|yes|yep|yup|yeah|nah|nope|lol+|lmao+|rofl|(?:ha){2,}h?|thanks|ty|nice|wow|same|true|exactly)[.!?\s]*|[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f\s]+)$/iu;
 /** Longer text gets no short-response score unless it is an acknowledgment or reaction. */
 const BRIEF_REPLY_CHARS = 40;
@@ -61,6 +65,11 @@ const BRIEF_REPLY_CHARS = 40;
 export function topicWords(text: string): Set<string> {
   const tokens = text.toLowerCase().replaceAll('’', "'").match(WORD) ?? [];
   return new Set(tokens.filter((w) => w.length >= TOPIC_WORD_MIN_LENGTH && !STOPWORDS.has(w)));
+}
+
+export function authorNameTokens(username: string, displayName: string | null): string[] {
+  return [...topicWords(displayName ? `${username} ${displayName}` : username)].filter((token) =>
+    token.length >= NAME_TOKEN_MIN_LENGTH && /\p{L}/u.test(token) && !REACTION.test(token));
 }
 
 /** Content cues computed once per archive row, before it enters any candidate window. */
@@ -77,18 +86,12 @@ export function messageFeatures(content: string, hasPayloadMedia: boolean): Pick
     if (host) (hosts ??= new Set()).add(host);
   }
   withoutUrls += content.slice(end);
-  let channels: Set<string> | undefined;
-  let emoji: Set<string> | undefined;
-  const text = withoutUrls.replace(DISCORD_TOKENS, (_, channel: string | undefined, emojiId: string | undefined) => {
-    if (channel) (channels ??= new Set()).add(channel);
-    if (emojiId) (emoji ??= new Set()).add(emojiId);
-    return ' ';
-  }).trim();
-  const reaction = REACTION.test(withoutUrls.trim()) || (text === '' && emoji !== undefined);
+  const text = withoutUrls.replace(DISCORD_TOKENS, ' ').trim();
+  const reaction = REACTION.test(withoutUrls.trim()) || (text === '' && CUSTOM_EMOJI.test(withoutUrls));
   return {
     words: topicWords(text),
     question: text.includes('?'),
-    ...(channels || emoji || hosts ? { entities: { channels, emoji, hosts } } : {}),
+    ...(hosts ? { entities: { hosts } } : {}),
     contentCues: {
       length: text.length,
       briefness: reaction ? 1 : Math.max(0, 1 - text.length / BRIEF_REPLY_CHARS),
@@ -141,9 +144,6 @@ export const FEATURES = [
   'sharedInflections',
   'sharedWordShare',
   'sharedWordGrams',
-  'sharedMentions',
-  'sharedChannels',
-  'sharedEmoji',
   'sharedHosts',
   'sameReplyTreeAsOwn',
   'latestInOwnReplyTree',
@@ -155,6 +155,14 @@ export const FEATURES = [
   'unansweredAuthorReply',
   'questionUnanswered',
   'interruptedSelfContinuation',
+  'mentionsAuthorByName',
+  'mentionedByName',
+  'isTopLexicalMatch',
+  'lexicalGapOverSecond',
+  'sharedWordGramsDistance',
+  'sharedInflectionsDistance',
+  'nearbyTurns',
+  'recentTurns',
 ] as const;
 export const FEATURE_COUNT = FEATURES.length;
 const F = Object.fromEntries(FEATURES.map((name, i) => [name, i])) as Record<(typeof FEATURES)[number], number>;
@@ -208,6 +216,11 @@ function sharesEntity(a?: ReadonlySet<string>, b?: ReadonlySet<string>): number 
   return 0;
 }
 
+function addressesName(words: ReadonlySet<string>, names?: readonly string[]): number {
+  if (names && words.size) for (const name of names) if (words.has(name)) return 1;
+  return 0;
+}
+
 /** A word unique to one candidate gets full weight; common words contribute less. */
 function wordOverlap(words: ReadonlySet<string>, candidates: readonly ChooserCandidate[]) {
   if (!words.size) return undefined;
@@ -248,32 +261,20 @@ function increment(counts: Map<string, number>, id: string): void {
   counts.set(id, (counts.get(id) ?? 0) + 1);
 }
 
-interface ReplyTree { size: number; latest: number; hasOwn: boolean }
-
-function replyTrees(candidates: readonly ChooserCandidate[], authorId: string): ReplyTree[] | undefined {
-  if (!candidates.some((c) => c.replyTo)) return undefined;
-  const byId = new Map(candidates.map((c, i) => [c.id, i]));
-  const roots = candidates.map((_, i) => i);
-  const root = (i: number): number => {
-    while (roots[i] !== i) {
-      roots[i] = roots[roots[i]!]!;
-      i = roots[i]!;
+/** The earlier message selected by the mention or continuation rule, or -1. */
+export function ruleParentIndex(
+  m: ChooserMessage, recent: readonly ChooserMessage[], end = recent.length, latestByAuthor?: ReadonlyMap<string, number>,
+): number {
+  for (const user of m.mentions) {
+    if (user === m.authorId) continue;
+    if (latestByAuthor) {
+      const index = latestByAuthor.get(user);
+      if (index !== undefined) return index;
+    } else {
+      for (let i = end - 1; i >= 0; i--) if (recent[i]!.authorId === user) return i;
     }
-    return i;
-  };
-  candidates.forEach((c, i) => {
-    const parent = c.replyTo ? byId.get(c.replyTo) : undefined;
-    if (parent !== undefined) roots[root(i)] = root(parent);
-  });
-  const trees: ReplyTree[] = [];
-  return candidates.map((c, i) => {
-    const r = root(i);
-    const tree = trees[r] ??= { size: 0, latest: i, hasOwn: false };
-    tree.size++;
-    tree.latest = i;
-    tree.hasOwn ||= c.authorId === authorId;
-    return tree;
-  });
+  }
+  return recent[end - 1]?.authorId === m.authorId ? end - 1 : -1;
 }
 
 /** Writes one row per candidate (same order as `candidates`, oldest first) into `rows`, which holds FEATURE_COUNT numbers per row. */
@@ -286,11 +287,24 @@ export function candidateFeatures(m: ChooserMessage, candidates: readonly Choose
   const ownRepliesTo = new Set<string>();
   const ownMentions = new Set<string>();
   const mentionsToOwn = new Map<string, number>();
+  const earlierById = new Map<string, number>();
+  const roots = new Int32Array(n);
+  const treeSizes = new Uint32Array(n);
+  const treeLatest = new Int32Array(n);
+  const ownTrees = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const c = candidates[i]!;
     const previousAuthor = candidates[i - 1]?.authorId;
+    // A reply outside the window has no local parent. Other candidates follow the same rules as the linker.
+    const parent = c.replyTo ? earlierById.get(c.replyTo) ?? -1 : ruleParentIndex(c, candidates, i, latestByAuthor);
+    const root = parent < 0 ? i : roots[parent]!;
+    roots[i] = root;
+    treeSizes[root]!++;
+    treeLatest[root] = i;
+    earlierById.set(c.id, i);
     latestByAuthor.set(c.authorId, i);
     if (c.authorId === m.authorId) {
+      ownTrees[root] = 1;
       if (previousAuthor !== undefined && previousAuthor !== m.authorId) increment(pairTurns, previousAuthor);
       if (c.repliesToAuthor && c.repliesToAuthor !== m.authorId) {
         increment(pairReplies, c.repliesToAuthor);
@@ -308,18 +322,20 @@ export function candidateFeatures(m: ChooserMessage, candidates: readonly Choose
   const cadence = medianGap(candidates);
   const overlap = wordOverlap(m.words, candidates);
   const grams = overlap ? lexicalIndex(m.words).grams : undefined;
-  const thirdPartyMentions = m.mentions.filter((id) => id !== m.authorId);
-  const trees = replyTrees(candidates, m.authorId);
   const receivedReplies = new Map<string, number>();
   const receivedFromAuthor = new Set<string>();
   const briefness = m.contentCues?.briefness ?? 0;
   let nextTs = m.ts;
   let largestGap = 0;
+  let topLexical = 0;
+  let secondLexical = 0;
+  let topLexicalRow = 0;
   for (let i = n - 1; i >= 0; i--) {
     const c = candidates[i]!;
     const row = i * FEATURE_COUNT;
     const other = c.authorId !== m.authorId;
     const distance = n - i;
+    const logDistance = Math.log(distance);
     const delay = Math.max(0, m.ts - c.ts);
     const latest = latestByAuthor.get(c.authorId) === i;
     const previousAuthor = candidates[i - 1]?.authorId;
@@ -330,14 +346,25 @@ export function candidateFeatures(m: ChooserMessage, candidates: readonly Choose
     const answeredAuthor = other && c.repliesToAuthor === m.authorId ? 1 : 0;
     const authorSpokeSince = lastOwn > i ? 1 : 0;
     const sharedWords = Math.log1p(overlap?.weights[i] ?? 0);
+    const sharedInflections = Math.log1p(overlap?.inflections[i] ?? 0);
     const candidateGrams = overlap?.indexes[i]?.grams;
+    const sharedWordGrams = grams && candidateGrams ? gramSimilarity(grams, candidateGrams) : 0;
+    const lexical = sharedWords + sharedInflections + sharedWordGrams;
+    if (lexical > topLexical) {
+      secondLexical = topLexical;
+      topLexical = lexical;
+      topLexicalRow = row;
+    } else if (lexical > secondLexical) {
+      secondLexical = lexical;
+    }
     const replyCount = receivedReplies.get(c.id) ?? 0;
-    const tree = trees?.[i];
-    const ownTree = tree && tree.size > 1 && tree.hasOwn;
+    const root = roots[i]!;
+    const treeSize = treeSizes[root]!;
+    const ownTree = treeSize > 1 && ownTrees[root] === 1;
     largestGap = Math.max(largestGap, nextTs - c.ts);
     nextTs = c.ts;
 
-    rows[row + F.distance] = Math.log(distance);
+    rows[row + F.distance] = logDistance;
     rows[row + F.delay] = logSeconds(delay);
     rows[row + F.sameAuthor] = other ? 0 : 1;
     rows[row + F.mentionsAuthor] = other && m.mentions.includes(c.authorId) ? 1 : 0;
@@ -365,16 +392,13 @@ export function candidateFeatures(m: ChooserMessage, candidates: readonly Choose
     rows[row + F.candidateReaction] = content?.reaction ? 1 : 0;
     rows[row + F.briefRecency] = briefness / distance;
     rows[row + F.briefQuestion] = c.question ? briefness : 0;
-    rows[row + F.sharedInflections] = Math.log1p(overlap?.inflections[i] ?? 0);
+    rows[row + F.sharedInflections] = sharedInflections;
     rows[row + F.sharedWordShare] = overlap ? overlap.covered[i]! / m.words.size : 0;
-    rows[row + F.sharedWordGrams] = grams && candidateGrams ? gramSimilarity(grams, candidateGrams) : 0;
-    rows[row + F.sharedMentions] = thirdPartyMentions.some((id) => id !== c.authorId && c.mentions.includes(id)) ? 1 : 0;
-    rows[row + F.sharedChannels] = sharesEntity(m.entities?.channels, c.entities?.channels);
-    rows[row + F.sharedEmoji] = sharesEntity(m.entities?.emoji, c.entities?.emoji);
+    rows[row + F.sharedWordGrams] = sharedWordGrams;
     rows[row + F.sharedHosts] = sharesEntity(m.entities?.hosts, c.entities?.hosts);
     rows[row + F.sameReplyTreeAsOwn] = ownTree ? 1 : 0;
-    rows[row + F.latestInOwnReplyTree] = ownTree && tree.latest === i ? 1 : 0;
-    rows[row + F.treeSize] = tree ? Math.log1p(tree.size) : Math.LN2;
+    rows[row + F.latestInOwnReplyTree] = ownTree && treeLatest[root] === i ? 1 : 0;
+    rows[row + F.treeSize] = Math.log1p(treeSize);
     rows[row + F.authorRepliedToCandidateAuthor] = ownRepliesTo.has(c.authorId) ? 1 : 0;
     rows[row + F.candidateAuthorMentionedAuthor] = other && (mentionsToOwn.get(c.authorId) ?? 0) > mentionedBy ? 1 : 0;
     rows[row + F.authorMentionedCandidateAuthor] = other && ownMentions.has(c.authorId) ? 1 : 0;
@@ -382,10 +406,22 @@ export function candidateFeatures(m: ChooserMessage, candidates: readonly Choose
     rows[row + F.unansweredAuthorReply] = answeredAuthor * (1 - authorSpokeSince);
     rows[row + F.questionUnanswered] = c.question && replyCount === 0 ? 1 : 0;
     rows[row + F.interruptedSelfContinuation] = other ? 0 : authorSpokeSince;
+    rows[row + F.mentionsAuthorByName] = other ? addressesName(m.words, c.authorNames) : 0;
+    rows[row + F.mentionedByName] = other ? addressesName(c.words, m.authorNames) : 0;
+    rows[row + F.isTopLexicalMatch] = 0;
+    rows[row + F.lexicalGapOverSecond] = 0;
+    rows[row + F.sharedWordGramsDistance] = sharedWordGrams * logDistance;
+    rows[row + F.sharedInflectionsDistance] = sharedInflections * logDistance;
+    rows[row + F.nearbyTurns] = distance <= NEARBY_TURNS ? 1 : 0;
+    rows[row + F.recentTurns] = distance <= RECENT_TURNS ? 1 : 0;
 
     if (c.replyTo) {
       increment(receivedReplies, c.replyTo);
       if (!other) receivedFromAuthor.add(c.replyTo);
     }
+  }
+  if (n > 1 && topLexical > secondLexical) {
+    rows[topLexicalRow + F.isTopLexicalMatch] = 1;
+    rows[topLexicalRow + F.lexicalGapOverSecond] = topLexical - secondLexical;
   }
 }

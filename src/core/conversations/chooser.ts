@@ -36,9 +36,6 @@ const DEFAULT_BY_FEATURE = {
   sharedInflections: 0.25,
   sharedWordShare: 0.1,
   sharedWordGrams: 0.05,
-  sharedMentions: 0,
-  sharedChannels: 0,
-  sharedEmoji: 0,
   sharedHosts: 0,
   sameReplyTreeAsOwn: 0,
   latestInOwnReplyTree: 0,
@@ -50,6 +47,14 @@ const DEFAULT_BY_FEATURE = {
   unansweredAuthorReply: 0,
   questionUnanswered: 0,
   interruptedSelfContinuation: 0,
+  mentionsAuthorByName: 0,
+  mentionedByName: 0,
+  isTopLexicalMatch: 0,
+  lexicalGapOverSecond: 0,
+  sharedWordGramsDistance: 0,
+  sharedInflectionsDistance: 0,
+  nearbyTurns: 0,
+  recentTurns: 0,
 } satisfies Record<(typeof FEATURES)[number], number>;
 export const DEFAULT_WEIGHTS: Weights = FEATURES.map((name) => DEFAULT_BY_FEATURE[name]);
 
@@ -77,8 +82,12 @@ function softmax(rows: Float64Array, count: number, w: Weights, p: Float64Array)
 }
 
 /** Each candidate's probability of being the parent of `m`, given one of them is (same order as `candidates`). */
-export function probabilities(m: ChooserMessage, candidates: readonly ChooserCandidate[], w: Weights): Float64Array {
-  const { rows, count } = fitSample(m, candidates, 0);
+export function probabilities(
+  m: ChooserMessage, candidates: readonly ChooserCandidate[], w: Weights,
+  rows: Float64Array = new Float64Array(candidates.length * FEATURE_COUNT),
+): Float64Array {
+  const count = candidates.length;
+  candidateFeatures(m, candidates, rows);
   const p = new Float64Array(count);
   softmax(rows, count, w, p);
   return p;
@@ -151,9 +160,13 @@ function loss(samples: readonly FitSample[], w: Weights, prior: Weights): number
   return total;
 }
 
-function derivatives(samples: readonly FitSample[], w: Weights, prior: Weights): { gradient: number[]; hessian: number[][] } {
+function derivatives(samples: readonly FitSample[], w: Weights, prior: Weights): { gradient: number[]; hessian: Float64Array[] } {
   const gradient = w.map((v, k) => PRIOR_STRENGTH * (v - prior[k]!));
-  const hessian = gradient.map((_, i) => gradient.map((__, j) => (i === j ? PRIOR_STRENGTH : 0)));
+  const hessian = gradient.map((_, i) => {
+    const row = new Float64Array(i + 1);
+    row[i] = PRIOR_STRENGTH;
+    return row;
+  });
   const p = new Float64Array(maxCount(samples));
   const width = w.length;
   const mean = new Float64Array(width);
@@ -194,7 +207,7 @@ function derivatives(samples: readonly FitSample[], w: Weights, prior: Weights):
 const maxCount = (samples: readonly FitSample[]): number => samples.reduce((n, s) => Math.max(n, s.count), 1);
 
 /** Solves A x = b for a symmetric positive-definite A (the prior keeps the Hessian so), by Cholesky. */
-function solveSpd(a: readonly (readonly number[])[], b: readonly number[]): number[] {
+function solveSpd(a: readonly Float64Array[], b: readonly number[]): number[] {
   const n = b.length;
   const l = a.map(() => new Array<number>(n).fill(0));
   for (let i = 0; i < n; i++) {

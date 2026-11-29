@@ -2,12 +2,12 @@
 import { MS_PER_MIN } from '@shared/units';
 import { parseRawJson, type Db } from '../db';
 import { REPLY_MESSAGE_TYPE, USER_MENTION } from '../queries/messageExtras';
-import { messageFeatures } from './features';
+import { authorNameTokens, messageFeatures } from './features';
 import { LINK_KIND, type Link, type LinkInput } from './linker';
 import { writeStatement } from '../writeStatements';
 
-/** A channel's reach covers this share of its replies' delays (three in four); the reply-holdout score tunes it. */
-export const REACH_PERCENTILE = 0.75;
+/** A channel's reach covers this share of its observed reply delays. */
+export const REACH_PERCENTILE = 0.88;
 /** Newest replies sampled for a channel's reach. */
 export const REACH_SAMPLE = 200;
 /** Fewer replies than this give no reliable reach: the archive-wide one is used. */
@@ -15,12 +15,16 @@ export const REACH_MIN_REPLIES = 20;
 /** Before enough replies are linked anywhere: the fixed gap the earlier conversation view used. */
 export const REACH_FALLBACK_MS = 5 * MS_PER_MIN;
 
-const inputSql = (where: string): string => `SELECT m.id, m.author_id AS authorId, m.ts, m.content, m.raw_json FROM messages m ${where}`;
+const inputSql = (where: string): string => `SELECT m.id, m.author_id AS authorId, m.ts, m.content, m.raw_json,
+  u.username, u.global_name AS displayName FROM messages m LEFT JOIN users u ON u.id = m.author_id ${where}`;
 const REPLY_AUTHOR_SQL = 'SELECT author_id AS authorId FROM messages WHERE id = ?';
 const contextWhere = (channel: string, oldest: string, ts: string, id: string): string =>
   `WHERE m.channel_id = ${channel} AND m.ts >= ${oldest} AND (m.ts, m.id) < (${ts}, ${id}) ORDER BY m.ts DESC, m.id DESC LIMIT ?`;
 
-interface InputRow { id: string; authorId: string; ts: number; content: string; raw_json: string | Buffer | null }
+interface InputRow {
+  id: string; authorId: string; ts: number; content: string; raw_json: string | Buffer | null;
+  username: string | null; displayName: string | null;
+}
 interface InputPayload {
   type?: number;
   message_reference?: { message_id?: string } | null;
@@ -36,36 +40,50 @@ function replyAuthor(db: Db, id: string): string | null {
   return parent?.authorId ?? null;
 }
 
-function toInput(db: Db, r: InputRow, resolveAuthor?: (id: string) => string | null): LinkInput {
+function inputDecoder(db: Db, resolveAuthor = (id: string) => replyAuthor(db, id)): (row: InputRow) => LinkInput {
+  const namesByAuthor = new Map<string, readonly string[]>();
+  return (row) => {
+    let names = namesByAuthor.get(row.authorId);
+    if (!names) {
+      names = authorNameTokens(row.username ?? '', row.displayName);
+      namesByAuthor.set(row.authorId, names);
+    }
+    return toInput(row, names, resolveAuthor);
+  };
+}
+
+function toInput(r: InputRow, authorNames: readonly string[], replyAuthorOf: (id: string) => string | null): LinkInput {
   // Decode once for reply and media facts, including compressed and damaged payloads.
   const payload = parseRawJson<InputPayload>(r.raw_json);
   const target = payload?.type === REPLY_MESSAGE_TYPE ? payload.message_reference?.message_id : undefined;
   const replyTo = typeof target === 'string' && target ? target : null;
-  const repliesToAuthor = replyTo ? (resolveAuthor ? resolveAuthor(replyTo) : replyAuthor(db, replyTo)) : null;
+  const repliesToAuthor = replyTo ? replyAuthorOf(replyTo) : null;
   const media = hasItems(payload?.attachments) || hasItems(payload?.embeds) || hasItems(payload?.sticker_items);
   return {
-    id: r.id, authorId: r.authorId, ts: r.ts, replyTo, repliesToAuthor, text: r.content,
+    id: r.id, authorId: r.authorId, ts: r.ts, replyTo, repliesToAuthor, text: r.content, authorNames,
     ...messageFeatures(r.content, media),
-    mentions: [...new Set([...r.content.matchAll(USER_MENTION)].map((x) => x[1]!))],
+    mentions: r.content.includes('<@') ? [...new Set([...r.content.matchAll(USER_MENTION)].map((x) => x[1]!))] : NO_MENTIONS,
   };
 }
+
+const NO_MENTIONS: readonly string[] = [];
 
 /** One stored message's input. */
 export function messageInput(db: Db, id: string): LinkInput | undefined {
   const row = writeStatement(db, inputSql('WHERE m.id = ?')).get(id) as InputRow | undefined;
-  return row && toInput(db, row);
+  return row && inputDecoder(db)(row);
 }
 
 /** Messages of a channel after the (ts, id) cursor up to `untilTs`, in time order. */
 export function linkInputs(db: Db, channelId: string, after: { ts: number; id: string }, untilTs: number, limit: number): LinkInput[] {
   return (writeStatement(db, inputSql('WHERE m.channel_id = ? AND m.ts >= ? AND (m.ts, m.id) > (?, ?) AND m.ts <= ? ORDER BY m.ts, m.id LIMIT ?'))
-    .all(channelId, after.ts, after.ts, after.id, untilTs, limit) as InputRow[]).map((row) => toInput(db, row));
+    .all(channelId, after.ts, after.ts, after.id, untilTs, limit) as InputRow[]).map(inputDecoder(db));
 }
 
 /** The channel's messages within `reachMs` before (ts, id), at most `limit` of the newest, in time order. */
 export function contextInputs(db: Db, channelId: string, at: { ts: number; id: string }, reachMs: number, limit: number): LinkInput[] {
   return (writeStatement(db, inputSql(contextWhere('?', '?', '?', '?')))
-    .all(channelId, at.ts - reachMs, at.ts, at.id, limit) as InputRow[]).map((row) => toInput(db, row)).reverse();
+    .all(channelId, at.ts - reachMs, at.ts, at.id, limit) as InputRow[]).map(inputDecoder(db)).reverse();
 }
 
 const REPLY_WINDOWS_SQL = `SELECT target.id, (SELECT json_group_array(id) FROM (
@@ -90,11 +108,12 @@ export function replyInputWindows(
       if (!authors.has(id)) authors.set(id, replyAuthor(db, id));
       return authors.get(id)!;
     };
+    const decode = inputDecoder(db, resolveAuthor);
     const inputs = new Map<string, LinkInput>();
     const input = (id: string): LinkInput => {
       let value = inputs.get(id);
       if (!value) {
-        value = toInput(db, byId.get(id)!, resolveAuthor);
+        value = decode(byId.get(id)!);
         inputs.set(id, value);
       }
       return value;

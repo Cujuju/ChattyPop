@@ -4,7 +4,7 @@ import { MS_PER_HOUR, MS_PER_MIN } from '@shared/units';
 import { ARRIVAL } from '@core/arrival';
 import { getSetting, setSetting, type Db } from '@core/db';
 import { choose, DEFAULT_WEIGHTS, fitSample, fitWeights } from '@core/conversations/chooser';
-import { FEATURE_COUNT, FEATURES, messageFeatures, topicWords } from '@core/conversations/features';
+import { authorNameTokens, FEATURE_COUNT, FEATURES, messageFeatures, topicWords } from '@core/conversations/features';
 import { FIT_MIN_REPLIES, saveChooser, storedChooser, type StoredChooser } from '@core/conversations/fit';
 import { LINK_KIND, LINK_MIN_CONFIDENCE, linkMessages, type LinkInput } from '@core/conversations/linker';
 import { ConversationLinkJob, LINKER_VERSION, LINKER_VERSION_KEY } from '@core/conversations/job';
@@ -72,6 +72,7 @@ describe('linker', () => {
 describe('chooser features', () => {
   const values = (m: LinkInput, candidates: LinkInput[]) => {
     const { rows } = fitSample(m, candidates, 0);
+    expect(rows).toHaveLength(candidates.length * FEATURE_COUNT);
     return (index: number, feature: (typeof FEATURES)[number]) => rows[index * FEATURE_COUNT + FEATURES.indexOf(feature)];
   };
 
@@ -87,10 +88,16 @@ describe('chooser features', () => {
     expect(feature(0, 'sharedInflections')).toBeCloseTo(Math.LN2);
     expect(feature(0, 'sharedWordShare')).toBeCloseTo(10 / 11);
     expect(feature(0, 'sharedWordGrams')).toBeGreaterThan(0);
-    for (const name of ['sharedMentions', 'sharedChannels', 'sharedEmoji', 'sharedHosts'] as const) {
-      expect(feature(0, name)).toBe(1);
-      expect(feature(1, name)).toBe(0);
-    }
+    for (const name of ['sharedMentions', 'sharedChannels', 'sharedEmoji']) expect(FEATURES).not.toContain(name);
+    expect(feature(0, 'sharedHosts')).toBe(1);
+    expect(feature(1, 'sharedHosts')).toBe(0);
+    expect(feature(0, 'isTopLexicalMatch')).toBe(1);
+    expect(feature(0, 'lexicalGapOverSecond')).toBeCloseTo(
+      feature(0, 'sharedWords')! + feature(0, 'sharedInflections')! + feature(0, 'sharedWordGrams')!,
+    );
+    expect(feature(1, 'isTopLexicalMatch')).toBe(0);
+    expect(feature(1, 'lexicalGapOverSecond')).toBe(0);
+    expect(feature(0, 'sharedInflectionsDistance')).toBeCloseTo(Math.LN2 ** 2);
     expect(feature(1, 'sharedWords')).toBe(0);
     expect(feature(1, 'sharedWordGrams')).toBe(0);
   });
@@ -100,6 +107,23 @@ describe('chooser features', () => {
     expect(feature(0, 'sharedWords')).toBe(0);
     expect(feature(0, 'sharedInflections')).toBe(0);
     expect(feature(0, 'sharedWordGrams')).toBeGreaterThan(0);
+  });
+
+  it('matches distinctive name tokens in both directions and gives tied lexical matches no margin', () => {
+    const m = msg('m', 'ann', 3, 'ALEX, thanks for the heads up', { authorNames: authorNameTokens('ANN_19', 'The Archivist') });
+    const first = msg('a', 'bob', 1, 'Archivist, heads up', { authorNames: authorNameTokens('bobby', 'Alex') });
+    const second = msg('b', 'cy', 2, 'no heads up', { authorNames: authorNameTokens('CY', 'Thanks 123') });
+    const feature = values(m, [first, second]);
+    expect(second.authorNames).toEqual([]);
+    expect(feature(0, 'mentionsAuthorByName')).toBe(1);
+    expect(feature(0, 'mentionedByName')).toBe(1);
+    expect(feature(1, 'mentionsAuthorByName')).toBe(0);
+    expect(feature(1, 'mentionedByName')).toBe(0);
+    const tied = values(m, [first, { ...first, id: 'b', authorId: 'cy' }]);
+    for (const index of [0, 1]) {
+      expect(tied(index, 'isTopLexicalMatch')).toBe(0);
+      expect(tied(index, 'lexicalGapOverSecond')).toBe(0);
+    }
   });
 
   it('uses multi-hop reply trees and earlier directed interactions within the window', () => {
@@ -117,8 +141,9 @@ describe('chooser features', () => {
     const feature = values(msg('m', 'ann', 9), candidates);
     expect(feature(2, 'sameReplyTreeAsOwn')).toBe(1);
     expect(feature(2, 'latestInOwnReplyTree')).toBe(0);
+    expect(feature(3, 'sameReplyTreeAsOwn')).toBe(1);
     expect(feature(5, 'latestInOwnReplyTree')).toBe(1);
-    expect(feature(5, 'treeSize')).toBeCloseTo(Math.log1p(3));
+    expect(feature(5, 'treeSize')).toBeCloseTo(Math.log1p(4));
     expect(feature(7, 'sameReplyTreeAsOwn')).toBe(0);
     expect(feature(7, 'treeSize')).toBeCloseTo(Math.LN2);
     expect(feature(1, 'authorRepliedToCandidateAuthor')).toBe(1);
@@ -130,6 +155,10 @@ describe('chooser features', () => {
     expect(feature(6, 'unansweredAuthorReply')).toBe(1);
     expect(feature(1, 'questionUnanswered')).toBe(0);
     expect(feature(7, 'questionUnanswered')).toBe(1);
+    const joined = values(msg('m', 'ann', 10), [...candidates, msg('mention', 'ed', 9, '', { mentions: ['bob'] })]);
+    expect(joined(5, 'latestInOwnReplyTree')).toBe(0);
+    expect(joined(9, 'latestInOwnReplyTree')).toBe(1);
+    expect(joined(9, 'treeSize')).toBeCloseTo(Math.log1p(5));
   });
 });
 
@@ -152,7 +181,7 @@ describe('chooser fit', () => {
 });
 
 const ann = { id: '100000000000000001', username: 'ann' };
-const bob = { id: '100000000000000002', username: 'bob' };
+const bob = { id: '100000000000000002', username: 'bob', global_name: 'Bobby' };
 const cy = { id: '100000000000000003', username: 'cy' };
 const say = (channel: string, minute: number, content: string, author = ann, extra: Partial<RawMessage> = {}): RawMessage =>
   rawMessage(channel, T0 + minute * MS_PER_MIN, content, { author, ...extra });
@@ -176,6 +205,7 @@ it('loads overlapping sampled windows with the same reach, order and reply facts
   }));
   expect(windows.map(({ candidates }) => candidates.map(({ id }) => id))).toEqual([[first.id, second.id], [edge.id, first.id], []]);
   expect(windows[1]!.candidates[0]!.repliesToAuthor).toBe(ann.id);
+  expect(windows[1]!.candidates[0]!.authorNames).toEqual(['bob', 'bobby']);
 });
 
 const linksOf = (db: Db) => new Map((db.prepare('SELECT message_id AS id, parent_id AS parentId, kind FROM conversation_links').all() as
