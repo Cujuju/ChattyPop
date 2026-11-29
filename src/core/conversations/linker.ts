@@ -1,6 +1,6 @@
 // Links each message to the earlier message it continues, from archive evidence alone (no AI). Pure: the job and the scorer share it.
 import { argmax, probabilities, type Weights } from './chooser';
-import type { ChooserMessage } from './features';
+import type { ChooserCandidate, ChooserMessage } from './features';
 
 /** Why a message continues another; `start` begins a conversation. */
 export const LINK_KIND = {
@@ -31,15 +31,13 @@ export const CANDIDATE_MAX = 20;
  */
 export const LINK_MIN_CONFIDENCE = 0.3;
 
-export interface LinkInput extends ChooserMessage {
-  /** The message a Discord reply answers. */
-  replyTo: string | null;
+export interface LinkInput extends ChooserCandidate {
   /** Its text, for judgments' freshness (conversations/judge.ts). */
   text: string;
 }
 
 /** Re-ranks the chooser's pick: the candidate index and its probability, or null without a current judgment. */
-export type Judge = (m: LinkInput, recent: readonly LinkInput[], chooser: Float64Array) => { index: number; probability: number } | null;
+export type Judge = (m: Pick<LinkInput, 'id' | 'text'>, recent: readonly LinkInput[], chooser: Float64Array) => { index: number; probability: number } | null;
 
 export interface Link {
   messageId: string;
@@ -90,7 +88,7 @@ function linkOne(m: LinkInput, recent: readonly LinkInput[], ctx: LinkContext, o
   const to = (parentId: string | null, kind: LinkKind, confidence: number): Link => ({ messageId: m.id, parentId, kind, confidence });
   const mark = options.hideReplies ? undefined : ctx.marked?.(m.id);
   if (mark?.added) return to(mark.parentId, LINK_KIND.owner, 1);
-  if (m.replyTo && !options.hideReplies) return to(m.replyTo, LINK_KIND.reply, 1);
+  if (!options.hideReplies && m.replyTo) return to(m.replyTo, LINK_KIND.reply, 1);
   if (ctx.thread?.firstId === m.id) return to(ctx.thread.starterId, LINK_KIND.thread, 1);
   if (mark) return to(mark.parentId, LINK_KIND.owner, 1);
   const rule = ruleLink(m, recent);
@@ -100,7 +98,7 @@ function linkOne(m: LinkInput, recent: readonly LinkInput[], ctx: LinkContext, o
   const best = argmax(p);
   if (p[best]! < (ctx.minConfidence ?? LINK_MIN_CONFIDENCE)) return to(null, LINK_KIND.start, p[best]!);
   // Only links the chooser already made are re-ranked: whether a message starts a conversation isn't Jev's to decide yet (#314).
-  const judged = p[best]! < JUDGE_BELOW ? ctx.judge?.(m, recent, p) : null;
+  const judged = p[best]! < JUDGE_BELOW ? ctx.judge?.({ id: m.id, text: m.text }, recent, p) : null;
   return judged ? to(recent[judged.index]!.id, LINK_KIND.judged, judged.probability) : to(recent[best]!.id, LINK_KIND.inferred, p[best]!);
 }
 

@@ -5,9 +5,9 @@ import { FEATURE_COUNT } from './features';
 import { CANDIDATE_MAX, ruleLink } from './linker';
 import { channelReach, contextInputs, messageInput, storedReplies } from './store';
 
-/** Newest replies fitted: a dozen weights need far fewer, and newer replies follow how the community talks now. */
-export const FIT_SAMPLE = 2_000;
-/** Fewer examples than this keep the default weights (about forty per weight). */
+/** Newest replies fitted: the wider model uses more examples while tracking current channel behavior. */
+export const FIT_SAMPLE = 4_000;
+/** Fewer examples than this keep the default weights. */
 export const FIT_MIN_REPLIES = 500;
 /** Refit once the stored replies have doubled since the last fit: each refit relinks the archive, so refits stay logarithmic in its size. */
 export const REFIT_GROWTH = 2;
