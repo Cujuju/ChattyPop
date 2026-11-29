@@ -103,9 +103,9 @@ it('yields even for a single-row call so successive awaited imports cannot starv
   expect(otherTurn).toBe(true);
 });
 
-it('doubles cheap slices up to the row cap and immediately shrinks over-budget slices', async () => {
-  const expectedSizes = [INGEST_MAX_ROWS, 32, 64, 128, 128, 64, 1, 2];
-  const durationsMs = [0, 10, 20, 25, 100, 10_000, 0, 50];
+it('caps cheap slices, shrinks over-budget slices, and recovers to the cap', async () => {
+  const expectedSizes = [INGEST_MAX_ROWS, INGEST_MAX_ROWS, INGEST_MAX_ROWS, INGEST_MAX_ROWS / 2, 1, 2, 4, 8, INGEST_MAX_ROWS, INGEST_MAX_ROWS];
+  const durationsMs = [0, 10, 100, 10_000, 0, 10, 20, 25, 0, 50];
   const rowCount = expectedSizes.reduce((sum, size) => sum + size, 0);
   const input = Array.from({ length: rowCount }, (_, n) => rawMessage(CHANNEL, START + n, 'message'));
   let now = 0;
