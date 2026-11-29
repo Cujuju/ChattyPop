@@ -18,22 +18,23 @@ const userUpdates = Object.entries(USER_PATCH_COLUMNS)
   .map(([column, known]) => `${column} = CASE WHEN @${known} THEN excluded.${column} ELSE users.${column} END`).join(', ');
 const userChanges = Object.entries(USER_PATCH_COLUMNS)
   .map(([column, known]) => `(@${known} AND users.${column} IS NOT excluded.${column})`).join(' OR ');
+const UPSERT_USER = `INSERT INTO users (id, username, global_name, avatar, tag_guild_id, tag, tag_badge, name_style, decoration, bot)
+  VALUES (@id, @username, @globalName, @avatar, @tagGuildId, @tag, @tagBadge, @nameStyle, @decoration, @bot)
+  ON CONFLICT(id) DO UPDATE SET username = excluded.username, ${userUpdates}
+  WHERE @mergeExisting AND (users.username IS NOT excluded.username OR ${userChanges})`;
 
 /** Historical mentions seed unknown identities; current observed facts may merge into existing users. */
 export type UserMergeMode = 'merge' | 'keep';
 
 export function upsertUser(db: Db, u: RawUserPatch, mode: UserMergeMode = 'merge'): void {
-  if (!u.id || !Object.entries(u).some(([key, value]) => key !== 'id' && value !== undefined)) return;
+  if (!u.id) return;
+  const hasUsername = u.username !== undefined && Object.hasOwn(u, 'username');
+  if (!hasUsername && !Object.entries(u).some(([key, value]) => key !== 'id' && value !== undefined)) return;
   // Unknown id-only users stay unknown until Discord supplies a username. Existing users accept partial updates.
   const username = u.username ?? (writeStatement(db, 'SELECT username FROM users WHERE id = ?').pluck().get(u.id) as string | undefined);
   if (!username) return;
   const tag = serverTag(u);
-  writeStatement(db, 
-    `INSERT INTO users (id, username, global_name, avatar, tag_guild_id, tag, tag_badge, name_style, decoration, bot)
-     VALUES (@id, @username, @globalName, @avatar, @tagGuildId, @tag, @tagBadge, @nameStyle, @decoration, @bot)
-     ON CONFLICT(id) DO UPDATE SET username = excluded.username, ${userUpdates}
-     WHERE @mergeExisting AND (users.username IS NOT excluded.username OR ${userChanges})`,
-  ).run({
+  writeStatement(db, UPSERT_USER).run({
     id: u.id,
     username,
     mergeExisting: mode === 'merge' ? 1 : 0,
@@ -109,5 +110,5 @@ export function upsertMembers(db: Db, guildId: string, members: RawMemberPatch[]
 
 /** The server a channel belongs to; null when the channel is unknown or has none. */
 export function guildOf(db: Db, channelId: string): string | null {
-  return (writeStatement(db, 'SELECT guild_id AS guildId FROM channels WHERE id = ?').get(channelId) as { guildId: string | null } | undefined)?.guildId ?? null;
+  return (writeStatement(db, 'SELECT guild_id FROM channels WHERE id = ?').pluck().get(channelId) as string | null | undefined) ?? null;
 }

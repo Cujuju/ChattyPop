@@ -12,6 +12,20 @@ import { addedTextArrival, textMessage, textedLinkCount } from './queries/messag
 import { ARRIVAL, type Arrival, type Arrived, type TextMessage } from './arrival';
 import { writeStatement } from './writeStatements';
 
+interface StoredMessage {
+  content: string;
+  ts: number;
+  edited_ts: number | null;
+  raw_json: string | Buffer | null;
+  pruned_at: number | null;
+}
+
+interface InsertedMessage {
+  seq: number;
+  hadAttachments: number;
+  hadLinks: number;
+}
+
 /** Message writes, derived media and precise notifications share one mutation boundary. */
 export class ArchiveMessages {
   constructor(
@@ -30,13 +44,18 @@ export class ArchiveMessages {
   ingestMessages(messages: RawMessage[], via: Arrival): IngestResult {
     const changes: Parameters<NoteArchiveChange>[] = [];
     const result: IngestResult = { inserted: 0, edited: 0, skipped: 0 };
-    const getMsg = writeStatement(this.db, 'SELECT content, edited_ts, raw_json, pruned_at FROM messages WHERE id = ?');
-    const insert = writeStatement(this.db,
-      'INSERT INTO messages (id, channel_id, author_id, ts, edited_ts, content, raw_json, arrived_via, ephemeral) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    );
+    const getMsg = writeStatement(this.db, 'SELECT content, ts, edited_ts, raw_json, pruned_at FROM messages WHERE id = ?');
+    // Check existing media separately, since the legacy tables have no foreign keys.
+    const insert = writeStatement(this.db, `INSERT INTO messages
+      (id, channel_id, author_id, ts, edited_ts, content, raw_json, arrived_via, ephemeral) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      RETURNING seq,
+        EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = messages.id AND a.removed_at IS NULL) AS hadAttachments,
+        EXISTS (SELECT 1 FROM message_links ml WHERE ml.message_id = messages.id) AS hadLinks`);
+    const getNewest = writeStatement(this.db, 'SELECT id FROM messages WHERE channel_id = ? ORDER BY ts DESC, id DESC LIMIT 1').pluck();
     const refresh = writeStatement(this.db, 'UPDATE messages SET edited_ts = ?, raw_json = ? WHERE id = ?');
     const now = Date.now();
-    const newestBefore = new Map<string, string | undefined>();
+    const insertedRanges = new Map<string, { newestBefore: string | undefined; from: number; until: number }>();
+    const mentionMode = via === ARRIVAL.gateway ? 'merge' : 'keep';
     this.db.transaction(() => {
       for (const m of messages) {
         if (!this.optedIn(m.channel_id)) {
@@ -44,43 +63,51 @@ export class ArchiveMessages {
           continue;
         }
         upsertUser(this.db, m.author);
-        const guildId = guildOf(this.db, m.channel_id);
+        const member = m.member && typeof m.member === 'object' ? m.member as RawMember : undefined;
+        const guildId = member || m.mentions?.some((user) => user.member) ? guildOf(this.db, m.channel_id) : null;
         const seenAt = snowflakeToMs(m.id);
-        if (m.member && typeof m.member === 'object') putMember(this.db, guildId, m.author.id, m.member as RawMember, seenAt);
-        this.ingestMentions(m.mentions, guildId, seenAt, via === ARRIVAL.gateway ? 'merge' : 'keep');
-        const existing = getMsg.get(m.id) as
-          { content: string; edited_ts: number | null; raw_json: string | Buffer | null; pruned_at: number | null } | undefined;
+        if (member) putMember(this.db, guildId, m.author.id, member, seenAt);
+        this.ingestMentions(m.mentions, guildId, seenAt, mentionMode);
+        const existing = getMsg.get(m.id) as StoredMessage | undefined;
         // Retention removed this text on purpose; a re-fetch or edit must not bring it back.
         if (existing?.pruned_at) continue;
         const editedTs = m.edited_timestamp ? Date.parse(m.edited_timestamp) : null;
         // Fetched before an edit the archive already holds (a history page delivered late).
         if (existing && olderVersion(editedTs, existing.edited_ts)) continue;
-        if (!newestBefore.has(m.channel_id)) newestBefore.set(m.channel_id, this.db.prepare('SELECT id FROM messages WHERE channel_id = ? ORDER BY ts DESC, id DESC LIMIT 1').pluck().get(m.channel_id) as string | undefined);
-        const newest = newestBefore.get(m.channel_id);
-        const appendOnly = !existing && (!newest || compareSnowflakes(m.id, newest) > 0);
         const changed = !existing || existing.content !== m.content;
-        let payloadChanged = !existing;
         const texted = changed ? 0 : textedLinkCount(this.db, m.id);
+        let before: object | null = null;
+        let payloadChanged = true;
+        let appendOnly = false;
+        let inserted: InsertedMessage | undefined;
         if (!existing) {
+          const range = insertedRanges.get(m.channel_id);
+          const newest = range ? range.newestBefore : getNewest.get(m.channel_id) as string | undefined;
+          appendOnly = !newest || compareSnowflakes(m.id, newest) > 0;
           const ephemeral = typeof m.flags === 'number' && (m.flags & MESSAGE_FLAG.ephemeral) !== 0 ? 1 : 0;
-          insert.run(m.id, m.channel_id, m.author.id, snowflakeToMs(m.id), editedTs, m.content, JSON.stringify(m), via, ephemeral);
-          queueConversationLinks(this.db, m.channel_id, snowflakeToMs(m.id));
+          inserted = insert.get(m.id, m.channel_id, m.author.id, seenAt, editedTs, m.content, JSON.stringify(m), via, ephemeral) as InsertedMessage;
+          if (range) {
+            range.from = Math.min(range.from, seenAt);
+            range.until = Math.max(range.until, seenAt);
+          } else insertedRanges.set(m.channel_id, { newestBefore: newest, from: seenAt, until: seenAt });
           result.inserted++;
         } else {
           const storedJson = rawJsonText(existing.raw_json);
-          const raw = JSON.stringify(mergeFullPayload(parseRawJson<object>(storedJson), m));
+          before = parseRawJson<object>(storedJson);
+          const raw = JSON.stringify(mergeFullPayload(before, m));
           payloadChanged = raw !== storedJson || editedTs !== existing.edited_ts;
           if (changed) {
             this.reviseContent(m.id, existing, m.content, editedTs, raw, now);
             result.edited++;
-          } else if (raw !== storedJson || editedTs !== existing.edited_ts) refresh.run(editedTs, raw, m.id); // unchanged rows keep their compression
+          } else if (payloadChanged) refresh.run(editedTs, raw, m.id); // unchanged rows keep their compression
         }
         // Derived first: matching reads the message's attachments and links.
-        const derived = deriveMessage(this.db, m, m.author.id);
-        const seq = !existing ? this.db.prepare('SELECT seq FROM messages WHERE id = ?').pluck().get(m.id) as number : undefined;
+        const derived = deriveMessage(this.db, m, m.author.id, {
+          storedTs: existing?.ts ?? seenAt, priorMedia: inserted, reportRelatedLinks: payloadChanged,
+        });
         if (payloadChanged) {
-          const kinds = messageChangeKinds(existing ? parseRawJson<object>(existing.raw_json) : null, m, derived.kinds);
-          changes.push([changedMessages(m.channel_id, [m.id]), kinds, { insertOnly: appendOnly && derived.insertOnly, seq, day: utcDay(snowflakeToMs(m.id)) }]);
+          const kinds = messageChangeKinds(before, m, derived.kinds);
+          changes.push([changedMessages(m.channel_id, [m.id]), kinds, { insertOnly: appendOnly && derived.insertOnly, seq: inserted?.seq, day: utcDay(seenAt) }]);
           if (kinds.includes('links')) derived.relatedLinks.forEach(({ channelId, day, messageIds }) => changes.push([changedMessages(channelId, messageIds), ['links'], { day }]));
         }
         // Before matching: image text still to come is pending when rules look.
@@ -88,6 +115,8 @@ export class ArchiveMessages {
         if (changed) this.onText(this.stored(m.id), { via, at: now, edit: !!existing });
         else this.noteLinkedText(m.id, texted, now);
       }
+      // The conversation linker starts after this synchronous transaction.
+      for (const [channelId, { from, until }] of insertedRanges) queueConversationLinks(this.db, channelId, from, until);
     })();
     changes.filter(([, kinds]) => kinds.length).forEach((c) => this.onChange(...c));
     return result;
@@ -96,8 +125,8 @@ export class ArchiveMessages {
   /** Applies a partial MESSAGE_UPDATE (a gateway event): content changes become revisions; other fields merge into raw_json. */
   applyUpdate(u: RawMessageUpdate): void {
     if (!this.optedIn(u.channel_id)) return;
-    const row = this.db.prepare('SELECT author_id, content, edited_ts, raw_json, pruned_at FROM messages WHERE id = ?').get(u.id) as
-      { author_id: string; content: string; edited_ts: number | null; raw_json: string | Buffer | null; pruned_at: number | null } | undefined;
+    const row = writeStatement(this.db, 'SELECT author_id, content, ts, edited_ts, raw_json, pruned_at FROM messages WHERE id = ?')
+      .get(u.id) as (StoredMessage & { author_id: string }) | undefined;
     if (!row) {
       if (u.author && typeof u.content === 'string' && u.timestamp) this.ingestMessages([u as RawMessage], ARRIVAL.gateway);
       return;
@@ -106,7 +135,10 @@ export class ArchiveMessages {
     this.db.transaction(() => {
       // Identity facts survive pruning; one update commits its author and every mention together.
       if (u.author) upsertUser(this.db, u.author);
-      this.ingestMentions(u.mentions, guildOf(this.db, u.channel_id), snowflakeToMs(u.id));
+      if (u.mentions?.length) {
+        const guildId = u.mentions.some((user) => user.member) ? guildOf(this.db, u.channel_id) : null;
+        this.ingestMentions(u.mentions, guildId, snowflakeToMs(u.id));
+      }
       if (row.pruned_at) return;
       // A copy that names its version (null: unedited) and predates the stored edit is stale; one without it is a partial update.
       if (u.edited_timestamp !== undefined && olderVersion(u.edited_timestamp ? Date.parse(u.edited_timestamp) : null, row.edited_ts)) return;
@@ -117,8 +149,8 @@ export class ArchiveMessages {
       const texted = edited === null ? textedLinkCount(this.db, u.id) : 0;
       if (edited !== null) this.reviseContent(u.id, row, edited, editedTs, merged, Date.now());
       // Same text: the version still advances, so a snapshot older than this update stays stale.
-      else this.db.prepare('UPDATE messages SET edited_ts = ?, raw_json = ? WHERE id = ?').run(editedTs, merged, u.id);
-      kinds = deriveMessage(this.db, mergedObj, row.author_id); // before matching, which reads attachments and links
+      else writeStatement(this.db, 'UPDATE messages SET edited_ts = ?, raw_json = ? WHERE id = ?').run(editedTs, merged, u.id);
+      kinds = deriveMessage(this.db, mergedObj, row.author_id, { storedTs: row.ts }); // before matching, which reads attachments and links
       this.onShown(u.id);
       if (edited !== null) this.onText(this.stored(u.id), { via: ARRIVAL.gateway, at: Date.now(), edit: true });
       else this.noteLinkedText(u.id, texted, Date.now());
@@ -160,13 +192,10 @@ export class ArchiveMessages {
     raw: string,
     now: number,
   ): void {
-    this.db
-      .prepare(
-        `INSERT INTO message_revisions (message_id, seen_at, edited_ts, content)
-         VALUES (@id, MAX(@now, COALESCE((SELECT MAX(seen_at) + 1 FROM message_revisions WHERE message_id = @id), @now)), @editedTs, @content)`,
-      )
+    writeStatement(this.db, `INSERT INTO message_revisions (message_id, seen_at, edited_ts, content)
+      VALUES (@id, MAX(@now, COALESCE((SELECT MAX(seen_at) + 1 FROM message_revisions WHERE message_id = @id), @now)), @editedTs, @content)`)
       .run({ id, now, editedTs: prior.edited_ts, content: prior.content });
-    this.db.prepare('UPDATE messages SET content = ?, edited_ts = ?, raw_json = ? WHERE id = ?').run(content, editedTs, raw, id);
+    writeStatement(this.db, 'UPDATE messages SET content = ?, edited_ts = ?, raw_json = ? WHERE id = ?').run(content, editedTs, raw, id);
     queueMessageRelink(this.db, id);
   }
 }

@@ -5,6 +5,7 @@ import { payloadSql } from '../queries/messageContent';
 import { REPLY_MESSAGE_TYPE, USER_MENTION } from '../queries/messageExtras';
 import { topicWords } from './features';
 import { LINK_KIND, type Link, type LinkInput } from './linker';
+import { writeStatement } from '../writeStatements';
 
 /** A channel's reach covers this share of its replies' delays (three in four); the reply-holdout score tunes it. */
 export const REACH_PERCENTILE = 0.75;
@@ -78,14 +79,15 @@ export function channelReach(db: Db, channelId: string, extra: readonly number[]
 
 /** Marks a channel's messages from `fromTs` to `untilTs` for (re)linking; later messages within its reach follow. */
 export function queueConversationLinks(db: Db, channelId: string, fromTs: number, untilTs = fromTs): void {
-  db.prepare(`INSERT INTO conversation_link_queue (channel_id, from_ts, until_ts) VALUES (?, ?, ?)
-    ON CONFLICT(channel_id) DO UPDATE SET from_ts = min(from_ts, excluded.from_ts), until_ts = max(until_ts, excluded.until_ts)`)
+  writeStatement(db, `INSERT INTO conversation_link_queue (channel_id, from_ts, until_ts) VALUES (?, ?, ?)
+    ON CONFLICT(channel_id) DO UPDATE SET from_ts = min(from_ts, excluded.from_ts), until_ts = max(until_ts, excluded.until_ts)
+    WHERE excluded.from_ts < from_ts OR excluded.until_ts > until_ts`)
     .run(channelId, fromTs, untilTs);
 }
 
 /** A stored message changed (an edit's mentions): it and later messages within its reach are relinked. */
 export function queueMessageRelink(db: Db, messageId: string): void {
-  const m = db.prepare('SELECT channel_id AS channelId, ts FROM messages WHERE id = ?').get(messageId) as { channelId: string; ts: number } | undefined;
+  const m = writeStatement(db, 'SELECT channel_id AS channelId, ts FROM messages WHERE id = ?').get(messageId) as { channelId: string; ts: number } | undefined;
   if (m) queueConversationLinks(db, m.channelId, m.ts);
 }
 

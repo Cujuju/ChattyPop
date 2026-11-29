@@ -15,14 +15,20 @@ export const LINK_METADATA_UPDATES = LINK_METADATA_FIELDS.map((field) =>
   `${field} = COALESCE(excluded.${field}, links.${field})`,
 ).join(', ');
 
-/** After edits or removals, keep supported values or adopt the newest remaining share's evidence. */
-export function reconcileLinkMetadata(db: Db, ids: number[]): void {
-  if (!ids.length) return;
-  writeStatement(db, `UPDATE links SET ${LINK_METADATA_FIELDS.map((field) => `${field} = CASE
+const RECONCILE_LINK_METADATA = `WITH resolved AS MATERIALIZED (
+  SELECT id, ${LINK_METADATA_FIELDS.map((field) => `CASE
     WHEN EXISTS (SELECT 1 FROM message_links ml WHERE ml.link_id = links.id AND ml.metadata_${field} = links.${field})
     THEN links.${field} ELSE (SELECT ml.metadata_${field} FROM message_links ml JOIN messages m ON m.id = ml.message_id
-      WHERE ml.link_id = links.id AND ml.metadata_${field} IS NOT NULL ORDER BY m.seq DESC LIMIT 1) END`).join(', ')}
-    WHERE id IN (SELECT value FROM json_each(?))`).run(JSON.stringify(ids));
+      WHERE ml.link_id = links.id AND ml.metadata_${field} IS NOT NULL ORDER BY m.seq DESC LIMIT 1) END AS ${field}`).join(', ')}
+  FROM links WHERE id IN (SELECT value FROM json_each(?))
+)
+UPDATE links SET ${LINK_METADATA_FIELDS.map((field) => `${field} = resolved.${field}`).join(', ')}
+FROM resolved WHERE links.id = resolved.id AND
+  (${LINK_METADATA_FIELDS.map((field) => `links.${field} IS NOT resolved.${field}`).join(' OR ')})`;
+
+/** After edits or removals, keep supported values or adopt the newest remaining share's evidence. */
+export function reconcileLinkMetadata(db: Db, ids: number[]): void {
+  if (ids.length) writeStatement(db, RECONCILE_LINK_METADATA).run(JSON.stringify(ids));
 }
 
 /** Additive, unshipped upgrade: missing or damaged payloads supply no evidence and never disqualify another share. */

@@ -34,9 +34,12 @@ const PLATFORM_HOSTS: [RegExp, Platform][] = [
 /** Discord's own CDN/app links are attachments or jumps, not shared media. */
 const IGNORED_HOSTS = /(^|\.)(discord\.com|discordapp\.com|discordapp\.net|discord\.gg)$/;
 
-export function classify(url: string): Platform {
-  const host = new URL(url).hostname.toLowerCase();
+function classifyHost(host: string): Platform {
   return PLATFORM_HOSTS.find(([re]) => re.test(host))?.[1] ?? 'other';
+}
+
+export function classify(url: string): Platform {
+  return classifyHost(new URL(url).hostname.toLowerCase());
 }
 
 /** Query params kept per platform; everything else is sharing/tracking noise. */
@@ -62,12 +65,11 @@ const POST_PATH: Partial<Record<Platform, { re: RegExp; path: (id: string) => st
   reddit: { re: /\/comments\/([a-z0-9]+)/i, path: (id) => `/comments/${id.toLowerCase()}` },
 };
 
-/** Canonical form for dedupe: one host per platform, no fragment, no tracking params, no trailing slash. */
-export function normalizeUrl(url: string): string | null {
+function canonicalUrl(url: string): URL | null {
   try {
     const u = new URL(url);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    const platform = classify(u.href);
+    const platform = classifyHost(u.hostname);
     u.hash = '';
     if (YOUTU_BE.test(u.hostname)) {
       u.searchParams.set('v', u.pathname.slice(1));
@@ -86,22 +88,30 @@ export function normalizeUrl(url: string): string | null {
     } else {
       for (const k of [...u.searchParams.keys()]) if (/^(utm_|si$|igsh|ref_src$|fbclid$)/.test(k)) u.searchParams.delete(k);
     }
-    return u.href.replace(/\/$/, '');
+    return u;
   } catch {
     return null;
   }
 }
 
+/** Canonical form for dedupe: one host per platform, no fragment, no tracking params, no trailing slash. */
+export function normalizeUrl(url: string): string | null {
+  return canonicalUrl(url)?.href.replace(/\/$/, '') ?? null;
+}
+
 /** Extracts links from content and Discord embeds. unfurledOnly excludes bot-written links without Discord previews. */
 export function extractLinks(content: string, embeds: unknown, unfurledOnly = false): ExtractedLink[] {
+  const previews = Array.isArray(embeds) ? embeds as RawEmbed[] : [];
+  if ((!content || unfurledOnly) && !previews.length) return [];
   const byUrl = new Map<string, ExtractedLink>();
   const add = (raw: string, e?: RawEmbed): void => {
-    const url = normalizeUrl(raw);
-    if (!url || IGNORED_HOSTS.test(new URL(url).hostname)) return;
+    const canonical = canonicalUrl(raw);
+    if (!canonical || IGNORED_HOSTS.test(canonical.hostname)) return;
+    const url = canonical.href.replace(/\/$/, '');
     const prev = byUrl.get(url);
     byUrl.set(url, {
       url,
-      platform: classify(url),
+      platform: classifyHost(canonical.hostname),
       title: e?.title ?? prev?.title ?? null,
       description: e?.description ?? prev?.description ?? null,
       // Discord's media-proxy copy only: the app never fetches third-party hosts directly.
@@ -109,7 +119,7 @@ export function extractLinks(content: string, embeds: unknown, unfurledOnly = fa
       site: e?.provider?.name ?? prev?.site ?? null,
     });
   };
-  if (!unfurledOnly) for (const m of linkify.find(content, 'url')) add(m.href);
-  if (Array.isArray(embeds)) for (const e of embeds as RawEmbed[]) if (e.url) add(e.url, e);
+  if (!unfurledOnly && content) for (const m of linkify.find(content, 'url')) add(m.href);
+  for (const e of previews) if (e.url) add(e.url, e);
   return [...byUrl.values()];
 }
