@@ -7,15 +7,19 @@ export interface ChooserMessage {
   id: string;
   authorId: string;
   ts: number;
-  /** Lowercased words long enough to carry a topic. */
+  /** Lowercased distinctive words. */
   words: ReadonlySet<string>;
   question: boolean;
   /** Users @mentioned in the text. */
   mentions: readonly string[];
+  entities?: {
+    channels?: ReadonlySet<string>;
+    emoji?: ReadonlySet<string>;
+    hosts?: ReadonlySet<string>;
+  };
   contentCues?: {
     length: number;
     briefness: number;
-    endsWithQuestion: boolean;
     hasMedia: boolean;
     reaction: boolean;
   };
@@ -28,10 +32,15 @@ export interface ChooserCandidate extends ChooserMessage {
   repliesToAuthor: string | null;
 }
 
-/** Shorter words are mostly function words ("the", "and", "you"), which say nothing about a topic. */
-export const TOPIC_WORD_MIN_LENGTH = 4;
+/** Keep short technical terms and numbers, while discarding single-character words. */
+export const TOPIC_WORD_MIN_LENGTH = 2;
+const STEM_MIN_LENGTH = 5;
+const WORD_GRAM_LENGTH = 4;
 const WORD = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu;
 const STOPWORDS = new Set(`
+  am an as at be by do go he if in is it me my no of oh ok on or so to up us we
+  all and any are bad but can cuz did due few for get got guy had has her hey him his how its let lol low may
+  nah new nor not now off omg one our out put say see she sir the tho too try two use via was way who why yet yes you
   about above across after again against almost already also although always among another anyone anything around
   because before being below between both could didn't does doesn't doing don't down during each either else enough
   even ever every everyone everything first from going gonna gotta hadn't hasn't haven't having have here here's
@@ -44,7 +53,7 @@ const STOPWORDS = new Set(`
   with within without won't would wouldn't yeah you're you've your yours yourself yourselves
 `.trim().split(/\s+/));
 
-const DISCORD_TOKENS = /<(?:[@#][!&]?\d+|a?:[\w]+:\d+|t:\d+(?::\w)?)>/g;
+const DISCORD_TOKENS = /<(?:@[!&]?\d+|#(\d+)|a?:\w+:(\d+)|t:\d+(?::\w)?)>/g;
 const REACTION = /^(?:(?:k|ok(?:ay)?|yes|yep|yup|yeah|nah|nope|lol+|lmao+|rofl|(?:ha){2,}h?|thanks|ty|nice|wow|same|true|exactly)[.!?\s]*|[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f\s]+)$/iu;
 /** Longer text gets no short-response score unless it is an acknowledgment or reaction. */
 const BRIEF_REPLY_CHARS = 40;
@@ -55,25 +64,34 @@ export function topicWords(text: string): Set<string> {
 }
 
 /** Content cues computed once per archive row, before it enters any candidate window. */
-export function messageFeatures(content: string, hasPayloadMedia: boolean): Pick<ChooserMessage, 'words' | 'question' | 'contentCues'> {
+export function messageFeatures(content: string, hasPayloadMedia: boolean): Pick<ChooserMessage, 'words' | 'question' | 'contentCues' | 'entities'> {
   // A bare domain has a period; an explicit URL can also use a single-label host.
   const urls = content.includes('.') || content.includes('://') ? find(content, 'url') : [];
+  let hosts: Set<string> | undefined;
   let withoutUrls = '';
   let end = 0;
   for (const url of urls) {
     withoutUrls += content.slice(end, url.start) + ' ';
     end = url.end;
+    const host = URL.parse(url.href)?.hostname.replace(/^www\./, '').replace(/\.$/, '');
+    if (host) (hosts ??= new Set()).add(host);
   }
   withoutUrls += content.slice(end);
-  const text = withoutUrls.replace(DISCORD_TOKENS, ' ').trim();
-  const reaction = REACTION.test(withoutUrls.trim()) || (text === '' && /<a?:[\w]+:\d+>/.test(withoutUrls));
+  let channels: Set<string> | undefined;
+  let emoji: Set<string> | undefined;
+  const text = withoutUrls.replace(DISCORD_TOKENS, (_, channel: string | undefined, emojiId: string | undefined) => {
+    if (channel) (channels ??= new Set()).add(channel);
+    if (emojiId) (emoji ??= new Set()).add(emojiId);
+    return ' ';
+  }).trim();
+  const reaction = REACTION.test(withoutUrls.trim()) || (text === '' && emoji !== undefined);
   return {
     words: topicWords(text),
     question: text.includes('?'),
+    ...(channels || emoji || hosts ? { entities: { channels, emoji, hosts } } : {}),
     contentCues: {
       length: text.length,
       briefness: reaction ? 1 : Math.max(0, 1 - text.length / BRIEF_REPLY_CHARS),
-      endsWithQuestion: text.endsWith('?'),
       hasMedia: hasPayloadMedia || urls.length > 0,
       reaction,
     },
@@ -95,7 +113,6 @@ export const FEATURES = [
   'latestByAuthor',
   /** The candidate replied to the message's author. */
   'answeredAuthor',
-  /** The message's author spoke just before the candidate: a back-and-forth. */
   'followsAuthor',
   'question',
   /** log(1 + shared topic words weighted by their rarity in the window). */
@@ -111,7 +128,6 @@ export const FEATURES = [
   'pairAdjacentTurns',
   'pairReplyTurns',
   'firstAfterOwn',
-  'latestByAuthorAfterOwn',
   'burstStart',
   'burstEnd',
   'candidateReplyCount',
@@ -120,30 +136,102 @@ export const FEATURES = [
   'candidateLength',
   'candidateHasMedia',
   'candidateReaction',
-  'endsWithQuestion',
   'briefRecency',
   'briefQuestion',
-  'briefMedia',
+  'sharedInflections',
+  'sharedWordShare',
+  'sharedWordGrams',
+  'sharedMentions',
+  'sharedChannels',
+  'sharedEmoji',
+  'sharedHosts',
+  'sameReplyTreeAsOwn',
+  'latestInOwnReplyTree',
+  'treeSize',
+  'authorRepliedToCandidateAuthor',
+  'candidateAuthorMentionedAuthor',
+  'authorMentionedCandidateAuthor',
+  'sharedWordsRecency',
+  'unansweredAuthorReply',
+  'questionUnanswered',
+  'interruptedSelfContinuation',
 ] as const;
 export const FEATURE_COUNT = FEATURES.length;
 const F = Object.fromEntries(FEATURES.map((name, i) => [name, i])) as Record<(typeof FEATURES)[number], number>;
 
 const logSeconds = (ms: number): number => Math.log1p(Math.max(0, ms) / MS_PER_S);
 
+function inflectionStem(word: string): string {
+  if (word.length <= STEM_MIN_LENGTH || !/^[a-z]+$/.test(word)) return word;
+  const singular = word.replace(/(ch|sh|ss|zz|x)es$/, '$1').replace(/ies$|(?<![isu])s$/, (suffix) => suffix === 'ies' ? 'y' : '');
+  const base = singular.length >= STEM_MIN_LENGTH ? singular : word;
+  const stem = base.replace(/(ing|ed|er|ly)$/, '');
+  if (base === stem || stem.length < STEM_MIN_LENGTH) return base;
+  const undoubled = stem.replace(/([bdgmnprt])\1$/, '$1');
+  return undoubled.length >= STEM_MIN_LENGTH ? undoubled : stem;
+}
+
+interface LexicalIndex {
+  stems: ReadonlySet<string>;
+  grams: ReadonlySet<string>;
+}
+
+const lexicalCache = new WeakMap<ReadonlySet<string>, LexicalIndex>();
+
+function lexicalIndex(words: ReadonlySet<string>): LexicalIndex {
+  let index = lexicalCache.get(words);
+  if (!index) {
+    const stems = new Set<string>();
+    const grams = new Set<string>();
+    for (const word of words) {
+      stems.add(inflectionStem(word));
+      for (let i = 0; i + WORD_GRAM_LENGTH <= word.length; i++) grams.add(word.slice(i, i + WORD_GRAM_LENGTH));
+    }
+    index = { stems, grams };
+    lexicalCache.set(words, index);
+  }
+  return index;
+}
+
+function gramSimilarity(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+  const aIsSmaller = a.size <= b.size;
+  const smaller = aIsSmaller ? a : b;
+  if (!smaller.size) return 0;
+  const larger = aIsSmaller ? b : a;
+  let common = 0;
+  for (const gram of smaller) if (larger.has(gram)) common++;
+  return common / (a.size + b.size - common);
+}
+
+function sharesEntity(a?: ReadonlySet<string>, b?: ReadonlySet<string>): number {
+  if (a && b) for (const item of a) if (b.has(item)) return 1;
+  return 0;
+}
+
 /** A word unique to one candidate gets full weight; common words contribute less. */
-function sharedWordWeights(words: ReadonlySet<string>, candidates: readonly ChooserCandidate[]): Float64Array | undefined {
+function wordOverlap(words: ReadonlySet<string>, candidates: readonly ChooserCandidate[]) {
   if (!words.size) return undefined;
   const weights = new Float64Array(candidates.length);
+  const covered = new Uint32Array(candidates.length);
+  const inflections = new Uint32Array(candidates.length);
+  const indexes = candidates.map((c) => lexicalIndex(c.words));
   const matches: number[] = [];
   for (const word of words) {
     matches.length = 0;
+    const stem = inflectionStem(word);
     for (let i = 0; i < candidates.length; i++) {
-      if (candidates[i]!.words.has(word)) matches.push(i);
+      if (candidates[i]!.words.has(word)) {
+        matches.push(i);
+        covered[i]!++;
+      } else if (indexes[i]!.stems.has(stem)) {
+        covered[i]!++;
+        inflections[i]!++;
+      }
     }
     const weight = 2 / (1 + matches.length);
     for (const i of matches) weights[i]! += weight;
   }
-  return weights;
+  return { weights, covered, inflections, indexes };
 }
 
 function medianGap(candidates: readonly ChooserCandidate[]): number {
@@ -160,6 +248,34 @@ function increment(counts: Map<string, number>, id: string): void {
   counts.set(id, (counts.get(id) ?? 0) + 1);
 }
 
+interface ReplyTree { size: number; latest: number; hasOwn: boolean }
+
+function replyTrees(candidates: readonly ChooserCandidate[], authorId: string): ReplyTree[] | undefined {
+  if (!candidates.some((c) => c.replyTo)) return undefined;
+  const byId = new Map(candidates.map((c, i) => [c.id, i]));
+  const roots = candidates.map((_, i) => i);
+  const root = (i: number): number => {
+    while (roots[i] !== i) {
+      roots[i] = roots[roots[i]!]!;
+      i = roots[i]!;
+    }
+    return i;
+  };
+  candidates.forEach((c, i) => {
+    const parent = c.replyTo ? byId.get(c.replyTo) : undefined;
+    if (parent !== undefined) roots[root(i)] = root(parent);
+  });
+  const trees: ReplyTree[] = [];
+  return candidates.map((c, i) => {
+    const r = root(i);
+    const tree = trees[r] ??= { size: 0, latest: i, hasOwn: false };
+    tree.size++;
+    tree.latest = i;
+    tree.hasOwn ||= c.authorId === authorId;
+    return tree;
+  });
+}
+
 /** Writes one row per candidate (same order as `candidates`, oldest first) into `rows`, which holds FEATURE_COUNT numbers per row. */
 export function candidateFeatures(m: ChooserMessage, candidates: readonly ChooserCandidate[], rows: Float64Array): void {
   const n = candidates.length;
@@ -167,22 +283,33 @@ export function candidateFeatures(m: ChooserMessage, candidates: readonly Choose
   const pairTurns = new Map<string, number>();
   const pairReplies = new Map<string, number>();
   const firstOwnReplyTo = new Map<string, number>();
+  const ownRepliesTo = new Set<string>();
+  const ownMentions = new Set<string>();
+  const mentionsToOwn = new Map<string, number>();
   for (let i = 0; i < n; i++) {
     const c = candidates[i]!;
     const previousAuthor = candidates[i - 1]?.authorId;
     latestByAuthor.set(c.authorId, i);
     if (c.authorId === m.authorId) {
       if (previousAuthor !== undefined && previousAuthor !== m.authorId) increment(pairTurns, previousAuthor);
-      if (c.repliesToAuthor && c.repliesToAuthor !== m.authorId) increment(pairReplies, c.repliesToAuthor);
+      if (c.repliesToAuthor && c.repliesToAuthor !== m.authorId) {
+        increment(pairReplies, c.repliesToAuthor);
+        ownRepliesTo.add(c.repliesToAuthor);
+      }
       if (c.replyTo && !firstOwnReplyTo.has(c.replyTo)) firstOwnReplyTo.set(c.replyTo, i);
+      for (const id of c.mentions) ownMentions.add(id);
     } else {
       if (previousAuthor === m.authorId) increment(pairTurns, c.authorId);
       if (c.repliesToAuthor === m.authorId) increment(pairReplies, c.authorId);
+      if (c.mentions.includes(m.authorId)) increment(mentionsToOwn, c.authorId);
     }
   }
   const lastOwn = latestByAuthor.get(m.authorId) ?? -1;
   const cadence = medianGap(candidates);
-  const shared = sharedWordWeights(m.words, candidates);
+  const overlap = wordOverlap(m.words, candidates);
+  const grams = overlap ? lexicalIndex(m.words).grams : undefined;
+  const thirdPartyMentions = m.mentions.filter((id) => id !== m.authorId);
+  const trees = replyTrees(candidates, m.authorId);
   const receivedReplies = new Map<string, number>();
   const receivedFromAuthor = new Set<string>();
   const briefness = m.contentCues?.briefness ?? 0;
@@ -199,6 +326,14 @@ export function candidateFeatures(m: ChooserMessage, candidates: readonly Choose
     const previousSame = previousAuthor === c.authorId;
     const nextSame = candidates[i + 1]?.authorId === c.authorId;
     const content = c.contentCues;
+    const mentionedBy = other && c.mentions.includes(m.authorId) ? 1 : 0;
+    const answeredAuthor = other && c.repliesToAuthor === m.authorId ? 1 : 0;
+    const authorSpokeSince = lastOwn > i ? 1 : 0;
+    const sharedWords = Math.log1p(overlap?.weights[i] ?? 0);
+    const candidateGrams = overlap?.indexes[i]?.grams;
+    const replyCount = receivedReplies.get(c.id) ?? 0;
+    const tree = trees?.[i];
+    const ownTree = tree && tree.size > 1 && tree.hasOwn;
     largestGap = Math.max(largestGap, nextTs - c.ts);
     nextTs = c.ts;
 
@@ -206,13 +341,13 @@ export function candidateFeatures(m: ChooserMessage, candidates: readonly Choose
     rows[row + F.delay] = logSeconds(delay);
     rows[row + F.sameAuthor] = other ? 0 : 1;
     rows[row + F.mentionsAuthor] = other && m.mentions.includes(c.authorId) ? 1 : 0;
-    rows[row + F.mentionedBy] = other && c.mentions.includes(m.authorId) ? 1 : 0;
+    rows[row + F.mentionedBy] = mentionedBy;
     rows[row + F.latestByAuthor] = latest ? 1 : 0;
-    rows[row + F.answeredAuthor] = other && c.repliesToAuthor === m.authorId ? 1 : 0;
+    rows[row + F.answeredAuthor] = answeredAuthor;
     rows[row + F.followsAuthor] = other && previousAuthor === m.authorId ? 1 : 0;
     rows[row + F.question] = c.question ? 1 : 0;
-    rows[row + F.sharedWords] = Math.log1p(shared?.[i] ?? 0);
-    rows[row + F.authorSpokeSince] = lastOwn > i ? 1 : 0;
+    rows[row + F.sharedWords] = sharedWords;
+    rows[row + F.authorSpokeSince] = authorSpokeSince;
     rows[row + F.immediatePrevious] = distance === 1 ? 1 : 0;
     rows[row + F.reciprocalDistance] = 1 / distance;
     rows[row + F.relativeDelay] = Math.log1p(delay / cadence);
@@ -220,19 +355,33 @@ export function candidateFeatures(m: ChooserMessage, candidates: readonly Choose
     rows[row + F.pairAdjacentTurns] = Math.log1p(pairTurns.get(c.authorId) ?? 0);
     rows[row + F.pairReplyTurns] = Math.log1p(pairReplies.get(c.authorId) ?? 0);
     rows[row + F.firstAfterOwn] = lastOwn >= 0 && i === lastOwn + 1 ? 1 : 0;
-    rows[row + F.latestByAuthorAfterOwn] = lastOwn >= 0 && i > lastOwn && latest ? 1 : 0;
     rows[row + F.burstStart] = !previousSame && nextSame ? 1 : 0;
     rows[row + F.burstEnd] = previousSame && !nextSame ? 1 : 0;
-    rows[row + F.candidateReplyCount] = Math.log1p(receivedReplies.get(c.id) ?? 0);
+    rows[row + F.candidateReplyCount] = Math.log1p(replyCount);
     rows[row + F.answeredByAuthor] = receivedFromAuthor.has(c.id) ? 1 : 0;
     rows[row + F.sharedAuthorReplyTarget] = other && c.replyTo && (firstOwnReplyTo.get(c.replyTo) ?? n) < i ? 1 : 0;
     rows[row + F.candidateLength] = Math.log1p(content?.length ?? 0);
     rows[row + F.candidateHasMedia] = content?.hasMedia ? 1 : 0;
     rows[row + F.candidateReaction] = content?.reaction ? 1 : 0;
-    rows[row + F.endsWithQuestion] = content?.endsWithQuestion ? 1 : 0;
     rows[row + F.briefRecency] = briefness / distance;
     rows[row + F.briefQuestion] = c.question ? briefness : 0;
-    rows[row + F.briefMedia] = content?.hasMedia ? briefness : 0;
+    rows[row + F.sharedInflections] = Math.log1p(overlap?.inflections[i] ?? 0);
+    rows[row + F.sharedWordShare] = overlap ? overlap.covered[i]! / m.words.size : 0;
+    rows[row + F.sharedWordGrams] = grams && candidateGrams ? gramSimilarity(grams, candidateGrams) : 0;
+    rows[row + F.sharedMentions] = thirdPartyMentions.some((id) => id !== c.authorId && c.mentions.includes(id)) ? 1 : 0;
+    rows[row + F.sharedChannels] = sharesEntity(m.entities?.channels, c.entities?.channels);
+    rows[row + F.sharedEmoji] = sharesEntity(m.entities?.emoji, c.entities?.emoji);
+    rows[row + F.sharedHosts] = sharesEntity(m.entities?.hosts, c.entities?.hosts);
+    rows[row + F.sameReplyTreeAsOwn] = ownTree ? 1 : 0;
+    rows[row + F.latestInOwnReplyTree] = ownTree && tree.latest === i ? 1 : 0;
+    rows[row + F.treeSize] = tree ? Math.log1p(tree.size) : Math.LN2;
+    rows[row + F.authorRepliedToCandidateAuthor] = ownRepliesTo.has(c.authorId) ? 1 : 0;
+    rows[row + F.candidateAuthorMentionedAuthor] = other && (mentionsToOwn.get(c.authorId) ?? 0) > mentionedBy ? 1 : 0;
+    rows[row + F.authorMentionedCandidateAuthor] = other && ownMentions.has(c.authorId) ? 1 : 0;
+    rows[row + F.sharedWordsRecency] = sharedWords / distance;
+    rows[row + F.unansweredAuthorReply] = answeredAuthor * (1 - authorSpokeSince);
+    rows[row + F.questionUnanswered] = c.question && replyCount === 0 ? 1 : 0;
+    rows[row + F.interruptedSelfContinuation] = other ? 0 : authorSpokeSince;
 
     if (c.replyTo) {
       increment(receivedReplies, c.replyTo);

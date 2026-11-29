@@ -17,6 +17,8 @@ export const REACH_FALLBACK_MS = 5 * MS_PER_MIN;
 
 const inputSql = (where: string): string => `SELECT m.id, m.author_id AS authorId, m.ts, m.content, m.raw_json FROM messages m ${where}`;
 const REPLY_AUTHOR_SQL = 'SELECT author_id AS authorId FROM messages WHERE id = ?';
+const contextWhere = (channel: string, oldest: string, ts: string, id: string): string =>
+  `WHERE m.channel_id = ${channel} AND m.ts >= ${oldest} AND (m.ts, m.id) < (${ts}, ${id}) ORDER BY m.ts DESC, m.id DESC LIMIT ?`;
 
 interface InputRow { id: string; authorId: string; ts: number; content: string; raw_json: string | Buffer | null }
 interface InputPayload {
@@ -29,15 +31,20 @@ interface InputPayload {
 
 const hasItems = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
-function toInput(db: Db, r: InputRow): LinkInput {
+function replyAuthor(db: Db, id: string): string | null {
+  const parent = writeStatement(db, REPLY_AUTHOR_SQL).get(id) as { authorId: string } | undefined;
+  return parent?.authorId ?? null;
+}
+
+function toInput(db: Db, r: InputRow, resolveAuthor?: (id: string) => string | null): LinkInput {
   // Decode once for reply and media facts, including compressed and damaged payloads.
   const payload = parseRawJson<InputPayload>(r.raw_json);
   const target = payload?.type === REPLY_MESSAGE_TYPE ? payload.message_reference?.message_id : undefined;
   const replyTo = typeof target === 'string' && target ? target : null;
-  const parent = replyTo ? writeStatement(db, REPLY_AUTHOR_SQL).get(replyTo) as { authorId: string } | undefined : undefined;
+  const repliesToAuthor = replyTo ? (resolveAuthor ? resolveAuthor(replyTo) : replyAuthor(db, replyTo)) : null;
   const media = hasItems(payload?.attachments) || hasItems(payload?.embeds) || hasItems(payload?.sticker_items);
   return {
-    id: r.id, authorId: r.authorId, ts: r.ts, replyTo, repliesToAuthor: parent?.authorId ?? null, text: r.content,
+    id: r.id, authorId: r.authorId, ts: r.ts, replyTo, repliesToAuthor, text: r.content,
     ...messageFeatures(r.content, media),
     mentions: [...new Set([...r.content.matchAll(USER_MENTION)].map((x) => x[1]!))],
   };
@@ -57,8 +64,43 @@ export function linkInputs(db: Db, channelId: string, after: { ts: number; id: s
 
 /** The channel's messages within `reachMs` before (ts, id), at most `limit` of the newest, in time order. */
 export function contextInputs(db: Db, channelId: string, at: { ts: number; id: string }, reachMs: number, limit: number): LinkInput[] {
-  return (writeStatement(db, inputSql('WHERE m.channel_id = ? AND m.ts >= ? AND (m.ts, m.id) < (?, ?) ORDER BY m.ts DESC, m.id DESC LIMIT ?'))
+  return (writeStatement(db, inputSql(contextWhere('?', '?', '?', '?')))
     .all(channelId, at.ts - reachMs, at.ts, at.id, limit) as InputRow[]).map((row) => toInput(db, row)).reverse();
+}
+
+const REPLY_WINDOWS_SQL = `SELECT target.id, (SELECT json_group_array(id) FROM (
+  SELECT m.id FROM messages m ${contextWhere("request.value ->> 'channelId'", "target.ts - (request.value ->> 'reachMs')", 'target.ts', 'target.id')}
+)) AS context
+FROM json_each(?) request JOIN messages target ON target.id = (request.value ->> 'id') ORDER BY request.key`;
+
+/** Load sampled reply windows with the same boundaries as contextInputs and decode each overlapping row once per batch. */
+export function replyInputWindows(
+  db: Db, requests: readonly { id: string; channelId: string; reachMs: number }[], limit: number,
+): { m: LinkInput; candidates: LinkInput[] }[] {
+  return db.transaction(() => {
+    const selected = writeStatement(db, REPLY_WINDOWS_SQL).all(limit, JSON.stringify(requests)) as { id: string; context: string }[];
+    const windows = selected.map(({ id, context }) => ({ id, candidates: (JSON.parse(context) as string[]).reverse() }));
+    const ids = new Set(windows.flatMap(({ id, candidates }) => [id, ...candidates]));
+    const rows = writeStatement(db, inputSql('JOIN json_each(?) ids ON m.id = ids.value')).all(JSON.stringify([...ids])) as InputRow[];
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const authors = new Map<string, string | null>();
+    const resolveAuthor = (id: string): string | null => {
+      const nearby = byId.get(id);
+      if (nearby) return nearby.authorId;
+      if (!authors.has(id)) authors.set(id, replyAuthor(db, id));
+      return authors.get(id)!;
+    };
+    const inputs = new Map<string, LinkInput>();
+    const input = (id: string): LinkInput => {
+      let value = inputs.get(id);
+      if (!value) {
+        value = toInput(db, byId.get(id)!, resolveAuthor);
+        inputs.set(id, value);
+      }
+      return value;
+    };
+    return windows.map(({ id, candidates }) => ({ m: input(id), candidates: candidates.map(input) }));
+  })();
 }
 
 /** A thread started from a message: its first message and the starter (a thread shares its starter's id). */
@@ -72,7 +114,7 @@ export function threadStart(db: Db, channelId: string): { firstId: string; start
 
 /** Delays of the channel's newest linked replies to earlier messages of the same channel. */
 function replyDelays(db: Db, channelId: string | null): number[] {
-  return db.prepare(`SELECT l.ts - p.ts FROM conversation_links l JOIN messages p ON p.id = l.parent_id
+  return writeStatement(db, `SELECT l.ts - p.ts FROM conversation_links l JOIN messages p ON p.id = l.parent_id
     WHERE l.kind = '${LINK_KIND.reply}' AND p.channel_id = l.channel_id AND l.ts >= p.ts ${channelId ? 'AND l.channel_id = ?' : ''}
     ORDER BY l.ts DESC LIMIT ?`).pluck().all(...(channelId ? [channelId] : []), REACH_SAMPLE) as number[];
 }
