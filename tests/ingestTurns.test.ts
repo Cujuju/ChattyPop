@@ -1,7 +1,7 @@
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { Archive } from '../src/core/archive';
 import { ARRIVAL } from '../src/core/arrival';
-import { INGEST_MAX_ROWS } from '../src/core/ingestTurns';
+import { INGEST_MAX_ROWS, ingestInTurns } from '../src/core/ingestTurns';
 import { ArchiveChanges } from '@shared/archiveChanges';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 import { installRollupStore } from '../src/core/rollups/store';
@@ -85,6 +85,26 @@ it('yields even for a single-row call so successive awaited imports cannot starv
   setImmediate(() => { otherTurn = true; });
   await archive.ingestMessagesBatched(page().slice(0, 1), ARRIVAL.import);
   expect(otherTurn).toBe(true);
+});
+
+it('doubles cheap slices up to the row cap and immediately shrinks over-budget slices', async () => {
+  const expectedSizes = [INGEST_MAX_ROWS, 32, 64, 128, 128, 64, 1, 2];
+  const durationsMs = [0, 10, 20, 25, 100, 10_000, 0, 50];
+  const rowCount = expectedSizes.reduce((sum, size) => sum + size, 0);
+  const input = Array.from({ length: rowCount }, (_, n) => rawMessage(CHANNEL, START + n, 'message'));
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  onTestFinished(() => { clock.mockRestore(); });
+
+  const sizes: number[] = [];
+  const result = await ingestInTurns(input, (batch) => {
+    now += durationsMs[sizes.length] ?? 0;
+    sizes.push(batch.length);
+    return { inserted: batch.length, edited: 0, skipped: 0 };
+  });
+
+  expect(sizes).toEqual(expectedSizes);
+  expect(result?.inserted).toBe(rowCount);
 });
 
 it('reuses writer bytecode across commits and still observes rollback and schema changes', () => {
