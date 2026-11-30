@@ -11,6 +11,7 @@ import { ConversationLinkJob, LINKER_VERSION, LINKER_VERSION_KEY } from '@core/c
 import { channelReach, contextInputs, messageInput, REACH_FALLBACK_MS, REACH_MIN_REPLIES, replyInputWindows } from '@core/conversations/store';
 import { isHeldOut, scoreReplyHoldout } from '@core/conversations/score';
 import { PUBLIC_THREAD_TYPE, type RawMessage } from '@shared/discord';
+import { saveFixtureChooser } from './fixtures/conversationChooser';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 
 const T0 = Date.UTC(2026, 8, 1, 12);
@@ -241,6 +242,7 @@ describe('conversation link job', () => {
 
   it('relinks an edited message whose new text mentions someone', async () => {
     const db = tempDb();
+    saveFixtureChooser(db);
     const archive = seedArchive(db, [{ id: 'c' }]);
     const job = new ConversationLinkJob(() => db);
     const b = say('c', 0, 'hi', bob);

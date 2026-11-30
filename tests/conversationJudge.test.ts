@@ -14,6 +14,7 @@ import { ConversationJudgeJob, JUDGE_RETRY_MS } from '@core/conversations/judgeJ
 import { LINK_KIND } from '@core/conversations/linker';
 import { markConversation } from '@core/conversations/marks';
 import { FakeJev, score, type JevRequest } from './fakeJev';
+import { saveFixtureChooser } from './fixtures/conversationChooser';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 
 /** Recent, so the messages fall within the judge's 30-day window. */
@@ -60,6 +61,7 @@ describe('conversation judge job', () => {
 
   beforeEach(async () => {
     db = tempDb();
+    saveFixtureChooser(db);
     archive = seedArchive(db, [{ id: 'c' }]);
     archive.ingestMessages([proxy, lunch, restart, noon], ARRIVAL.sync);
     links = new ConversationLinkJob(() => db);
