@@ -77,6 +77,25 @@
   gap: var(--cp-space-4);
 }
 
+/* Let controls flow under their label when a persistent rail narrows the section. */
+:global(.cp-settings-split[data-keep-rail]) .rowMain {
+  flex-wrap: wrap;
+  row-gap: var(--cp-space-2);
+}
+
+:global(.cp-settings-split[data-keep-rail]) .rowControl {
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+:global(.cp-settings-split[data-keep-rail]) .rowControl :global(.cp-button) {
+  max-inline-size: 100%;
+  height: auto;
+  min-height: var(--cp-btn-h-sm);
+  white-space: normal;
+}
+
 .rowBelow {
   display: flex;
   flex-direction: column;

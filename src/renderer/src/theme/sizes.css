@@ -299,6 +299,7 @@
   --cp-switch-w: 28px; /* on/off switch track */
   --cp-switch-h: 16px;
   --cp-settings-rail-w: 240px; /* Settings pages: the section list beside the open section */
+  --cp-settings-rail-compact-w: 144px; /* fits short section names and their status in narrow desktop settings */
   --cp-settings-control-w: 240px; /* a select or field on the right of a settings row */
   --cp-settings-number-w: 72px; /* a number field (days, GB, hours) on a settings row */
   --cp-settings-stat-min-w: 140px; /* narrowest figure tile (sizes, costs) before tiles wrap */

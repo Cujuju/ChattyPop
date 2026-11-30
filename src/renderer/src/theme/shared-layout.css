@@ -67,14 +67,18 @@
     background: var(--cp-surface-2);
   }
 
-  /* Below this the rail plus a usable section column don't fit (rail 240 + section ~400). */
+  /* Narrow pages use a picker or a compact section list. */
   @container (width < 640px) {
-    .cp-settings-split {
+    .cp-settings-split:not([data-keep-rail]) {
       flex-direction: column;
     }
 
-    .cp-settings-rail {
+    .cp-settings-split:not([data-keep-rail]) > .cp-settings-rail {
       display: none;
+    }
+
+    .cp-settings-split[data-keep-rail] > .cp-settings-rail {
+      flex-basis: min(var(--cp-settings-rail-compact-w), calc(100% / 3));
     }
   }
 
