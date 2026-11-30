@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MS_PER_HOUR, MS_PER_MIN } from '@shared/units';
 import { ARRIVAL } from '@core/arrival';
 import { getSetting, setSetting, type Db } from '@core/db';
-import { choose, DEFAULT_WEIGHTS, fitSample, fitWeights } from '@core/conversations/chooser';
+import { choose, fitSample, fitWeights } from '@core/conversations/chooser';
 import { authorNameTokens, FEATURE_COUNT, FEATURES, messageFeatures, topicWords } from '@core/conversations/features';
 import { FIT_MIN_REPLIES, saveChooser, storedChooser, type StoredChooser } from '@core/conversations/fit';
 import { LINK_KIND, LINK_MIN_CONFIDENCE, linkMessages, type LinkInput } from '@core/conversations/linker';
@@ -11,7 +11,7 @@ import { ConversationLinkJob, LINKER_VERSION, LINKER_VERSION_KEY } from '@core/c
 import { channelReach, contextInputs, messageInput, REACH_FALLBACK_MS, REACH_MIN_REPLIES, replyInputWindows } from '@core/conversations/store';
 import { isHeldOut, scoreReplyHoldout } from '@core/conversations/score';
 import { PUBLIC_THREAD_TYPE, type RawMessage } from '@shared/discord';
-import { saveFixtureChooser } from './fixtures/conversationChooser';
+import { FIXTURE_WEIGHTS, saveFixtureChooser } from './fixtures/conversationChooser';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 
 const T0 = Date.UTC(2026, 8, 1, 12);
@@ -21,7 +21,7 @@ const msg = (id: string, authorId: string, minute: number, text = '', extra: Par
   words: topicWords(text), question: text.includes('?'), text, ...extra,
 });
 const link = (before: LinkInput[], messages: LinkInput[], options = {}) =>
-  linkMessages(before, messages, { reachMs: REACH, weights: DEFAULT_WEIGHTS, thread: { firstId: 't1', starterId: 'starter' } }, options);
+  linkMessages(before, messages, { reachMs: REACH, weights: FIXTURE_WEIGHTS, thread: { firstId: 't1', starterId: 'starter' } }, options);
 const kinds = (before: LinkInput[], messages: LinkInput[], options = {}) => link(before, messages, options).map((l) => [l.messageId, l.parentId, l.kind]);
 
 describe('linker', () => {
@@ -223,6 +223,7 @@ const pairs = (count: number): RawMessage[] => Array.from({ length: count }, (_,
 describe('conversation link job', () => {
   it('links what ingest queues, relinks when older history arrives, and empties the queue', async () => {
     const db = tempDb();
+    saveFixtureChooser(db);
     const archive = seedArchive(db, [{ id: 'c' }]);
     const job = new ConversationLinkJob(() => db);
     const q = say('c', 0, 'any tips for proxy settings?');
@@ -303,7 +304,7 @@ describe('conversation link job', () => {
     await new ConversationLinkJob(() => db).run();
     const newer = LINKER_VERSION + 1;
     setSetting(db, LINKER_VERSION_KEY, newer);
-    const newerChooser: StoredChooser = { weights: [...DEFAULT_WEIGHTS], replies: FIT_MIN_REPLIES, linkerVersion: newer, sampleFromTs: T0 };
+    const newerChooser: StoredChooser = { weights: [...FIXTURE_WEIGHTS], replies: FIT_MIN_REPLIES, linkerVersion: newer, sampleFromTs: T0 };
     saveChooser(db, newerChooser);
     const job = new ConversationLinkJob(() => db);
     job.start();
