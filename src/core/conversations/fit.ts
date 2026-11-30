@@ -5,8 +5,8 @@ import { FEATURE_COUNT } from './features';
 import { CANDIDATE_MAX, ruleLink } from './linker';
 import { channelReach, replyInputWindows, storedReplies } from './store';
 
-/** Newest replies fitted: the wider model uses more examples while tracking current channel behavior. */
-export const FIT_SAMPLE = 6_000;
+/** Newest replies fitted: 6,000 fit no better than 2,000 on a 117k-message archive, and older replies stay free for judge calibration. */
+export const FIT_SAMPLE = 2_000;
 /** Fewer examples than this keep the default weights. */
 export const FIT_MIN_REPLIES = 500;
 /** Refit once the stored replies have doubled since the last fit: each refit relinks the archive, so refits stay logarithmic in its size. */
