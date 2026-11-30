@@ -180,9 +180,7 @@ describe('bots available in Settings', () => {
 });
 
 describe('bot identity upgrade', () => {
-  it('backfills plain and compressed legacy payloads, skips damage, and keeps classification across reopen', () => {
-    const path = join(tempDir(), 'old.db');
-    const old = new Database(path);
+  const seedLegacyDatabase = (old: Db) => {
     applyMigrations(old, 0, migrationIndex(storedBotAuthors));
     old.prepare("INSERT INTO channels (id, name, kind) VALUES (?, 'channel', 0)").run(CH);
     const user = old.prepare('INSERT INTO users (id, username) VALUES (?, ?)');
@@ -204,6 +202,12 @@ describe('bot identity upgrade', () => {
     message.run('partial', CH, 'plain', JSON.stringify({ author: { username: 'plain' } }));
     // Another damaged payload for a known bot must not prevent recovery from its good one.
     message.run('bad-first', CH, 'compressed', 'malformed');
+  };
+
+  it('backfills plain and compressed legacy payloads, skips damage, and keeps classification across reopen', () => {
+    const path = join(tempDir(), 'old.db');
+    const old = new Database(path);
+    old.transaction(seedLegacyDatabase)(old);
     old.close();
     const upgraded = openDb(path);
     expect(upgraded.prepare('SELECT id FROM users WHERE bot = 1 ORDER BY id').pluck().all()).toEqual(['compressed', 'plain']);
