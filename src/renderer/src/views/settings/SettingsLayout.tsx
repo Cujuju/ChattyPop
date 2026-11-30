@@ -92,12 +92,12 @@ export function RailItem(props: {
 }
 
 /** Sections beside a rail or narrow-window picker; the caller owns the open id. */
-export function SectionSplit(props: { title: string; sections: SectionDef[]; openId: string; onOpen: (id: string) => void; railAdd?: RailAdd }) {
+export function SectionSplit(props: { title: string; sections: SectionDef[]; openId: string; onOpen: (id: string) => void; railAdd?: RailAdd; keepRail?: boolean }) {
   const open = createMemo(() => props.sections.find((s) => s.id === props.openId) ?? props.sections[0]!);
   const groupStart = (i: number): string | undefined =>
     props.sections[i]!.group !== props.sections[i - 1]?.group ? props.sections[i]!.group : undefined;
   return (
-    <div class="cp-settings-split">
+    <div class="cp-settings-split" data-keep-rail={props.keepRail ? '' : undefined}>
       <nav class="cp-settings-rail" aria-label={`${props.title} sections`}>
         <For each={props.sections}>{(s, i) => (
           <>
@@ -108,11 +108,13 @@ export function SectionSplit(props: { title: string; sections: SectionDef[]; ope
         )}</For>
         <Show when={props.railAdd}>{(add) => <RailAddFoot add={add()} />}</Show>
       </nav>
-      <div class={styles.picker}>
-        <Select value={open().id} label="Section" onChange={(id) => props.onOpen(id)}
-          options={props.sections.map((s) => ({ value: s.id, label: s.group ? `${s.group} · ${s.label}` : s.label }))} />
-        <Show when={props.railAdd}>{(add) => <SettingsButton onClick={() => add().onClick()}>{railAddText(add())}</SettingsButton>}</Show>
-      </div>
+      <Show when={!props.keepRail}>
+        <div class={styles.picker}>
+          <Select value={open().id} label="Section" onChange={(id) => props.onOpen(id)}
+            options={props.sections.map((s) => ({ value: s.id, label: s.group ? `${s.group} · ${s.label}` : s.label }))} />
+          <Show when={props.railAdd}>{(add) => <SettingsButton onClick={() => add().onClick()}>{railAddText(add())}</SettingsButton>}</Show>
+        </div>
+      </Show>
       <div class={styles.detail} data-group={open().group}>
         <div class={styles.detailHead}>
           <h3 class={styles.detailTitle}>{open().title ?? open().label}</h3>
@@ -127,8 +129,8 @@ export function SectionSplit(props: { title: string; sections: SectionDef[]; ope
   );
 }
 
-/** Settings supplies the page head and persisted selection to the shared split. */
-export function SectionsPage(props: { id: string; title: string; lede?: JSX.Element; right?: JSX.Element; notice?: JSX.Element; railAdd?: RailAdd; sections: SettingsSectionDef[] }) {
+/** Settings supplies the page head and persisted selection. `keepRail` uses a compact list at narrow widths. */
+export function SectionsPage(props: { id: string; title: string; lede?: JSX.Element; right?: JSX.Element; notice?: JSX.Element; railAdd?: RailAdd; keepRail?: boolean; sections: SettingsSectionDef[] }) {
   const openId = () => {
     const stored = settingsSections()[props.id];
     return props.sections.some((s) => s.id === stored) ? stored! : props.sections[0]!.id;
@@ -136,7 +138,8 @@ export function SectionsPage(props: { id: string; title: string; lede?: JSX.Elem
   return (
     <section class="cp-settings-page" aria-labelledby={`${props.id}-heading`}>
       <PageHead id={props.id} title={props.title} lede={props.lede} right={props.right} />
-      {props.notice}<SectionSplit title={props.title} sections={props.sections} openId={openId()} onOpen={(id) => openSettingsSection(props.id, id)} railAdd={props.railAdd} />
+      {props.notice}
+      <SectionSplit title={props.title} sections={props.sections} openId={openId()} onOpen={(id) => openSettingsSection(props.id, id)} railAdd={props.railAdd} keepRail={props.keepRail} />
     </section>
   );
 }
