@@ -6,7 +6,6 @@ import { snowflakeFromMs, type RawMessage } from '@shared/discord';
 import { ARRIVAL } from '@core/arrival';
 import type { Archive } from '@core/archive';
 import { getSetting, setSetting, type Db } from '@core/db';
-import { DEFAULT_WEIGHTS } from '@core/conversations/chooser';
 import { CHOOSER_KEY, chooserWeights, type StoredChooser } from '@core/conversations/fit';
 import { ConversationLinkJob, LINKER_VERSION } from '@core/conversations/job';
 import { CALIBRATION_MIN, calibrateJudge, chooserKey, JUDGE_KEY, judgeQueriesKey, type StoredJudge } from '@core/conversations/judge';
@@ -14,7 +13,7 @@ import { ConversationJudgeJob, JUDGE_RETRY_MS } from '@core/conversations/judgeJ
 import { LINK_KIND } from '@core/conversations/linker';
 import { markConversation } from '@core/conversations/marks';
 import { FakeJev, score, type JevRequest } from './fakeJev';
-import { saveFixtureChooser } from './fixtures/conversationChooser';
+import { FIXTURE_WEIGHTS, saveFixtureChooser } from './fixtures/conversationChooser';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 
 /** Recent, so the messages fall within the judge's 30-day window. */
@@ -154,6 +153,8 @@ describe('judge calibration', () => {
   const TOPICS = 60;
   /** Minutes between topics: three questions, then their three answers. */
   const TOPIC_MIN = 12;
+  const AFTER_FIXTURE_REPLIES = T1 + TOPICS * TOPIC_MIN * MS_PER_MIN;
+  const fit = (sampleFromTs?: number): StoredChooser => ({ weights: [...FIXTURE_WEIGHTS], replies: 0, linkerVersion: LINKER_VERSION, ...(sampleFromTs ? { sampleFromTs } : {}) });
   const users = [ann, bob, cy, { id: '100000000000000004', username: 'dee' }];
   const at = (min: number, n: number, content: string, extra: Partial<RawMessage>): RawMessage =>
     rawMessage('c', T1 + min * MS_PER_MIN, content, { id: (BigInt(snowflakeFromMs(T1 + min * MS_PER_MIN)) + BigInt(n)).toString(), ...extra });
@@ -178,6 +179,7 @@ describe('judge calibration', () => {
 
   beforeEach(async () => {
     db = tempDb();
+    setSetting(db, CHOOSER_KEY, fit(AFTER_FIXTURE_REPLIES));
     seedArchive(db, [{ id: 'c' }]).ingestMessages(topics(), ARRIVAL.sync);
     await new ConversationLinkJob(() => db).run();
   });
@@ -202,7 +204,7 @@ describe('judge calibration', () => {
   it('calibrates again after a refit moves the held-out boundary, even with the same weights', async () => {
     const jev = new FakeJev(matching);
     const judge = new ConversationJudgeJob(() => db, () => jev, () => undefined);
-    const legacy: StoredChooser = { weights: [...DEFAULT_WEIGHTS], replies: 0, linkerVersion: LINKER_VERSION };
+    const legacy: StoredChooser = { weights: [...FIXTURE_WEIGHTS], replies: 0, linkerVersion: LINKER_VERSION };
     setSetting(db, CHOOSER_KEY, legacy);
     await judge.run();
     expect(jev.requests).toEqual([]);
@@ -213,12 +215,11 @@ describe('judge calibration', () => {
 
   it('calibrates only on replies older than every reply the chooser was fitted on', async () => {
     const jev = new FakeJev(matching);
-    const fit = (sampleFromTs?: number): StoredChooser => ({ weights: [...DEFAULT_WEIGHTS], replies: 0, linkerVersion: LINKER_VERSION, ...(sampleFromTs ? { sampleFromTs } : {}) });
     // Half the topics are older than the sample: too few cases, so nothing is asked.
     expect(await calibrateJudge(db, jev, fit(T1 + (TOPICS / 2) * TOPIC_MIN * MS_PER_MIN))).toBe('too-few');
     // A fit that predates the boundary has no honest held-out replies.
     expect(await calibrateJudge(db, jev, fit())).toBe('too-few');
     expect(jev.requests).toEqual([]);
-    expect(await calibrateJudge(db, jev, undefined)).toBe('fitted');
+    expect(await calibrateJudge(db, jev, fit(AFTER_FIXTURE_REPLIES))).toBe('fitted');
   });
 });
