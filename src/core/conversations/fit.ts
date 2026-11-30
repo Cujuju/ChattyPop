@@ -3,11 +3,11 @@ import { getSetting, setSetting, type Db } from '../db';
 import { DEFAULT_WEIGHTS, fitSample, fitWeights, type FitSample, type Weights } from './chooser';
 import { FEATURE_COUNT } from './features';
 import { CANDIDATE_MAX, ruleLink } from './linker';
-import { channelReach, contextInputs, messageInput, storedReplies } from './store';
+import { channelReach, replyInputWindows, storedReplies } from './store';
 
-/** Newest replies fitted: a dozen weights need far fewer, and newer replies follow how the community talks now. */
+/** Newest replies fitted: 6,000 fit no better than 2,000 on a 117k-message archive, and older replies stay free for judge calibration. */
 export const FIT_SAMPLE = 2_000;
-/** Fewer examples than this keep the default weights (about forty per weight). */
+/** Fewer examples than this keep the default weights. */
 export const FIT_MIN_REPLIES = 500;
 /** Refit once the stored replies have doubled since the last fit: each refit relinks the archive, so refits stay logarithmic in its size. */
 export const REFIT_GROWTH = 2;
@@ -53,19 +53,20 @@ export async function sampledReplies(
   const replies = storedReplies(db).filter((r) => include(r.id)).slice(0, FIT_SAMPLE);
   const reach = new Map<string, number>();
   const samples: FitSample[] = [];
-  for (let i = 0; i < replies.length; i++) {
-    if (i % SAMPLE_BATCH === 0) {
-      signal?.throwIfAborted();
-      await new Promise((resolve) => setImmediate(resolve));
+  for (let i = 0; i < replies.length; i += SAMPLE_BATCH) {
+    await new Promise((resolve) => setImmediate(resolve));
+    signal?.throwIfAborted();
+    const batch = replies.slice(i, i + SAMPLE_BATCH);
+    const parents = new Map(batch.map((r) => [r.id, r.parentId]));
+    const requests = batch.map(({ id, channelId }) => {
+      if (!reach.has(channelId)) reach.set(channelId, channelReach(db, channelId));
+      return { id, channelId, reachMs: reach.get(channelId)! };
+    });
+    for (const { m, candidates } of replyInputWindows(db, requests, CANDIDATE_MAX)) {
+      const index = candidates.findIndex((c) => c.id === parents.get(m.id));
+      // A reply beyond the candidates, or one decided by a rule, cannot train the chooser.
+      if (index >= 0 && !ruleLink(m, candidates)) samples.push(fitSample(m, candidates, index));
     }
-    const r = replies[i]!;
-    const m = messageInput(db, r.id);
-    if (!m) continue;
-    if (!reach.has(r.channelId)) reach.set(r.channelId, channelReach(db, r.channelId));
-    const candidates = contextInputs(db, r.channelId, m, reach.get(r.channelId)!, CANDIDATE_MAX);
-    const index = candidates.findIndex((c) => c.id === r.parentId);
-    // A reply beyond the candidates, or one a rule decides, says nothing about how the chooser should rank them.
-    if (index >= 0 && !ruleLink(m, candidates)) samples.push(fitSample(m, candidates, index));
   }
   return { samples, fromTs: replies.at(-1)?.ts };
 }

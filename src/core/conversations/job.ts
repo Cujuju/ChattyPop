@@ -7,7 +7,7 @@ import { markedLinks } from './marks';
 import { channelReach, contextInputs, linkInputs, queueAllConversationLinks, storedReplyCount, threadStart, writeLinks } from './store';
 
 /** Bump when linking rules or the chooser's features change: every channel is relinked and the chooser refitted on the next start. */
-export const LINKER_VERSION = 2;
+export const LINKER_VERSION = 3;
 export const LINKER_VERSION_KEY = 'conversations.linkerVersion';
 /** Messages linked per synchronous step, matching the archive's other background scans. */
 export const LINK_BATCH = 500;

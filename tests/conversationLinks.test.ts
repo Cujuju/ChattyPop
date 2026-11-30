@@ -4,13 +4,14 @@ import { MS_PER_HOUR, MS_PER_MIN } from '@shared/units';
 import { ARRIVAL } from '@core/arrival';
 import { getSetting, setSetting, type Db } from '@core/db';
 import { choose, DEFAULT_WEIGHTS, fitSample, fitWeights } from '@core/conversations/chooser';
-import { FEATURE_COUNT, FEATURES, topicWords } from '@core/conversations/features';
+import { authorNameTokens, FEATURE_COUNT, FEATURES, messageFeatures, topicWords } from '@core/conversations/features';
 import { FIT_MIN_REPLIES, saveChooser, storedChooser, type StoredChooser } from '@core/conversations/fit';
 import { LINK_KIND, LINK_MIN_CONFIDENCE, linkMessages, type LinkInput } from '@core/conversations/linker';
 import { ConversationLinkJob, LINKER_VERSION, LINKER_VERSION_KEY } from '@core/conversations/job';
-import { channelReach, REACH_FALLBACK_MS, REACH_MIN_REPLIES } from '@core/conversations/store';
+import { channelReach, contextInputs, messageInput, REACH_FALLBACK_MS, REACH_MIN_REPLIES, replyInputWindows } from '@core/conversations/store';
 import { isHeldOut, scoreReplyHoldout } from '@core/conversations/score';
 import { PUBLIC_THREAD_TYPE, type RawMessage } from '@shared/discord';
+import { saveFixtureChooser } from './fixtures/conversationChooser';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 
 const T0 = Date.UTC(2026, 8, 1, 12);
@@ -59,6 +60,107 @@ describe('linker', () => {
   it('hides replies when scoring', () => {
     expect(kinds([msg('b1', 'bob', 0)], [msg('d1', 'dee', 1, '', { replyTo: 'b1' })], { hideReplies: true })).toEqual([['d1', 'b1', LINK_KIND.inferred]]);
   });
+
+  it('does not inspect the current message’s reply facts when scoring', () => {
+    const before = [msg('a', 'ann', 0), msg('b', 'bob', 1, '', { replyTo: 'a', repliesToAuthor: 'ann' })];
+    const hidden = msg('m', 'cy', 2);
+    const fail = () => { throw new Error('hidden reply metadata read'); };
+    Object.defineProperties(hidden, { replyTo: { get: fail }, repliesToAuthor: { get: fail } });
+    expect(link(before, [hidden], { hideReplies: true })).toEqual(link(before, [msg('m', 'cy', 2)], { hideReplies: true }));
+  });
+});
+
+describe('chooser features', () => {
+  const values = (m: LinkInput, candidates: LinkInput[]) => {
+    const { rows } = fitSample(m, candidates, 0);
+    expect(rows).toHaveLength(candidates.length * FEATURE_COUNT);
+    return (index: number, feature: (typeof FEATURES)[number]) => rows[index * FEATURE_COUNT + FEATURES.indexOf(feature)];
+  };
+
+  it('matches distinctive terms, inflections, word fragments and normalized entities', () => {
+    const rich = (id: string, author: string, minute: number, text: string, mentions: string[] = []) =>
+      msg(id, author, minute, text, { ...messageFeatures(text, false), mentions });
+    const m = rich('m', 'ann', 2, 'the AI PR db GPU iOS API fps v2 500 deploys stacktrace <#12> <a:old:43> https://WWW.example.com:8443/unique', ['ann', 'bob', 'cy']);
+    const match = rich('match', 'bob', 0, 'and ai pr db gpu ios api fps v2 500 deploying trace <#12> <:new:43> example.com/other', ['ann', 'cy']);
+    const unrelated = rich('unrelated', 'bob', 1, 'the and you lol <#43> <:old:12> https://other.com/unique', ['ann', 'bob']);
+    const feature = values(m, [match, unrelated]);
+    expect(m.words).toEqual(new Set('ai pr db gpu ios api fps v2 500 deploys stacktrace'.split(' ')));
+    expect(feature(0, 'sharedWords')).toBeCloseTo(Math.log1p(9));
+    expect(feature(0, 'sharedInflections')).toBeCloseTo(Math.LN2);
+    expect(feature(0, 'sharedWordShare')).toBeCloseTo(10 / 11);
+    expect(feature(0, 'sharedWordGrams')).toBeGreaterThan(0);
+    for (const name of ['sharedMentions', 'sharedChannels', 'sharedEmoji']) expect(FEATURES).not.toContain(name);
+    expect(feature(0, 'sharedHosts')).toBe(1);
+    expect(feature(1, 'sharedHosts')).toBe(0);
+    expect(feature(0, 'isTopLexicalMatch')).toBe(1);
+    expect(feature(0, 'lexicalGapOverSecond')).toBeCloseTo(
+      feature(0, 'sharedWords')! + feature(0, 'sharedInflections')! + feature(0, 'sharedWordGrams')!,
+    );
+    expect(feature(1, 'isTopLexicalMatch')).toBe(0);
+    expect(feature(1, 'lexicalGapOverSecond')).toBe(0);
+    expect(feature(0, 'sharedInflectionsDistance')).toBeCloseTo(Math.LN2 ** 2);
+    expect(feature(1, 'sharedWords')).toBe(0);
+    expect(feature(1, 'sharedWordGrams')).toBe(0);
+  });
+
+  it('finds word similarity across a typo without claiming a shared word', () => {
+    const feature = values(msg('m', 'ann', 1, 'stacktrace'), [msg('c', 'bob', 0, 'stacktrase')]);
+    expect(feature(0, 'sharedWords')).toBe(0);
+    expect(feature(0, 'sharedInflections')).toBe(0);
+    expect(feature(0, 'sharedWordGrams')).toBeGreaterThan(0);
+  });
+
+  it('matches distinctive name tokens in both directions and gives tied lexical matches no margin', () => {
+    const m = msg('m', 'ann', 3, 'ALEX, thanks for the heads up', { authorNames: authorNameTokens('ANN_19', 'The Archivist') });
+    const first = msg('a', 'bob', 1, 'Archivist, heads up', { authorNames: authorNameTokens('bobby', 'Alex') });
+    const second = msg('b', 'cy', 2, 'no heads up', { authorNames: authorNameTokens('CY', 'Thanks 123') });
+    const feature = values(m, [first, second]);
+    expect(second.authorNames).toEqual([]);
+    expect(feature(0, 'mentionsAuthorByName')).toBe(1);
+    expect(feature(0, 'mentionedByName')).toBe(1);
+    expect(feature(1, 'mentionsAuthorByName')).toBe(0);
+    expect(feature(1, 'mentionedByName')).toBe(0);
+    const tied = values(m, [first, { ...first, id: 'b', authorId: 'cy' }]);
+    for (const index of [0, 1]) {
+      expect(tied(index, 'isTopLexicalMatch')).toBe(0);
+      expect(tied(index, 'lexicalGapOverSecond')).toBe(0);
+    }
+  });
+
+  it('uses multi-hop reply trees and earlier directed interactions within the window', () => {
+    const candidates = [
+      msg('root', 'ann', 0),
+      msg('asked', 'dan', 1, 'ready?'),
+      msg('reply', 'bob', 2, '', { replyTo: 'root', repliesToAuthor: 'ann', mentions: ['ann'] }),
+      msg('bob-again', 'bob', 3),
+      msg('own-reply', 'ann', 4, '', { replyTo: 'asked', repliesToAuthor: 'dan', mentions: ['bob'] }),
+      msg('leaf', 'cy', 5, '', { replyTo: 'reply', repliesToAuthor: 'bob' }),
+      msg('other-leaf', 'dee', 6, '', { replyTo: 'own-reply', repliesToAuthor: 'ann' }),
+      msg('outside-1', 'dan', 7, 'when?', { replyTo: 'missing' }),
+      msg('outside-2', 'cy', 8, '', { replyTo: 'missing' }),
+    ];
+    const feature = values(msg('m', 'ann', 9), candidates);
+    expect(feature(2, 'sameReplyTreeAsOwn')).toBe(1);
+    expect(feature(2, 'latestInOwnReplyTree')).toBe(0);
+    expect(feature(3, 'sameReplyTreeAsOwn')).toBe(1);
+    expect(feature(5, 'latestInOwnReplyTree')).toBe(1);
+    expect(feature(5, 'treeSize')).toBeCloseTo(Math.log1p(4));
+    expect(feature(7, 'sameReplyTreeAsOwn')).toBe(0);
+    expect(feature(7, 'treeSize')).toBeCloseTo(Math.LN2);
+    expect(feature(1, 'authorRepliedToCandidateAuthor')).toBe(1);
+    expect(feature(3, 'authorRepliedToCandidateAuthor')).toBe(0);
+    expect(feature(2, 'candidateAuthorMentionedAuthor')).toBe(0);
+    expect(feature(3, 'candidateAuthorMentionedAuthor')).toBe(1);
+    expect(feature(3, 'authorMentionedCandidateAuthor')).toBe(1);
+    expect(feature(2, 'unansweredAuthorReply')).toBe(0);
+    expect(feature(6, 'unansweredAuthorReply')).toBe(1);
+    expect(feature(1, 'questionUnanswered')).toBe(0);
+    expect(feature(7, 'questionUnanswered')).toBe(1);
+    const joined = values(msg('m', 'ann', 10), [...candidates, msg('mention', 'ed', 9, '', { mentions: ['bob'] })]);
+    expect(joined(5, 'latestInOwnReplyTree')).toBe(0);
+    expect(joined(9, 'latestInOwnReplyTree')).toBe(1);
+    expect(joined(9, 'treeSize')).toBeCloseTo(Math.log1p(5));
+  });
 });
 
 describe('chooser fit', () => {
@@ -80,11 +182,33 @@ describe('chooser fit', () => {
 });
 
 const ann = { id: '100000000000000001', username: 'ann' };
-const bob = { id: '100000000000000002', username: 'bob' };
+const bob = { id: '100000000000000002', username: 'bob', global_name: 'Bobby' };
 const cy = { id: '100000000000000003', username: 'cy' };
 const say = (channel: string, minute: number, content: string, author = ann, extra: Partial<RawMessage> = {}): RawMessage =>
   rawMessage(channel, T0 + minute * MS_PER_MIN, content, { author, ...extra });
 const replyTo = (parent: RawMessage): Partial<RawMessage> => ({ type: 19, message_reference: { message_id: parent.id } } as Partial<RawMessage>);
+
+it('loads overlapping sampled windows with the same reach, order and reply facts as individual reads', () => {
+  const db = tempDb();
+  const archive = seedArchive(db, [{ id: 'c' }, { id: 'd' }]);
+  const old = say('c', 0, 'outside the reach');
+  const edge = say('c', 1, 'within reach', bob, replyTo(old));
+  const first = say('c', 2, 'at the same time', cy, replyTo(edge));
+  const second = { ...say('c', 2, 'reply at the same time', ann, replyTo(first)), id: (BigInt(first.id) + 1n).toString() };
+  const later = say('c', 3, 'reply after the same time', bob, replyTo(second));
+  const other = say('d', 0.5, 'other channel', cy);
+  archive.ingestMessages([old, edge, first, second, later, other], ARRIVAL.sync);
+  const requests = [later, second, other].map(({ id, channel_id }) => ({ id, channelId: channel_id, reachMs: MS_PER_MIN }));
+  const windows = replyInputWindows(db, [...requests, { id: 'missing', channelId: 'c', reachMs: MS_PER_MIN }], 2);
+  expect(windows).toEqual(requests.map(({ id, channelId, reachMs }) => {
+    const m = messageInput(db, id)!;
+    return { m, candidates: contextInputs(db, channelId, m, reachMs, 2) };
+  }));
+  expect(windows.map(({ candidates }) => candidates.map(({ id }) => id))).toEqual([[first.id, second.id], [edge.id, first.id], []]);
+  expect(windows[1]!.candidates[0]!.repliesToAuthor).toBe(ann.id);
+  expect(windows[1]!.candidates[0]!.authorNames).toEqual(['bob', 'bobby']);
+});
+
 const linksOf = (db: Db) => new Map((db.prepare('SELECT message_id AS id, parent_id AS parentId, kind FROM conversation_links').all() as
   { id: string; parentId: string | null; kind: string }[]).map((r) => [r.id, [r.parentId, r.kind]]));
 const queued = (db: Db) => db.prepare('SELECT COUNT(*) FROM conversation_link_queue').pluck().get();
@@ -118,6 +242,7 @@ describe('conversation link job', () => {
 
   it('relinks an edited message whose new text mentions someone', async () => {
     const db = tempDb();
+    saveFixtureChooser(db);
     const archive = seedArchive(db, [{ id: 'c' }]);
     const job = new ConversationLinkJob(() => db);
     const b = say('c', 0, 'hi', bob);

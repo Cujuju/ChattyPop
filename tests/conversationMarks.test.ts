@@ -4,12 +4,12 @@ import { MS_PER_MIN } from '@shared/units';
 import type { RawMessage } from '@shared/discord';
 import { ARRIVAL } from '@core/arrival';
 import type { Db } from '@core/db';
-import { DEFAULT_WEIGHTS } from '@core/conversations/chooser';
 import { topicWords } from '@core/conversations/features';
 import { ConversationLinkJob } from '@core/conversations/job';
 import { JUDGE_BELOW, LINK_KIND, linkMessages, type Judge, type LinkInput } from '@core/conversations/linker';
 import { markConversation } from '@core/conversations/marks';
 import { conversation } from '@core/queries/conversation';
+import { FIXTURE_WEIGHTS, saveFixtureChooser } from './fixtures/conversationChooser';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 
 const T0 = Date.UTC(2026, 8, 1, 12);
@@ -24,7 +24,7 @@ const oldest: Judge = () => ({ index: 0, probability: 0.99 });
 describe('linker precedence', () => {
   const link = (before: LinkInput[], m: LinkInput, ctx: { marked?: Record<string, string | null>; judge?: Judge } = {}, hideReplies = false) =>
     linkMessages(before, [m], {
-      reachMs: REACH, weights: DEFAULT_WEIGHTS, judge: ctx.judge,
+      reachMs: REACH, weights: FIXTURE_WEIGHTS, judge: ctx.judge,
       marked: (id) => (ctx.marked && id in ctx.marked ? { parentId: ctx.marked[id]! } : undefined),
     }, { hideReplies })[0]!;
   const two = [msg('p', 'ann', 0, 'any tips for proxy settings?'), msg('l', 'cy', 1, 'who wants lunch')];
@@ -73,6 +73,7 @@ describe('marking a conversation', () => {
 
   beforeEach(async () => {
     db = tempDb();
+    saveFixtureChooser(db);
     archive = seedArchive(db, [{ id: 'c' }, { id: 'other' }]);
     archive.ingestMessages([proxy, lunch, restart, noon, thanks, answer, elsewhere], ARRIVAL.sync);
     job = new ConversationLinkJob(() => db);
