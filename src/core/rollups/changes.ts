@@ -3,9 +3,18 @@ import type { Db } from '../db';
 const EXPAND_BATCH_SIZE = 128; // Bound Core's dirty-row fan-out and yield between batches.
 
 export function installRollupChanges(db: Db): void {
+  const createQueue = `CREATE TABLE IF NOT EXISTS rollup_changes (
+    channel_id TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(channel_id, day, kind)) WITHOUT ROWID;`;
   db.exec(`CREATE TABLE IF NOT EXISTS rollup_kinds (rollup TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (rollup, kind));
-    CREATE TABLE IF NOT EXISTS rollup_changes (
-      channel_id TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(channel_id, day, kind));`);
+    ${createQueue}`);
+  if (db.prepare("SELECT wr FROM pragma_table_list('rollup_changes') WHERE schema = 'main'").pluck().get() === 0) {
+    // Keep the queue name stable for existing views and triggers, and copy pending marks in the same transaction.
+    db.transaction(() => db.exec(`CREATE TABLE rollup_changes_migration AS SELECT channel_id, day, kind FROM rollup_changes;
+      DROP TABLE rollup_changes;
+      ${createQueue}
+      INSERT INTO rollup_changes SELECT channel_id, day, kind FROM rollup_changes_migration;
+      DROP TABLE rollup_changes_migration;`))();
+  }
 }
 
 /** An unexpanded mark is already dirty, including while a helper computes an older snapshot. */

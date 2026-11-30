@@ -1,8 +1,9 @@
 import type { IngestResult } from '@shared/contract';
 import type { RawMessage } from '@shared/discord';
 
-export const INGEST_MAX_ROWS = 16; // A 1.7 s history page of 100 rows becomes at least seven committed turns.
-const INGEST_TARGET_MS = 50; // Leave a twentyfold margin below the one-second stall threshold.
+export const INGEST_MAX_ROWS = 16; // Cap each async slice and synchronous plugin write.
+const INGEST_TARGET_MS = 50;
+const INGEST_MAX_GROWTH = 2; // Increase gradually when the next slice may cost more per row.
 
 /** Each callback commits a complete step; no SQLite transaction survives an event-loop yield. */
 export async function ingestInTurns(
@@ -19,7 +20,9 @@ export async function ingestInTurns(
     if (!result) return null;
     total.inserted += result.inserted; total.edited += result.edited; total.skipped += result.skipped;
     offset += batch.length;
-    limit = Math.max(1, Math.min(INGEST_MAX_ROWS, Math.floor(batch.length * INGEST_TARGET_MS / Math.max(1, performance.now() - started))));
+    const elapsedMs = Math.max(1, performance.now() - started);
+    const growth = Math.min(INGEST_MAX_GROWTH, INGEST_TARGET_MS / elapsedMs);
+    limit = Math.max(1, Math.min(INGEST_MAX_ROWS, Math.floor(batch.length * growth)));
     // Small successive imports must also yield; awaiting resolved promises alone never releases Core to I/O.
     await new Promise<void>((resolve) => setImmediate(resolve));
   } while (offset < messages.length);

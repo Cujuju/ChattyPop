@@ -33,8 +33,10 @@ const linkTextsSql = (messageId: string): string => `SELECT ml.link_id AS k, ${l
 /** SQL for the text of the posts and pages message `m` links to, one link per line; '' when none has any. */
 export const LINKED_TEXT_SQL = `COALESCE((SELECT group_concat(text, char(10)) FROM (${linkTextsSql('m.id')} ORDER BY k)), '')`;
 
+const MESSAGE_ID_COLUMNS = 'm.id, m.channel_id AS channelId, m.author_id AS authorId, m.ts';
+
 /** A message's own columns (a PluginMessage) for messages alias `m`, without what it links to. */
-export const MESSAGE_ROW_COLUMNS = `m.id, m.channel_id AS channelId, m.author_id AS authorId, m.ts, ${MESSAGE_TEXT_SQL} AS content`;
+export const MESSAGE_ROW_COLUMNS = `${MESSAGE_ID_COLUMNS}, ${MESSAGE_TEXT_SQL} AS content`;
 
 /** Columns of a TextMessage for messages alias `m`: SELECT them, then FROM messages m. */
 export const TEXT_MESSAGE_COLUMNS = `${MESSAGE_ROW_COLUMNS}, ${LINKED_TEXT_SQL} AS linked`;
@@ -43,7 +45,12 @@ export const TEXT_MESSAGE_COLUMNS = `${MESSAGE_ROW_COLUMNS}, ${LINKED_TEXT_SQL} 
 export function textMessage(db: Db, messageId: string): TextMessage | undefined {
   let statement = textStatements.get(db);
   if (!statement) {
-    statement = db.prepare(`SELECT ${TEXT_MESSAGE_COLUMNS} FROM messages m WHERE m.id = ?`);
+    statement = db.prepare(`SELECT ${MESSAGE_ID_COLUMNS},
+      CASE WHEN EXISTS (SELECT 1 FROM derived_texts d WHERE d.message_id = m.id)
+        THEN ${MESSAGE_TEXT_SQL} ELSE m.content END AS content,
+      CASE WHEN EXISTS (SELECT 1 FROM message_links ml WHERE ml.message_id = m.id)
+        THEN ${LINKED_TEXT_SQL} ELSE '' END AS linked
+      FROM messages m WHERE m.id = ?`);
     textStatements.set(db, statement);
   }
   return statement.get(messageId) as TextMessage | undefined;

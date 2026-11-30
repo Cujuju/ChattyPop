@@ -49,11 +49,11 @@ export class Archive {
   constructor(
     private readonly db: Db,
     /** Sees every new or changed message text (topics, rules), with how and when it arrived. */
-    private readonly onText: (m: TextMessage, arrived: Arrived) => void = () => {},
+    onText?: (m: TextMessage, arrived: Arrived) => void,
     /** Reports unchanged messages whose linked text arrived after ingestion. */
-    private readonly onLinkedText: (m: TextMessage, arrived: Arrived) => void = () => {},
+    onLinkedText?: (m: TextMessage, arrived: Arrived) => void,
     /** Sees a message stored or updated (embeds arrive by update): the images it shows may be new. */
-    private readonly onShown: (messageId: string) => void = () => {},
+    onShown?: (messageId: string) => void,
     private onChange: NoteArchiveChange = () => {},
   ) {
     this.messageWriter = new ArchiveMessages(db, (id) => this.optedIn.has(id), onText, onLinkedText, onShown, (id, kinds, opts) => this.reportChange(id, kinds, opts));

@@ -32,21 +32,17 @@ export function installRollupReferences(db: Db): void {
   ]) {
     const channel = kind === 'message' ? 'channel_id' : 'first_channel_id';
     const ts = kind === 'message' ? 'ts' : 'first_ts';
-    const queued = `SELECT 1 FROM rollup_reference_changes WHERE kind = '${kind}' AND channel_id = new.${channel}
-      AND day = date(new.${ts} / ${MS_PER_S}, 'unixepoch') AND revision = (SELECT mutation FROM rollup_reference_state WHERE singleton = 1)
-      UNION ALL SELECT 1 FROM rollup_reference_pending WHERE new.${ts} IS NULL AND kind = '${kind}' AND id = new.id
-        AND revision = (SELECT mutation FROM rollup_reference_state WHERE singleton = 1)`;
+    // Both archive timestamps are NOT NULL. The drain still consumes any legacy per-id work.
     const enqueue = `INSERT INTO rollup_reference_changes(kind, channel_id, day, revision)
-      SELECT '${kind}', new.${channel}, date(new.${ts} / ${MS_PER_S}, 'unixepoch'), mutation FROM rollup_reference_state WHERE singleton = 1 AND new.${ts} IS NOT NULL
-      ON CONFLICT(kind, channel_id, day) DO UPDATE SET revision = excluded.revision;
-      INSERT INTO rollup_reference_pending(kind, id, revision)
-      SELECT '${kind}', new.id, mutation FROM rollup_reference_state WHERE singleton = 1 AND new.${ts} IS NULL
-      ON CONFLICT(kind, id) DO UPDATE SET revision = excluded.revision;`;
+      VALUES ('${kind}', new.${channel}, date(new.${ts} / ${MS_PER_S}, 'unixepoch'),
+        (SELECT mutation FROM rollup_reference_state WHERE singleton = 1))
+      ON CONFLICT(kind, channel_id, day) DO UPDATE SET revision = excluded.revision
+        WHERE rollup_reference_changes.revision IS NOT excluded.revision;`;
     reconcileDefinition(db, `${target}/triggers`, `CREATE TRIGGER IF NOT EXISTS ${target}_insert AFTER INSERT ON ${table}
-      WHEN NOT EXISTS (${queued}) BEGIN ${enqueue} END;
+      BEGIN ${enqueue} END;
       CREATE TRIGGER IF NOT EXISTS ${target}_update AFTER UPDATE OF ${text}, ${channel}, ${ts} ON ${table}
       WHEN (old.${text} IS NOT new.${text} OR old.${channel} IS NOT new.${channel} OR old.${ts} IS NOT new.${ts})
-      AND NOT EXISTS (${queued}) BEGIN ${enqueue} END;
+      BEGIN ${enqueue} END;
       CREATE TRIGGER IF NOT EXISTS ${target}_delete AFTER DELETE ON ${table}
       BEGIN DELETE FROM ${target} WHERE ${column} = old.id;
         DELETE FROM rollup_reference_pending WHERE kind = '${kind}' AND id = old.id; END;`);

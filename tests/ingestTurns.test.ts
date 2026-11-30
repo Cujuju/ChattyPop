@@ -1,7 +1,8 @@
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { Archive } from '../src/core/archive';
 import { ARRIVAL } from '../src/core/arrival';
-import { INGEST_MAX_ROWS } from '../src/core/ingestTurns';
+import { compact, rekey } from '../src/core/db';
+import { INGEST_MAX_ROWS, ingestInTurns } from '../src/core/ingestTurns';
 import { ArchiveChanges } from '@shared/archiveChanges';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 import { installRollupStore } from '../src/core/rollups/store';
@@ -12,6 +13,7 @@ import { writeStatement } from '../src/core/writeStatements';
 const CHANNEL = '200000000000000001';
 const START = Date.UTC(2026, 0, 1);
 const ROWS = INGEST_MAX_ROWS * 3 + 1; // Cross three commit boundaries and leave a short final slice.
+const TEMP_STORE_MEMORY = 2;
 const page = () => Array.from({ length: ROWS }, (_, n) => rawMessage(CHANNEL, START + n, `message ${n}`, {
   attachments: [{ id: `file-${n}`, filename: 'file.txt', url: 'https://example.test/file' }],
   embeds: [],
@@ -60,6 +62,20 @@ it('rolls back a failing slice, retains prior notifications, and makes retries i
   expect(await archive.ingestMessagesBatched(input, ARRIVAL.import)).toEqual({ inserted: 0, edited: 0, skipped: 0 });
 });
 
+it.each([null, 'fixture_key'])('keeps memory temp storage and writer triggers across compaction with key %s', (key) => {
+  const { db, archive } = fixture();
+  if (key !== null) rekey(db, key);
+  db.exec(`CREATE TEMP TABLE seen (attachment_id TEXT);
+    CREATE TEMP TRIGGER record_attachment AFTER INSERT ON main.attachments
+    BEGIN INSERT INTO seen VALUES (NEW.id); END;`);
+  expect(db.pragma('temp_store', { simple: true })).toBe(TEMP_STORE_MEMORY);
+  archive.ingestMessages(page().slice(0, 1), ARRIVAL.import);
+  compact(db);
+  expect(db.pragma('temp_store', { simple: true })).toBe(TEMP_STORE_MEMORY);
+  archive.ingestMessages(page().slice(1, 2), ARRIVAL.import);
+  expect(db.prepare('SELECT attachment_id FROM temp.seen ORDER BY rowid').pluck().all()).toEqual(['file-0', 'file-1']);
+});
+
 it('stops a sync page if the account changes during a yield and rejects mismatched channels before writing', async () => {
   const { archive } = fixture(); let owner = 'one';
   const pending = archive.ingestSyncPageBatched(CHANNEL, page(), 'newer', false, () => owner);
@@ -85,6 +101,26 @@ it('yields even for a single-row call so successive awaited imports cannot starv
   setImmediate(() => { otherTurn = true; });
   await archive.ingestMessagesBatched(page().slice(0, 1), ARRIVAL.import);
   expect(otherTurn).toBe(true);
+});
+
+it('caps cheap slices, shrinks over-budget slices, and recovers to the cap', async () => {
+  const expectedSizes = [INGEST_MAX_ROWS, INGEST_MAX_ROWS, INGEST_MAX_ROWS, INGEST_MAX_ROWS / 2, 1, 2, 4, 8, INGEST_MAX_ROWS, INGEST_MAX_ROWS];
+  const durationsMs = [0, 10, 100, 10_000, 0, 10, 20, 25, 0, 50];
+  const rowCount = expectedSizes.reduce((sum, size) => sum + size, 0);
+  const input = Array.from({ length: rowCount }, (_, n) => rawMessage(CHANNEL, START + n, 'message'));
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  onTestFinished(() => { clock.mockRestore(); });
+
+  const sizes: number[] = [];
+  const result = await ingestInTurns(input, (batch) => {
+    now += durationsMs[sizes.length] ?? 0;
+    sizes.push(batch.length);
+    return { inserted: batch.length, edited: 0, skipped: 0 };
+  });
+
+  expect(sizes).toEqual(expectedSizes);
+  expect(result?.inserted).toBe(rowCount);
 });
 
 it('reuses writer bytecode across commits and still observes rollback and schema changes', () => {
