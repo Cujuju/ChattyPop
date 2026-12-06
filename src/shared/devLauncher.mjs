@@ -20,6 +20,8 @@ export function devLaunchCommand(root, systemRoot, appArgs = []) {
       '-Name', DEV_APP_NAME,
       // dev-launch.ps1 splits on commas.
       '-RunArgs', ['dev', ...appArgs].join(','),
+      // Lets a launch raise an app hidden in the tray (e.g. started at sign-in) through its second-instance handler.
+      '-SingleInstance',
     ],
   };
 }

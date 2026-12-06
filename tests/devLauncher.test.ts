@@ -11,11 +11,11 @@ describe('devLaunchCommand', () => {
     expect(c.path).toBe('C:\\Windows\\System32\\conhost.exe');
     expect(c.script).toBe('E:\\Dev Projects\\ChattyPop\\scripts\\dev-launch.ps1');
     expect(c.args).toEqual(expect.arrayContaining(['--headless', '-File', c.script, '-Name', DEV_APP_NAME]));
-    expect(c.args.slice(-2)).toEqual(['-RunArgs', 'dev']);
+    expect(c.args.slice(-3)).toEqual(['-RunArgs', 'dev', '-SingleInstance']);
   });
 
   it('passes app arguments through `pnpm dev`, comma-joined for dev-launch.ps1', () => {
-    expect(devLaunchCommand(ROOT, SYSTEM_ROOT, ['--at-login']).args.slice(-2)).toEqual(['-RunArgs', 'dev,--at-login']);
+    expect(devLaunchCommand(ROOT, SYSTEM_ROOT, ['--at-login']).args).toEqual(expect.arrayContaining(['-RunArgs', 'dev,--at-login']));
   });
 });
 
@@ -27,7 +27,7 @@ describe('joinArgs', () => {
   it('measures the Run entry Electron 45 writes for the sign-in command', () => {
     const c = devLaunchCommand('E:\\Dev\\ChattyPop', SYSTEM_ROOT, ['--at-login']);
     expect(`"${c.path}" ${joinArgs(c.args)}`).toBe(
-      '"C:\\Windows\\System32\\conhost.exe" --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "E:\\Dev\\ChattyPop\\scripts\\dev-launch.ps1" -Name ChattyPop -RunArgs dev,--at-login',
+      '"C:\\Windows\\System32\\conhost.exe" --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "E:\\Dev\\ChattyPop\\scripts\\dev-launch.ps1" -Name ChattyPop -RunArgs dev,--at-login -SingleInstance',
     );
   });
 });
