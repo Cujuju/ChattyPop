@@ -5,6 +5,7 @@ import { handleMain } from './ipc/mainCalls';
 import { MAIN_INVOKE, type AppEvent } from '@shared/contract';
 import { DEFAULT_DESKTOP_SETTINGS, desktopPlatform, indicatedUnread, normalizeDesktopSettings, NO_UPDATER, type DesktopSettings, type DesktopState } from '@shared/desktop';
 import { NO_UNREAD, normalizeUnreadTotals, type UnreadTotals } from '@shared/unread';
+import { devLaunchCommand, joinArgs, type DevLaunchCommand } from '@shared/devLauncher.mjs';
 import { errorMessage } from '@shared/errors';
 import { diag } from './diagnostics';
 import { appIconPath } from './mainWindow';
@@ -18,7 +19,7 @@ import { raiseWindow } from './windowState';
 
 /** In the app profile, not the archive: these apply before core opens it, and when it can't. */
 const SETTINGS_FILE = 'desktop.json';
-/** Passed by Windows' sign-in entry, so a start at sign-in can stay in the tray. */
+/** Passed by Windows' sign-in entry (through `pnpm dev` for a dev run), so a start at sign-in can stay in the tray. */
 const AT_LOGIN_ARG = '--at-login';
 /** The sign-in entry's registry value name; build/installer.nsh removes it on uninstall. */
 const LOGIN_ITEM_NAME = 'ChattyPop';
@@ -31,12 +32,42 @@ function readSettings(): DesktopSettings {
   }
 }
 
-/** Reports whether the system starts the app at sign-in; null for dev runs. */
+/** A dev run's sign-in entry, apart from an installed ChattyPop's. One per user: turning it on in a checkout points it there. */
+const DEV_LOGIN_ITEM_NAME = 'ChattyPop (dev)';
+/** Windows runs no Run entry longer than this. https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys */
+const RUN_COMMAND_MAX_CHARS = 260;
+
+/** Under `pnpm dev` on Windows, the entry runs the dev launcher, as the Start Menu link does; null elsewhere. */
+function devLaunch(): DevLaunchCommand | null {
+  const systemRoot = process.env.SystemRoot;
+  if (app.isPackaged || !IS_WINDOWS || !systemRoot) return null;
+  return devLaunchCommand(app.getAppPath(), systemRoot, [AT_LOGIN_ARG]);
+}
+
+/** Reports whether the system starts the app at sign-in; null for dev runs other than Windows'. */
 function openAtLogin(): boolean | null {
+  const dev = devLaunch();
+  if (dev) {
+    // Electron matches entries by executable only, and conhost runs other apps' entries; this checkout's launcher identifies ours.
+    const items = app.getLoginItemSettings({ path: dev.path, args: dev.args }).launchItems;
+    return items.some((i) => i.name === DEV_LOGIN_ITEM_NAME && i.enabled && i.args.includes(dev.script));
+  }
   if (!app.isPackaged) return null;
   // Windows' Startup apps switch can turn the entry off without removing it.
   if (IS_WINDOWS) return app.getLoginItemSettings({ args: [AT_LOGIN_ARG] }).executableWillLaunchAtLogin;
   return app.getLoginItemSettings().openAtLogin;
+}
+
+/** What Electron writes for this run's sign-in entry; `enabled` also sets Windows' Startup apps switch, which may have turned the entry off. */
+function loginItemSettings(on: boolean): Electron.Settings {
+  const dev = devLaunch();
+  if (dev) {
+    if (`"${dev.path}" ${joinArgs(dev.args)}`.length > RUN_COMMAND_MAX_CHARS) throw new Error(`This checkout's path is too long for Windows to start it at sign-in: ${app.getAppPath()}`);
+    return { openAtLogin: on, enabled: on, path: dev.path, args: dev.args, name: DEV_LOGIN_ITEM_NAME };
+  }
+  if (!app.isPackaged) throw new Error('Starting at sign-in needs an installed ChattyPop.');
+  // Only Windows' entries carry arguments and a name.
+  return IS_WINDOWS ? { openAtLogin: on, enabled: on, args: [AT_LOGIN_ARG], name: LOGIN_ITEM_NAME } : { openAtLogin: on };
 }
 
 /** Whether the system started this run at sign-in. Windows passes the entry's argument; macOS entries take none, and it says so itself. */
@@ -122,9 +153,7 @@ export class Desktop {
   }
 
   private setOpenAtLogin(on: boolean): void {
-    if (!app.isPackaged) throw new Error('Starting at sign-in needs an installed ChattyPop.');
-    // `enabled` also sets Windows' Startup apps switch, which may have turned the entry off. Only Windows' entries carry arguments and a name.
-    app.setLoginItemSettings(IS_WINDOWS ? { openAtLogin: on, enabled: on, args: [AT_LOGIN_ARG], name: LOGIN_ITEM_NAME } : { openAtLogin: on });
+    app.setLoginItemSettings(loginItemSettings(on));
     this.changed();
   }
 
