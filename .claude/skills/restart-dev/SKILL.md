@@ -26,5 +26,6 @@ The detached script:
 
 - `%TEMP%\Dev-ChattyPop-restart.log` ends with `relaunched from the Start Menu link`.
 - Build and app output: `%TEMP%\ChattyPop-dev.log`.
+- CDP endpoint: `<userData>/DevToolsActivePort` (`%APPDATA%\chattypop\DevToolsActivePort`, or `%CHATTYPOP_PROFILE_DIR%\DevToolsActivePort` when set). Line 1 is the loopback port, line 2 is the browser WebSocket path. If the Start Menu shortcut or Scheduled Task was created before the ephemeral CDP switch, re-run `pnpm dev:shortcut` once from the main checkout to drop the baked-in `--remote-debugging-port=9337` flag.
 
 The link always runs the main checkout, never a worktree's changes.

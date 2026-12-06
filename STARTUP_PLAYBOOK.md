@@ -23,7 +23,7 @@ Don't guess where startup time goes. Get one timeline across every process, from
    - for the launch itself: write the click time to the same file just before starting the shortcut.
 
    Revert all of it afterwards; never commit it.
-2. **Renderer marks over CDP.** Launch with `--remote-debugging-port`, then read `performance.timeOrigin`, the navigation entry (`responseEnd`, `domContentLoadedEventEnd`), the paint entries and your own `performance.mark()`s through `Runtime.evaluate`. `timeOrigin` places the renderer on the same wall clock as the boot log.
+2. **Renderer marks over CDP.** Unpackaged dev runs bind loopback CDP on an ephemeral port and write `<userData>/DevToolsActivePort` (override with `CHATTYPOP_CDP_PORT` or `--remote-debugging-port=<port>`). Connect there and read `performance.timeOrigin`, the navigation entry (`responseEnd`, `domContentLoadedEventEnd`), the paint entries and your own `performance.mark()`s through `Runtime.evaluate`. `timeOrigin` places the renderer on the same wall clock as the boot log.
 3. **Read the dev server's log.** electron-vite prints `built in Xs` per target; compare it with the boot log's gaps.
 4. **Reproduce each phase alone**, so you can change one thing at a time:
    - **Main build:** a copy of the config that forces dev plugin sources, built with `--outDir` pointed at a temp folder. Never overwrite `out/` while the app runs.
@@ -71,7 +71,7 @@ if (isMainThread) {
 ```
 
 Details that matter:
-- `package.json`: `"dev": "node scripts/dev.mjs"`. pnpm passes a literal `--` through, so filter it out of the Electron arguments: `pnpm dev -- --remote-debugging-port=9337` still works.
+- `package.json`: `"dev": "node scripts/dev.mjs"`. pnpm passes a literal `--` through, so filter it out of the Electron arguments: `pnpm dev -- --remote-debugging-port=<port>` still works.
 - **Strip `ELECTRON_RUN_AS_NODE`** from the environment you spawn Electron with. Shells hosted by Electron apps (editors, agent hosts) set it, and it turns the binary into plain Node.
 - **`process.chdir` throws in workers.** Do it on the main thread only; the working directory is process-wide.
 - **Import Vite lazily** (`await import('vite')`) after spawning anything that should appear early: loading Vite takes most of a second.

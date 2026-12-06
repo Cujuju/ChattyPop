@@ -11,7 +11,7 @@ const CONFIG = {
   startMenuFolder: 'Dev',
   icon: "build/icon.ico",
   tileManifest: "build/ChattyPop.VisualElementsManifest.xml",
-  runArgs: ["dev","--","--remote-debugging-port=9337"],
+  runArgs: ["dev"],
   defaultEnv: [],
   singleInstance: false,
 };
