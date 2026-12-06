@@ -18,7 +18,7 @@ if (isMainThread) {
   const electron = createRequire(import.meta.url)('electron');
   // Set in shells hosted by Electron apps; it would make the binary run as plain Node.
   const { ELECTRON_RUN_AS_NODE: _asNode, ...env } = process.env;
-  // `pnpm dev -- --remote-debugging-port=9337`: pnpm passes the `--` through.
+  // `pnpm dev -- --server`: pnpm passes the `--` through.
   const args = process.argv.slice(2).filter((a) => a !== '--');
   /** The renderer server's URL: the first launch starts the server, restarts keep it. */
   let rendererUrl;

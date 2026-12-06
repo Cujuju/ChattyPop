@@ -36,7 +36,7 @@ The Discord login lives in the embedded session and is flushed to disk only on a
   ```sh
   pid=$(pgrep -f "$PWD/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron \\." | head -1); [ -n "$pid" ] && kill -TERM "$pid" && while kill -0 "$pid" 2>/dev/null; do sleep 1; done
   ```
-- Confirm no ChattyPop `electron` process remains, then relaunch with `pnpm dev` (`pnpm dev -- --remote-debugging-port=<port>` for CDP).
+- Confirm no ChattyPop `electron` process remains, then relaunch with `pnpm dev`. Unpackaged dev runs enable loopback CDP on an ephemeral port by default and write `<userData>/DevToolsActivePort` (line 1: port, line 2: WebSocket path); override with `CHATTYPOP_CDP_PORT=<port|0|off>` or `pnpm dev -- --remote-debugging-port=<port>`. Re-run `pnpm dev:shortcut` once on Windows to update older shortcuts that baked in port `9337`.
 - The app profile (settings, Discord login, keys, whisper models) lives in `CHATTYPOP_PROFILE_DIR` when set, else AppData (`~/Library/Application Support/chattypop` on macOS).
 - Other sessions may be using the running app. Ask them before restarting it.
 

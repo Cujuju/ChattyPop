@@ -3,7 +3,7 @@
 import { app } from 'electron';
 import { INSTALLED_ENV, INSTALLED_PLUGINS_DIR } from '@shared/installedPlugins';
 import { BYTES_PER_MB } from '@shared/units';
-import { applyAppIdentity } from './appIdentity';
+import { applyAppIdentity, applyDevCdp, stripDevCdpSwitches } from './appIdentity';
 import { applyClientProfile } from './client/profile';
 import { launchMode } from './launchMode';
 import { diag } from './diagnostics';
@@ -31,13 +31,19 @@ else {
 }
 
 // Enforces one process per profile to protect staged installs. Secondary instances open nothing and quit; the running instance raises its window.
-if (!app.requestSingleInstanceLock()) app.quit();
-else if (client) await import('./client/clientApp');
-else {
-  // After the lock: a second instance quits without asking the shell.
-  applyShellPath();
-  // Core inherits it (CoreClient), so both processes load the same plugins. A plugin or folder failure refuses or reports only itself.
-  const installedRoot = profilePath(INSTALLED_PLUGINS_DIR);
-  process.env[INSTALLED_ENV] = encodeInstalledStart(installedRoot, prepareInstalled(installedRoot, diag));
-  await import('./app');
+if (!app.requestSingleInstanceLock()) {
+  // Strip any explicit CLI CDP switch before Electron starts its HTTP handler and overwrites the primary's DevToolsActivePort.
+  stripDevCdpSwitches();
+  app.quit();
+} else {
+  // After the lock: a second instance quits without touching DevToolsActivePort or the shell.
+  applyDevCdp();
+  if (client) await import('./client/clientApp');
+  else {
+    applyShellPath();
+    // Core inherits it (CoreClient), so both processes load the same plugins. A plugin or folder failure refuses or reports only itself.
+    const installedRoot = profilePath(INSTALLED_PLUGINS_DIR);
+    process.env[INSTALLED_ENV] = encodeInstalledStart(installedRoot, prepareInstalled(installedRoot, diag));
+    await import('./app');
+  }
 }
