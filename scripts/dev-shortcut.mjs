@@ -3,17 +3,15 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEV_APP_NAME, devLaunchCommand, joinArgs } from '../src/shared/devLauncher.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = {
-  name: "ChattyPop",
+  name: DEV_APP_NAME,
   displayName: "ChattyPop",
   startMenuFolder: 'Dev',
   icon: "build/icon.ico",
   tileManifest: "build/ChattyPop.VisualElementsManifest.xml",
-  runArgs: ["dev"],
-  defaultEnv: [],
-  singleInstance: false,
 };
 
 if (process.platform !== 'win32') throw new Error('dev:shortcut currently supports Windows only');
@@ -23,25 +21,16 @@ const folder = CONFIG.startMenuFolder
   ? path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', CONFIG.startMenuFolder)
   : path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs');
 const shortcutFile = path.join(folder, `${CONFIG.displayName}.lnk`);
-const target = path.join(process.env.SystemRoot, 'System32', 'conhost.exe');
-const launchScript = path.join(root, 'scripts', 'dev-launch.ps1');
+const launch = devLaunchCommand(root, process.env.SystemRoot);
+// dev-launch.ps1's default task name for -Name.
 const taskName = `DevApp-${CONFIG.name}`;
-const launchParts = [
-  '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass',
-  `-File "${launchScript}"`,
-  `-Name ${CONFIG.name}`,
-  `-TaskName ${taskName}`,
-  `-RunArgs ${CONFIG.runArgs.join(',')}`,
-  ...(CONFIG.defaultEnv.length ? [`-DefaultEnv ${CONFIG.defaultEnv.join(',')}`] : []),
-  ...(CONFIG.singleInstance ? ['-SingleInstance'] : []),
-];
 const tilePath = CONFIG.tileManifest ? path.join(root, CONFIG.tileManifest) : '';
 const psArgs = [
   '-NoProfile', '-ExecutionPolicy', 'Bypass',
   '-File', path.join(root, 'scripts', 'dev-shortcut.ps1'),
   '-Path', shortcutFile,
-  '-Target', target,
-  '-Arguments', launchParts.join(' '),
+  '-Target', launch.path,
+  '-Arguments', joinArgs(launch.args),
   '-WorkingDirectory', root,
   '-Icon', path.join(root, CONFIG.icon),
   '-AppId', `DevLauncher.${CONFIG.name}`,
