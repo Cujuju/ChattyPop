@@ -140,7 +140,7 @@ function MediaImage(props: { media: MediaItem; class: string | undefined }) {
       aria-label="Open image"
       onClick={() => setLightbox({ src: proxiedUrl(m().url), alt: m().description ?? '', caption: m().description ?? 'Image', originalUrl: m().url })}
     >
-      <img class={styles.media} data-sized={m().size !== null} style={mediaSizeVars(m().size)} src={thumbUrl(m().url)} alt={m().description ?? ''} loading="lazy" />
+      <img class={styles.media} data-sized={m().size !== null} style={mediaSizeVars(m().size)} src={thumbUrl(m().url, m().size)} alt={m().description ?? ''} loading="lazy" />
     </button>
   );
 }

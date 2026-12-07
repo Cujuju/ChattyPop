@@ -2,7 +2,7 @@ import { For, Show, useContext, type JSX } from 'solid-js';
 import { canonicalSpoilerLink, embedSpoilerKey, linkSpoilerKey } from '@shared/localSpoilers';
 import { LocalSpoiler } from '@/ui/LocalSpoiler';
 import { SpoilerMessage } from '@/ui/spoilers';
-import type { ArchiveEmbed, ArchiveMessage, ArchiveReply, ArchiveSticker, AttachmentNote, MediaSize } from '@shared/contract';
+import type { ArchiveEmbed, ArchiveMessage, ArchiveReply, ArchiveSticker, AttachmentNote, EmbedImage as EmbedImageInfo, MediaSize } from '@shared/contract';
 import { AnimatedImage, EmojiImage } from '@/ui/AnimatedImage';
 import { loopWhileLooking } from '@/ui/looking';
 import { animatedMediaUrl, avatarUrl, proxiedUrl, thumbUrl } from '@shared/media';
@@ -174,7 +174,7 @@ export function Embeds(props: { embeds: ArchiveEmbed[]; mentions: Record<string,
                 <Show when={e.footer}>{(f) => <span class={styles.embedFooter}>{f()}</span>}</Show>
               </div>
               <Show when={!props.hideMedia && e.thumbnailUrl && !e.imageUrl && !e.videoUrl && !LARGE_THUMB_TYPES.has(e.type)}>
-                <img class={styles.embedThumb} src={thumbUrl(e.thumbnailUrl!)} alt="" loading="lazy" />
+                <img class={styles.embedThumb} src={thumbUrl(e.thumbnailUrl!, e.thumbnailSize)} alt="" loading="lazy" />
               </Show>
               <MediaCaption as="div" class={styles.embedDrawer} notes={embedNotes(e)} />
             </article>
@@ -208,7 +208,7 @@ function EmbedMedia(props: { embed: ArchiveEmbed }) {
   const still = () => e().imageUrl ?? e().thumbnailUrl;
   const stillSize = () => (e().imageUrl ? e().imageSize : e().thumbnailSize);
   const videoSize = () => e().videoSize ?? stillSize();
-  const poster = () => (still() ? thumbUrl(still()!) : undefined);
+  const poster = () => (still() ? thumbUrl(still()!, stillSize()) : undefined);
   const stillOrGallery = () => (
     <Show when={e().imageUrl && e().moreImages?.length} fallback={<EmbedImage embed={e()} still={still()} size={stillSize()} />}>
       <EmbedGallery embed={e()} />
@@ -234,18 +234,18 @@ function EmbedMedia(props: { embed: ArchiveEmbed }) {
  */
 function EmbedGallery(props: { embed: ArchiveEmbed }) {
   const e = () => props.embed;
-  const images = (): { url: string; animated?: boolean }[] => [{ url: e().imageUrl!, animated: e().imageAnimated }, ...(e().moreImages ?? [])];
+  const images = (): EmbedImageInfo[] => [{ url: e().imageUrl!, size: e().imageSize, animated: e().imageAnimated }, ...(e().moreImages ?? [])];
   return (
     <div class={styles.embedGallery} data-count={images().length}>
       <For each={images()}>
-        {({ url, animated }) => (
+        {({ url, size, animated }) => (
           <button
             type="button"
             class={styles.embedGalleryItem}
             aria-label="Open image"
-            onClick={() => setLightbox({ src: proxiedUrl(animatedMediaUrl(url)), still: animated ? thumbUrl(url) : undefined, alt: e().title ?? '', caption: e().title ?? e().provider ?? 'Image', originalUrl: e().url })}
+            onClick={() => setLightbox({ src: proxiedUrl(animatedMediaUrl(url)), still: animated ? thumbUrl(url, size) : undefined, alt: e().title ?? '', caption: e().title ?? e().provider ?? 'Image', originalUrl: e().url })}
           >
-            <AnimatedImage class={styles.embedGalleryImage} src={thumbUrl(animatedMediaUrl(url))} still={animated ? thumbUrl(url) : undefined} alt="" loading="lazy" />
+            <AnimatedImage class={styles.embedGalleryImage} src={thumbUrl(animatedMediaUrl(url), size)} still={animated ? thumbUrl(url, size) : undefined} alt="" loading="lazy" />
           </button>
         )}
       </For>
@@ -257,7 +257,7 @@ function EmbedGallery(props: { embed: ArchiveEmbed }) {
 function EmbedImage(props: { embed: ArchiveEmbed; still: string | null; size: MediaSize | null }) {
   const e = () => props.embed;
   /** Shown while the owner can't look, for an animated image: the proxy's first frame. */
-  const stillSrc = (): string | undefined => (e().imageAnimated && props.still ? thumbUrl(props.still) : undefined);
+  const stillSrc = (): string | undefined => (e().imageAnimated && props.still ? thumbUrl(props.still, props.size) : undefined);
   return (
     <Show when={props.still && animatedMediaUrl(props.still)}>
       {(src) => (
@@ -267,7 +267,7 @@ function EmbedImage(props: { embed: ArchiveEmbed; still: string | null; size: Me
           aria-label="Open image"
           onClick={() => setLightbox({ src: proxiedUrl(src()), still: stillSrc(), alt: e().title ?? '', caption: e().title ?? e().provider ?? 'Image', originalUrl: e().url })}
         >
-          <AnimatedImage class={styles.embedImage} data-sized={props.size !== null} style={mediaSizeVars(props.size)} src={thumbUrl(src())} still={stillSrc()} alt="" loading="lazy" />
+          <AnimatedImage class={styles.embedImage} data-sized={props.size !== null} style={mediaSizeVars(props.size)} src={thumbUrl(src(), props.size)} still={stillSrc()} alt="" loading="lazy" />
         </button>
       )}
     </Show>

@@ -7,6 +7,7 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import type { Session } from 'electron';
 import { DISCORD_MEDIA_PROXY_HOST, KLIPY_MEDIA_HOST, X_MEDIA_HOST } from '@shared/media';
+import type { MediaSize } from '@shared/types/archive';
 import { BYTES_PER_MB } from '@shared/units';
 import { DISCORD_CDN, EXPIRED_STATUSES } from './cdnCache';
 
@@ -63,16 +64,26 @@ function httpsUrl(raw: string): URL | null {
   }
 }
 
+/**
+ * The size to ask Discord's proxy for: the picture's own shape within THUMB_BOX_PX, never enlarged. It needs both sides
+ * (it ignores width alone) and crops an attachment to their shape, so an unknown size asks for the whole square box.
+ */
+export function previewBox(size: MediaSize | null): MediaSize {
+  if (!size) return { width: THUMB_BOX_PX, height: THUMB_BOX_PX };
+  const scale = Math.min(1, THUMB_BOX_PX / Math.max(size.width, size.height));
+  return { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
+}
+
 /** The only remote hosts the media routes fetch from, with the session for each and its preview-sized URL; null otherwise. */
-function remote(raw: string, s: MediaSessions): { url: URL; ses: Session; preview: URL } | null {
+function remote(raw: string, s: MediaSessions, size: MediaSize | null = null): { url: URL; ses: Session; preview: URL } | null {
   const url = httpsUrl(raw);
   if (!url) return null;
   const preview = new URL(url);
   if (DISCORD_MEDIA_PROXY_HOST.test(url.hostname)) {
+    const box = previewBox(size);
     preview.searchParams.set('format', 'webp');
-    // The proxy ignores width alone for external images; with both it scales to fit.
-    preview.searchParams.set('width', String(THUMB_BOX_PX));
-    preview.searchParams.set('height', String(THUMB_BOX_PX));
+    preview.searchParams.set('width', String(box.width));
+    preview.searchParams.set('height', String(box.height));
     return { url, ses: s.discord, preview };
   }
   if (X_MEDIA_HOST.test(url.hostname)) {
@@ -113,10 +124,13 @@ async function cached(dir: string, key: string, ses: Session, fetchUrl: string):
   return 'status' in m ? null : m;
 }
 
-/** Link-preview image, scaled by its host to fit THUMB_BOX_PX where the host can; null for hosts not in remote(). */
-export async function thumb(s: MediaSessions, dir: string, raw: string): Promise<Media | null> {
-  const r = remote(raw, s);
-  return r ? cached(dir, r.url.href, r.ses, r.preview.href) : null;
+/**
+ * Link-preview image of pixel `size` (null: unknown), scaled by its host to fit THUMB_BOX_PX where the host can; null for
+ * hosts not in remote(). A known size is part of the cache key, as it changes what the proxy returns.
+ */
+export async function thumb(s: MediaSessions, dir: string, raw: string, size: MediaSize | null = null): Promise<Media | null> {
+  const r = remote(raw, s, size);
+  return r ? cached(dir, size ? `${r.url.href}#${size.width}x${size.height}` : r.url.href, r.ses, r.preview.href) : null;
 }
 
 /** Discord's attachment CDN. Its media proxy serves the same signed path, and a still frame of a video. */

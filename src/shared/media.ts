@@ -176,8 +176,22 @@ export function mediaSize(v: { width?: unknown; height?: unknown } | null | unde
   return typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0 ? { width: w, height: h } : null;
 }
 
-/** Link-preview image (Discord media proxy or X image host), fetched once and cached. */
-export const thumbUrl = (proxyUrl: string): string => mediaUrl('thumb', `?u=${encodeURIComponent(proxyUrl)}`);
+/** The thumb route's query parameters: the proxied URL, and the picture's pixel size when known. */
+const THUMB_PARAM = { url: 'u', width: 'w', height: 'h' } as const;
+
+/**
+ * Link-preview image (Discord media proxy or X image host), fetched once and cached. `size`: its pixel size, so the
+ * proxy is asked for the picture's own shape; Discord's proxy crops an attachment to the shape it is asked for.
+ */
+export const thumbUrl = (proxyUrl: string, size?: MediaSize | null): string =>
+  mediaUrl('thumb', `?${THUMB_PARAM.url}=${encodeURIComponent(proxyUrl)}${size ? `&${THUMB_PARAM.width}=${size.width}&${THUMB_PARAM.height}=${size.height}` : ''}`);
+
+/** The proxied URL and pixel size a thumbUrl carries. */
+export function thumbRequest(params: URLSearchParams): { url: string; size: MediaSize | null } {
+  const width = Number(params.get(THUMB_PARAM.width)), height = Number(params.get(THUMB_PARAM.height));
+  const finite = Number.isFinite(width) && Number.isFinite(height);
+  return { url: params.get(THUMB_PARAM.url) ?? '', size: finite ? mediaSize({ width, height }) : null };
+}
 
 /** Media at full size from the same hosts, cached as-is (GIF-style videos, full-resolution preview images). */
 export const proxiedUrl = (proxyUrl: string): string => mediaUrl('proxied', `?u=${encodeURIComponent(proxyUrl)}`);

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { protocol, type CustomScheme, type Session } from 'electron';
 import { SNOWFLAKE_DIGITS, SNOWFLAKE_ID, SNOWFLAKE_TIMESTAMP_SHIFT } from '@shared/discord';
-import { DEFAULT_AVATAR, GENERIC_CONTENT_TYPE, MEDIA_SCHEME, STORED_MEDIA_MIME, attachmentShard } from '@shared/media';
+import { DEFAULT_AVATAR, GENERIC_CONTENT_TYPE, MEDIA_SCHEME, STORED_MEDIA_MIME, attachmentShard, thumbRequest } from '@shared/media';
 import { isNameFontFamily } from '@shared/nameFonts';
 import { MS_PER_DAY, MS_PER_S } from '@shared/units';
 import { DISCORD_CDN, ensureEmoji, fetchOnceToFile } from './cdnCache';
@@ -84,7 +84,10 @@ export function mediaHandler(
     if (url.host === 'emoji') return serveEmoji(dirs.emojis, discordSession, parts[0]);
     if (url.host === 'poster') return serveMedia(await servePoster(dirs.previews, sessions, posterSource, parts[0]).catch(() => null), range);
     if (url.host === 'proxied') return serveMedia(await proxiedMedia(sessions, dirs.proxied, url.searchParams.get('u') ?? '').catch(() => null), range);
-    if (url.host === 'thumb') return serveMedia(await thumb(sessions, dirs.previews, url.searchParams.get('u') ?? '').catch(() => null), range);
+    if (url.host === 'thumb') {
+      const { url: src, size } = thumbRequest(url.searchParams);
+      return serveMedia(await thumb(sessions, dirs.previews, src, size).catch(() => null), range);
+    }
     if (url.host === 'gif') return serveMedia(await gifPreview(sessions, url.searchParams.get('u') ?? '').catch(() => null), range);
     if (url.host === 'sticker') return serveLottie(dirs.stickers, page, parts[0]);
     return notFound();
