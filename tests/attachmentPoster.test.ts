@@ -1,7 +1,8 @@
 // A video attachment's poster (cp-media://poster/<id>): Discord's media proxy still for its signed CDN URL, kept by
 // attachment id so it outlives the attachment on Discord, refreshed once when the URL expired. The downloader keeps it
 // as the video is archived; core names where it comes from until the attachment leaves Discord.
-import { mkdtempSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Session } from 'electron';
@@ -12,7 +13,7 @@ import type { DiscordApi } from '../src/main/discord/api';
 import { AttachmentDownloader } from '../src/main/media/attachmentDownloader';
 import { ARRIVAL } from '../src/core/arrival';
 import { attachmentSource } from '../src/core/mediaQueue';
-import { attachmentPoster, type MediaSessions, type PosterSource } from '../src/main/media/thumbStore';
+import { attachmentPoster, posterKept, type MediaSessions, type PosterSource } from '../src/main/media/thumbStore';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 
 const ID = '300000000000000001';
@@ -34,9 +35,10 @@ function sessions(answer: (url: URL) => number): { s: MediaSessions; asked: URL[
   return { s: { discord: { fetch } as unknown as Session, web: {} as Session }, asked };
 }
 
-const source = (stored: string, fresh: string | undefined = undefined) => {
+const source = (stored: string, fresh: string | undefined = undefined, size: PosterSource['size'] = null) => {
   const src: PosterSource & { refreshed: number; asked: number; thunk: () => Promise<PosterSource> } = {
     stored,
+    size,
     refreshed: 0,
     asked: 0,
     fresh: async () => (src.refreshed++, fresh),
@@ -89,6 +91,27 @@ describe('attachmentPoster', () => {
     expect(text(await attachmentPoster(s, d, ID, src.thunk))).toBe(STILL);
   });
 
+  it('asks for the video’s own shape, as the proxy crops a still to the box it is asked for', async () => {
+    const { s, asked } = sessions(() => HTTP_OK);
+    await attachmentPoster(s, dir(), ID, source(signed('a'), undefined, { width: 1920, height: 1080 }).thunk);
+    expect([asked[0]!.searchParams.get('width'), asked[0]!.searchParams.get('height')]).toEqual(['640', '360']);
+  });
+
+  it('serves a square still kept earlier until a shaped one is fetched, and keeps it from being fetched again', async () => {
+    const d = dir();
+    const legacy = join(d, createHash('sha256').update(`attachment-poster:${ID}`).digest('hex'));
+    writeFileSync(legacy, 'square');
+    writeFileSync(`${legacy}.type`, 'image/webp');
+    expect(posterKept(d, ID)).toBe(true);
+    const offline = sessions(() => HTTP_GATEWAY_TIMEOUT);
+    expect(text(await attachmentPoster(offline.s, d, ID, source(signed('a')).thunk))).toBe('square');
+    expect(text(await attachmentPoster(offline.s, d, ID, async () => null))).toBe('square');
+    const online = sessions(() => HTTP_OK);
+    expect(text(await attachmentPoster(online.s, d, ID, source(signed('a')).thunk))).toBe(STILL);
+    expect(text(await attachmentPoster(online.s, d, ID, async () => null))).toBe(STILL);
+    expect(online.asked).toHaveLength(1);
+  });
+
   it('fetches nothing for a URL off Discord’s attachment CDN', async () => {
     const { s, asked } = sessions(() => HTTP_OK);
     expect(await attachmentPoster(s, dir(), ID, source('https://example.com/clip.mov').thunk)).toBeNull();
@@ -110,7 +133,7 @@ describe('attachmentSource', () => {
   it('names an archived attachment’s message, channel and URL; none once it or its message left Discord', () => {
     const m = { ...rawMessage(GENERAL, T0, 'clips'), attachments: [file('a1'), file('a2')] };
     archive.ingestMessages([m], ARRIVAL.gateway);
-    expect(attachmentSource(db, 'a1')).toEqual({ status: 'pending', id: 'a1', messageId: m.id, channelId: GENERAL, url: signed('a1'), filename: 'a1.mov', contentType: null });
+    expect(attachmentSource(db, 'a1')).toEqual({ status: 'pending', id: 'a1', messageId: m.id, channelId: GENERAL, url: signed('a1'), filename: 'a1.mov', contentType: null, width: null, height: null });
     archive.applyUpdate({ id: m.id, channel_id: GENERAL, attachments: [file('a2')] });
     expect(attachmentSource(db, 'a1')).toBeNull();
     archive.markDeleted(GENERAL, m.id, T0 + 1);
@@ -127,6 +150,8 @@ describe('the downloader keeps a still for each video it archives', () => {
     url: signed(id),
     filename,
     contentType,
+    width: null,
+    height: null,
   });
 
   /** A downloader over `pending` (one batch) and `archived` (archivedVideos), keeping stills for ids not in `already`. */

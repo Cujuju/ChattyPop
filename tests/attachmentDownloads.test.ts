@@ -15,7 +15,7 @@ import { mediaDirs, removeAbandonedPartials } from '../src/main/media/mediaDirs'
 import { tempDir } from './helpers';
 
 const PARTIAL_BYTES = 1024;
-const pending = (id: string, filename: string): PendingAttachment => ({ id, messageId: 'm', channelId: 'c', url: `https://cdn.example/${id}`, filename, contentType: null });
+const pending = (id: string, filename: string): PendingAttachment => ({ id, messageId: 'm', channelId: 'c', url: `https://cdn.example/${id}`, filename, contentType: null, width: null, height: null });
 const partials = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith(PARTIAL_DOWNLOAD_PREFIX));
 
 /** A body that sends some bytes, then drops like a reset connection. */

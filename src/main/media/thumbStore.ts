@@ -136,35 +136,45 @@ export async function thumb(s: MediaSessions, dir: string, raw: string, size: Me
 /** Discord's attachment CDN. Its media proxy serves the same signed path, and a still frame of a video. */
 const ATTACHMENT_CDN_HOST = new URL(DISCORD_CDN).hostname;
 const ATTACHMENT_PROXY_HOST = 'media.discordapp.net';
-/** Poster cache keys: by attachment id, since its signed URL changes. */
-const POSTER_KEY_PREFIX = 'attachment-poster:';
+/** Poster cache keys: by attachment id, since its signed URL changes. Stills here have the video's shape (previewBox). */
+const POSTER_KEY_PREFIX = 'attachment-poster-shaped:';
+/** Stills kept before posters had the video's shape: square crops, served only until a shaped one is fetched. */
+const SQUARE_POSTER_KEY_PREFIX = 'attachment-poster:';
 
-/** Where a video attachment's still comes from: its archived CDN URL, then a fresh one once that expired. */
+/** Where a video attachment's still comes from: its archived CDN URL, then a fresh one once that expired; the video's pixel size. */
 export interface PosterSource {
   stored: string;
   fresh(): Promise<string | undefined>;
+  size: MediaSize | null;
 }
 
-/** Whether the attachment's still is kept. */
+/** Whether the attachment's still is kept (a square one too, so the downloader's backfill does not fetch them all again). */
 export function posterKept(dir: string, attachmentId: string): boolean {
-  const file = cacheFile(dir, POSTER_KEY_PREFIX + attachmentId);
-  return existsSync(file) && existsSync(`${file}.type`);
+  return [POSTER_KEY_PREFIX, SQUARE_POSTER_KEY_PREFIX].some((prefix) => {
+    const file = cacheFile(dir, prefix + attachmentId);
+    return existsSync(file) && existsSync(`${file}.type`);
+  });
 }
 
 /**
- * A video attachment's still, from Discord's media proxy at THUMB_BOX_PX. Kept for good, so it outlives the attachment on
- * Discord; `source` is asked only before then. Null when the proxy gives none or `source` has none.
+ * A video attachment's still, from Discord's media proxy in the video's shape within THUMB_BOX_PX. Kept for good, so it
+ * outlives the attachment on Discord; `source` is asked only before then. A square still kept earlier stands in when no
+ * shaped one can be fetched. Null when there is neither.
  */
 export async function attachmentPoster(s: MediaSessions, dir: string, attachmentId: string, posterSource: () => Promise<PosterSource | null>): Promise<Media | null> {
   const kept = await readCached(dir, POSTER_KEY_PREFIX + attachmentId);
   if (kept) return kept;
+  return (await fetchPoster(s, dir, attachmentId, posterSource)) ?? readCached(dir, SQUARE_POSTER_KEY_PREFIX + attachmentId);
+}
+
+async function fetchPoster(s: MediaSessions, dir: string, attachmentId: string, posterSource: () => Promise<PosterSource | null>): Promise<Media | null> {
   const source = await posterSource();
   if (!source) return null;
   const from = async (cdnUrl: string | undefined): Promise<Media | { status: number } | null> => {
     const url = cdnUrl ? httpsUrl(cdnUrl) : null;
     if (url?.hostname !== ATTACHMENT_CDN_HOST) return null;
     url.hostname = ATTACHMENT_PROXY_HOST;
-    const r = remote(url.href, s)!;
+    const r = remote(url.href, s, source.size)!;
     return fetchCached(dir, POSTER_KEY_PREFIX + attachmentId, r.ses, r.preview.href);
   };
   const first = await from(source.stored);
