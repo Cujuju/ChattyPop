@@ -76,6 +76,7 @@ import { backfillAttachmentThumbs, keepAttachmentThumb } from './media/attachmen
 import { mediaDirs, removeAbandonedPartials, removeLegacyCaches } from './media/mediaDirs';
 import { handleMediaScheme, mediaHandler } from './media/mediaProtocol';
 import { attachmentPoster, fetchImageTo, fetchVideoTo, posterKept, type PosterSource } from './media/thumbStore';
+import { mediaSize } from '@shared/media';
 import { PanelWindows } from './panelWindows';
 import { registerPageErrors } from './pageErrors';
 import { PhoneHub, type DiscordCalls } from './phone/hub';
@@ -160,7 +161,7 @@ void app.whenReady().then(() => {
   removeLegacyCaches(media);
   removeAbandonedPartials(media);
   const mediaSessions = { discord: discordSession, web: session.fromPartition(WEB_MEDIA_PARTITION) };
-  const posterOf = (a: PendingAttachment): PosterSource => ({ stored: a.url, fresh: () => freshAttachmentUrl(discordApi, a) });
+  const posterOf = (a: PendingAttachment): PosterSource => ({ stored: a.url, fresh: () => freshAttachmentUrl(discordApi, a), size: mediaSize(a) });
   const posterSource = async (id: string): Promise<PosterSource | null> => {
     const a = await core.call('attachmentSource', id);
     return a ? posterOf(a) : null;

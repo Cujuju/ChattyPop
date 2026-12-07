@@ -56,7 +56,7 @@ export function failRemovedPending(db: Db): string[] {
 export function pendingAttachments(db: Db, limit: number, now = Date.now()): PendingAttachment[] {
   return db
     .prepare(
-      `SELECT id, message_id AS messageId, channel_id AS channelId, url, filename, content_type AS contentType,
+      `SELECT id, message_id AS messageId, channel_id AS channelId, url, filename, content_type AS contentType, width, height,
          (SELECT arrived_via FROM messages WHERE messages.id = attachments.message_id) AS arrivedVia FROM attachments
        WHERE ${QUEUED_SQL} AND (retry_at IS NULL OR retry_at <= ?) ORDER BY length(message_id) DESC, message_id DESC LIMIT ?`,
     )
@@ -72,7 +72,7 @@ export function nextAttachmentRetry(db: Db): number | null {
 export function archivedVideos(db: Db): PendingAttachment[] {
   return db
     .prepare(
-      `SELECT a.id, a.message_id AS messageId, a.channel_id AS channelId, a.url, a.filename, a.content_type AS contentType, m.arrived_via AS arrivedVia FROM attachments a
+      `SELECT a.id, a.message_id AS messageId, a.channel_id AS channelId, a.url, a.filename, a.content_type AS contentType, a.width, a.height, m.arrived_via AS arrivedVia FROM attachments a
        JOIN messages m ON m.id = a.message_id
        WHERE a.status = 'stored' AND a.removed_at IS NULL AND m.deleted_at IS NULL
          AND (a.content_type LIKE 'video/%' OR a.content_type IS NULL OR a.content_type = ?)`,
@@ -84,7 +84,7 @@ export function archivedVideos(db: Db): PendingAttachment[] {
 export function attachmentSource(db: Db, id: string): AttachmentSource | null {
   const row = db
     .prepare(
-      `SELECT a.id, a.message_id AS messageId, a.channel_id AS channelId, a.url, a.filename, a.content_type AS contentType, a.status FROM attachments a
+      `SELECT a.id, a.message_id AS messageId, a.channel_id AS channelId, a.url, a.filename, a.content_type AS contentType, a.width, a.height, a.status FROM attachments a
        JOIN messages m ON m.id = a.message_id WHERE a.id = ? AND a.removed_at IS NULL AND m.deleted_at IS NULL`,
     )
     .get(id) as AttachmentSource | undefined;

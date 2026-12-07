@@ -407,6 +407,9 @@ export interface PendingAttachment {
   url: string;
   filename: string;
   contentType: string | null;
+  /** Pixel size Discord reported (pictures and videos); null when it reported none. */
+  width: number | null;
+  height: number | null;
 }
 
 /** One attachment with its download status, for the downloader's filing checks. */
