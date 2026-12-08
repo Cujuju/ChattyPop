@@ -264,6 +264,8 @@ export const LATER_MIGRATIONS: readonly Migration[] = [
   `,
   // Candidate batches seek newest inferred links without scanning other kinds or sorting the archive.
   'CREATE INDEX conversation_links_kind_ts ON conversation_links(kind, ts DESC);',
+  // A run past its rule's limit (shared/ruleLimit.ts): recorded with its actions skipped, not counted toward the limit.
+  'ALTER TABLE rule_runs ADD COLUMN limited INTEGER NOT NULL DEFAULT 0;',
 ];
 
 /**

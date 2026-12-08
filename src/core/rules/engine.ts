@@ -18,7 +18,8 @@ import {
   type CompiledRule,
   type MessageFacts,
 } from './compile';
-import { claimRun, loadRule, recordOutcome, ruleRows } from './ruleStore';
+import { claimRun, loadRule, pastLimit, recordOutcome, ruleRows } from './ruleStore';
+import { limitSkipped } from '@shared/ruleLimit';
 import type { ActionRun, RuleKinds, TriggerEvent } from './kinds';
 
 /** Coalesces a burst of action outcomes into one renderer update. */
@@ -93,11 +94,21 @@ export class RuleEngine {
     this.kinds.settle({ eventId, m: e.m, answers: null });
   }
 
-  /** Claims the event once, runs match-phase actions synchronously, then starts after-phase actions in order. */
+  /**
+   * Claims the event once, runs match-phase actions synchronously, then starts after-phase actions in order. Past the
+   * rule's limit, the claimed run records each action skipped and returns false: nothing acts.
+   */
   fire(r: CompiledRule, m: TextMessage, hit: Hit, liveAt: LiveAt, eventId: number, eventKey = messageKey(m)): boolean {
     const live = isLive(liveAt);
-    const runId = claimRun(this.db, r.id, eventKey, m, live, this.now());
+    const now = this.now();
+    const { limit } = r.spec;
+    const limited = !!limit && pastLimit(this.db, r.id, limit, now);
+    const runId = claimRun(this.db, r.id, eventKey, m, live, now, null, limited);
     if (runId === null) return false;
+    if (limited) {
+      for (const a of r.spec.actions) this.record(runId, a, { outcome: 'skipped', detail: limitSkipped(limit) });
+      return false;
+    }
     const run = { rule: r, runId, history: false, event: { kind: 'message' as const, eventId, m, hit, live, liveAt } };
     for (const a of r.spec.actions.filter((a) => ruleKind('actions', a.type)?.phase === 'match'))
       this.runMatch(a, { ...run, actionId: a.id });

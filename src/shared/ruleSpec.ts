@@ -16,6 +16,7 @@ import {
   type RuleSpec,
 } from './rules';
 import { upgradeRuleSpec } from './ruleUpgrade';
+import { validateRuleLimit } from './ruleLimit';
 
 export { upgradeV3, upgradeRuleSpec } from './ruleUpgrade';
 
@@ -75,7 +76,9 @@ export function validateRuleSpec(
         'A rule that runs on a schedule acts on a stretch of time, not on messages: clear what it matches.',
       );
     if (g.authorIds?.length) throw new Error('A rule that runs on a schedule covers everyone: clear who it is for.');
+    if (spec.limit) throw new Error('A rule that runs on a schedule keeps its own timing: clear its limit.');
   }
+  if (spec.limit) validateRuleLimit(spec.limit);
   if (builtin) {
     for (const plugin of BUNDLED_PLUGINS) {
       const key = localManagedKey(plugin.manifest.id, builtin) ?? plugin.adopts?.managedRules?.[builtin];
