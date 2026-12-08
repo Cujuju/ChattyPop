@@ -29,6 +29,10 @@ interface FieldProps {
   label: string;
   placeholder: string;
   disabled?: boolean;
+  /** Longest text the field takes; default Discord's message limit. */
+  maxLength?: number;
+  /** One line: Enter adds nothing, and inserted line breaks become spaces. */
+  singleLine?: boolean;
   enterkeyhint?: 'send' | 'enter' | 'done';
   ref: (handle: DraftFieldHandle) => void;
   onInput?: () => void;
@@ -66,6 +70,7 @@ export function EmojiTextField(props: FieldProps & TextSource) {
   let beforeEdit: FieldSelection = caret;
   let history = new DraftFieldHistory(props.text());
   let currentKey = props.textKey;
+  const max = (): number => props.maxLength ?? DISCORD_TEXT_MAX;
   const remember = (): void => {
     const selection = window.getSelection();
     if (!selection?.rangeCount || !field.contains(selection.anchorNode) || !field.contains(selection.focusNode)) return;
@@ -122,7 +127,7 @@ export function EmojiTextField(props: FieldProps & TextSource) {
     remember();
     const text = readDraftField(field);
     // Composition/autocorrect can edit without a cancellable beforeinput. Keep the textarea's original limit.
-    if (text.length > DISCORD_TEXT_MAX) { if (!composing) show(props.text(), beforeEdit); return; }
+    if (text.length > max()) { if (!composing) show(props.text(), beforeEdit); return; }
     if (inWord || composing) spelling.typed(caret.start);
     if (composing) { commit(text); spelling.update(); return; }
     history.record(text, beforeEdit, caret, typing);
@@ -140,11 +145,12 @@ export function EmojiTextField(props: FieldProps & TextSource) {
     focus: () => field.focus(), blur: () => field.blur(), setSelectionRange: select,
     replaceText: (text, start = handle.selectionStart, end = handle.selectionEnd, refocus = true) => {
       if (props.disabled) return;
+      if (props.singleLine) text = text.replace(/\r?\n/g, ' ');
       const parts = draftFieldParts(handle.value, props.picked());
       const selected = start !== end;
       start = draftFieldBoundary(parts, start);
       end = draftFieldBoundary(parts, end, selected);
-      const room = DISCORD_TEXT_MAX - (handle.value.length - (end - start));
+      const room = max() - (handle.value.length - (end - start));
       if (text.length > room) return;
       const focused = document.activeElement === field;
       // A phone pick kept open returns focus to its picker afterwards.
@@ -188,7 +194,7 @@ export function EmojiTextField(props: FieldProps & TextSource) {
   onCleanup(() => document.removeEventListener('selectionchange', selectionChanged));
   // Filled at creation, so an owner's onMount can already place the caret in the text.
   return <div ref={(element) => { field = element; field.replaceChildren(...fragment(props.text()).childNodes); props.ref(handle); }} class={`${styles.field} ${props.class ?? ''}`}
-    role="textbox" aria-label={props.label} aria-multiline="true" aria-disabled={props.disabled || undefined}
+    role="textbox" aria-label={props.label} aria-multiline={!props.singleLine} aria-disabled={props.disabled || undefined}
     contentEditable={!props.disabled} tabIndex={props.disabled ? -1 : 0} enterkeyhint={props.enterkeyhint}
     data-placeholder={props.placeholder} data-empty={!props.text()} spellcheck="false"
     onInput={(event) => {
@@ -204,9 +210,9 @@ export function EmojiTextField(props: FieldProps & TextSource) {
       if (event.defaultPrevented || replacing) return;
       remember(); beforeEdit = { ...caret };
       if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') { event.preventDefault(); travel(event.inputType === 'historyRedo'); return; }
-      if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') { event.preventDefault(); handle.replaceText('\n'); return; }
+      if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') { event.preventDefault(); if (!props.singleLine) handle.replaceText('\n'); return; }
       if (event.inputType.startsWith('format')) event.preventDefault();
-      if (event.inputType === 'insertText' && event.data && handle.value.length - (handle.selectionEnd - handle.selectionStart) + event.data.length > DISCORD_TEXT_MAX) event.preventDefault();
+      if (event.inputType === 'insertText' && event.data && handle.value.length - (handle.selectionEnd - handle.selectionStart) + event.data.length > max()) event.preventDefault();
     }}
     onKeyDown={(event) => {
       if (!event.isComposing && (event.ctrlKey || event.metaKey) && !event.altKey && (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y')) {

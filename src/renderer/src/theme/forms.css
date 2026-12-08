@@ -1,6 +1,6 @@
 /* Native form controls, F2 look, app-wide. Modules add size and layout only. */
 
-/* Text inputs/selects use surface wells and accent focus edges. Missing input type counts as text; nested state specificity remains 0,1,1. */
+/* Text inputs/selects (and .cp-textbox, an editable text field) use surface wells and accent focus edges. Missing input type counts as text; nested state specificity remains 0,1,1. */
 input:where(
   :not([type]),
   [type='text'],
@@ -13,6 +13,7 @@ input:where(
   [type='password']
 ),
 textarea,
+.cp-textbox,
 select {
   height: var(--cp-btn-h);
   padding: 0 var(--cp-space-4);
@@ -34,10 +35,14 @@ select {
   }
 }
 
-textarea {
+textarea,
+.cp-textbox {
   height: auto;
   padding: var(--cp-space-3) var(--cp-space-4);
   line-height: var(--cp-leading-normal);
+}
+
+textarea {
   resize: vertical;
 }
 
@@ -50,7 +55,7 @@ select {
 
 /* Phone text fields/selects enforce 16px-or-larger sizes with important overrides to prevent persistent iOS focus zoom. */
 html[data-surface='companion']
-  :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='button'], [type='submit']), textarea, select) {
+  :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='button'], [type='submit']), textarea, .cp-textbox, select) {
   font-size: var(--cp-phone-text) !important;
 }
 
@@ -61,6 +66,7 @@ textarea::placeholder {
 
 input:disabled,
 textarea:disabled,
+.cp-textbox[aria-disabled='true'],
 select:disabled {
   opacity: var(--cp-opacity-disabled);
   cursor: not-allowed;

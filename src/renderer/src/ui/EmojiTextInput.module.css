@@ -1,0 +1,16 @@
+/* A settings emoji text field: its suggestions open below it, over what follows. */
+.root {
+  position: relative;
+}
+
+.suggest {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: var(--cp-z-popover);
+  max-height: var(--cp-command-menu-max-h);
+  margin-top: var(--cp-space-2);
+  padding: var(--cp-space-2);
+  overflow-y: auto;
+}

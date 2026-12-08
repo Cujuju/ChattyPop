@@ -1,6 +1,6 @@
 // The Archive composer's contract: a message the owner posts, GIF results, and the emoji and stickers they can pick.
 import type { PollDraft } from './polls';
-import type { CustomEmoji, GuildEmoji } from './emoji';
+import { customEmojiMarkup, type CustomEmoji, type GuildEmoji } from './emoji';
 import { escapeRegex } from './keywordPattern';
 import type { RawMessage } from './discord';
 import type { ArchiveEmoji } from './types/archive';
@@ -273,7 +273,7 @@ export const expandEmojiTokens = (text: string, picked: ReadonlyMap<string, Cust
   text.replace(/<(?:a?):\w{2,32}:\d{15,21}>|(?<!<|<a):([\w~]+):/g, (whole, token?: string) => {
     if (!token) return whole;
     const e = picked.get(token);
-    return e ? `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>` : whole;
+    return e ? customEmojiMarkup(e) : whole;
   });
 
 /** The shrug, escaped so Discord's markdown shows its backslash and underscores as typed. */

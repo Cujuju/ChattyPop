@@ -68,6 +68,8 @@ export { listen, onPointerDownOutside } from '@/ui/listen';
 // A phone sheet's pull down to close, as the message menu's.
 export { pullToClose } from '@/ui/pullToClose';
 export { AnimatedImage, EmojiImage } from '@/ui/AnimatedImage';
+// Message text kept in settings, with the message box's `:name` emoji suggestions (SDK 4.17).
+export { EmojiTextInput } from '@/ui/EmojiTextInput';
 // Image previews use the host's cached media routes and embedded Discord session.
 export { attachmentUrl, attachmentThumbUrl, attachmentPosterUrl, mediaKind, mediaType, proxiedUrl, thumbUrl } from '@shared/media';
 export { canSave as canSaveAttachment, saveAttachment as saveAttachmentFile } from '@/state/savedFiles';
@@ -101,7 +103,7 @@ export { shownChannelId } from '@/state/shownChannel';
 export { now } from '@/state/clock';
 // Which bots count as new messages (Settings → Archive → New-message counts).
 export { countedBots, countedBotsLoaded, createArchivedBots, setBotCounted } from '@/state/countedBots';
-export { archivedChannels, channelById, channelLabel, channelSigil, directory, isThread, loadDirectory } from '@/state/directory';
+export { archivedChannels, channelById, channelLabel, channelSigil, directory, isThread, loadDirectory, placesGuildIds } from '@/state/directory';
 export { isDmChannel, type DmChannel } from '@/state/dmRules';
 // Threads folded under their channel in channel lists; one saved choice per channel, shared by every list.
 export { foldGesture, showThreads, threadsShown, unseenInThreads } from '@/state/threadFolds';

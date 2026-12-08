@@ -182,12 +182,13 @@ export const EMOJI_SUGGEST_MIN_CHARS = 2;
 /** Suggestions listed; typing more narrows them. */
 const EMOJI_SUGGESTIONS_MAX = 10;
 
-/** Colon search ranks prefix matches, frequency, custom then Unicode. Custom emoji must be sendable in guildId. */
-export function emojiSuggestions(guildId: string, query: string): EmojiSuggestion[] {
+/** Colon search ranks prefix matches, frequency, custom then Unicode. Custom emoji must be sendable in every server of `where`; none listed offers none. */
+export function emojiSuggestions(where: string | readonly string[], query: string): EmojiSuggestion[] {
   const q = query.toLowerCase();
+  const places = typeof where === 'string' ? [where] : where;
   const catalog = loaded(expressionCatalog);
   const custom: EmojiSuggestion[] = (catalog?.emojis ?? [])
-    .filter((e) => e.name.toLowerCase().includes(q) && canUseEmoji(e, guildId, catalog!.perks))
+    .filter((e) => e.name.toLowerCase().includes(q) && places.length > 0 && places.every((g) => canUseEmoji(e, g, catalog!.perks)))
     .map((e) => ({ custom: e, name: e.name }));
   const unicode: EmojiSuggestion[] = (loaded(unicodeEmoji) ?? []).flatMap((g) =>
     g.emojis.flatMap((e) => {

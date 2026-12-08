@@ -175,7 +175,7 @@ export function RuleEditor(props: { ruleId: number | null; onClose: () => void }
           <Show when={!timed()}>
             <MatchStep input={input()} rule={stored()} onSpec={setSpec} />
           </Show>
-          <ActionsStep actions={input().spec.actions} timed={timed()} onChange={(actions) => setSpec({ actions })} />
+          <ActionsStep spec={input().spec} timed={timed()} onChange={(actions) => setSpec({ actions })} />
         </Show>
         <Show when={stored()}>{(r) => <RuleActivity rule={r()} />}</Show>
       </div>

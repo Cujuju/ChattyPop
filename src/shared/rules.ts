@@ -7,6 +7,7 @@ export type { RuleLimit } from './ruleLimit';
 /** Version of the stored rule JSON (rules.spec); parseRuleSpec upgrades older ones. */
 export { RULE_SPEC_VERSION } from './ruleVersion';
 import { RULE_SPEC_VERSION } from './ruleVersion';
+import { DM_GUILD_ID } from './discord';
 
 /** A kind’s stored type and its own configuration. */
 export interface RulePart<C = unknown> {
@@ -22,6 +23,17 @@ export interface RulePlaces {
   guildIds?: string[];
   /** A channel covers its threads. */
   channelIds?: string[];
+}
+
+/**
+ * The servers places covers (DMs as DM_GUILD_ID): unset is every server in known and DMs. A channel `guildOf` doesn't
+ * know counts as DMs, so only what works anywhere is vouched for there.
+ */
+export function placesGuilds(places: RulePlaces | undefined, known: { guildIds: readonly string[]; guildOf: (channelId: string) => string | undefined }): string[] {
+  const guilds = places?.guildIds ?? [];
+  const channels = places?.channelIds ?? [];
+  if (!guilds.length && !channels.length) return [...new Set([...known.guildIds, DM_GUILD_ID])];
+  return [...new Set([...guilds, ...channels.map((id) => known.guildOf(id) ?? DM_GUILD_ID)])];
 }
 
 /** Which messages a rule may act on at all. Unset lists don't narrow. */

@@ -14,7 +14,10 @@ export interface GuildEmoji extends CustomEmoji {
   guildId: string;
 }
 
-export const emojiExt = (animated: boolean): 'gif' | 'webp' => (animated ? 'gif' : 'webp');
+/** A custom emoji as Discord markup in message text (CUSTOM_EMOJI's form). */
+export const customEmojiMarkup = (e: CustomEmoji): string => `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>`;
+
+export const emojiExt =(animated: boolean): 'gif' | 'webp' => (animated ? 'gif' : 'webp');
 
 export const emojiUrl = (e: Pick<CustomEmoji, 'id' | 'animated'>): string => mediaUrl('emoji', `${e.id}.${emojiExt(e.animated)}`);
 

@@ -6,6 +6,7 @@ import { DM_CHANNEL_TYPES, DM_GUILD_ID, THREAD_CHANNEL_TYPES, byDmActivity, comp
 import { PRIVATE_THREAD_TYPE } from '@shared/permissions';
 import { chatUnreadCount } from '@shared/unread';
 import { SETTINGS_KEYS } from '@shared/settings';
+import { placesGuilds, type RulePlaces } from '@shared/rules';
 import { onAppEvent, onArchiveChange } from './events';
 import { setArchiveDirectory } from '@plugin-sdk/renderer/archiveScope';
 import { keyedById } from './paged';
@@ -138,6 +139,10 @@ export const channelLabel = (c: DirectoryChannel, guildName?: string): string =>
 
 /** A known channel by id. */
 export const channelById = (id: string): DirectoryChannel | undefined => derived.byId().get(id);
+
+/** The servers a rule's Where covers, as far as the directory knows them (placesGuilds). */
+export const placesGuildIds = (places: RulePlaces | undefined): string[] =>
+  placesGuilds(places, { guildIds: directory().map((g) => g.id), guildOf: (id) => channelById(id)?.guildId });
 
 /** Archived threads (and forum posts) of a channel that hold messages, most recently active first. */
 export const threadsOf = (parentId: string): DirectoryChannel[] =>
