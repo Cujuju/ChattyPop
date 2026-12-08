@@ -1,7 +1,7 @@
 // Host and plugin action fields use the same kind view lookup.
 import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import type { RuleAction } from '@shared/rules';
+import type { RuleAction, RuleSpec } from '@shared/rules';
 import { actionTypePlugin } from '@shared/bundledPlugins';
 import { ruleKindPlugin } from '@shared/ruleAvailability';
 import { kindOffered } from '@/plugins/slots';
@@ -9,8 +9,8 @@ import { Row } from '@/views/settings/SettingsLayout';
 import { kindView } from './kinds';
 import styles from './Rules.module.css';
 
-/** One action’s own fields; step 3 adds, orders and removes actions. cover is a timed rule’s fixed range. */
-export function ActionBody(props: { action: RuleAction; cover?: string; onChange: (a: RuleAction) => void }) {
+/** One action’s own fields; step 3 adds, orders and removes actions. cover is a timed rule’s fixed range; spec, the rule the fields see. */
+export function ActionBody(props: { action: RuleAction; spec: RuleSpec; cover?: string; onChange: (a: RuleAction) => void }) {
   const ui = () => kindView('actions', props.action.type);
   const change = (config: unknown) => props.onChange({ ...props.action, config });
   return (
@@ -45,6 +45,7 @@ export function ActionBody(props: { action: RuleAction; cover?: string; onChange
       id={`rule-action-${props.action.id}`}
       config={props.action.config}
       cover={props.cover}
+      spec={props.spec}
       onChange={change}
     />;
   }

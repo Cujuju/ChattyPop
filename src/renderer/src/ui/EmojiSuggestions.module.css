@@ -1,0 +1,19 @@
+/* `:name` emoji suggestion rows; the popover's place and size are its owner's. */
+.title {
+  margin: 0;
+  padding: var(--cp-space-3) var(--cp-space-4);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-4);
+  padding: var(--cp-space-2) var(--cp-space-4);
+}
+
+.glyph {
+  width: var(--cp-reaction-h);
+  height: var(--cp-reaction-h);
+  text-align: center;
+  object-fit: contain;
+}

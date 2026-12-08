@@ -84,6 +84,9 @@ export { SolidIcon, type SolidIconName } from '@/ui/solidIcons';
 export { enterSends, enterToSend } from '@/ui/enterToSend';
 export { DraftField, type DraftFieldHandle } from '@/ui/DraftField';
 export { createListNav, type ListNav } from '@/ui/listNav';
+// Menus typed into a text field (SDK 4.17): the token at the caret, keyboard picking, and `:name` emoji with its list.
+export { activeAfter, createEmojiSuggest, createTextMenu, createTypedToken, type RefreshedAnswer, type TextMenu, type TypedToken } from '@/ui/typedMenus';
+export { EmojiSuggest } from '@/ui/EmojiSuggestions';
 
 // Discord's server-side scheduled messages (desktop composer and channel list).
 export {

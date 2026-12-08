@@ -2,7 +2,7 @@
 import { coverageText } from '@/plugins/presentation';
 import { Index, Show, createSignal } from 'solid-js';
 import { ruleKinds } from '@shared/ruleKinds';
-import { actionInfo, recordedKind, type RuleAction } from '@shared/rules';
+import { actionInfo, recordedKind, type RuleAction, type RuleSpec } from '@shared/rules';
 import { newRuleAction } from '@shared/ruleSpec';
 import { timedCoverText, type TimedTrigger } from '@shared/ruleTime';
 import { kindOffered } from '@/plugins/slots';
@@ -13,9 +13,9 @@ import { Step } from './fields';
 import { AddPicker } from './pickers';
 import styles from './Rules.module.css';
 
-/** Then: the actions, run in order; each a card that opens to its fields. */
+/** Then: the spec's actions, run in order; each a card that opens to its fields, which see the whole spec. */
 export function ActionsStep(props: {
-  actions: RuleAction[];
+  spec: RuleSpec;
   timed: TimedTrigger | null;
   onChange: (actions: RuleAction[]) => void;
 }) {
@@ -36,17 +36,17 @@ export function ActionsStep(props: {
     kindView('actions', a.type)?.summary(a.config, cover) ??
     actionInfo(a.type).hint;
   // The first action starts open; one added opens so its fields can be filled.
-  const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set(props.actions.slice(0, 1).map((a) => a.id)));
+  const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set(props.spec.actions.slice(0, 1).map((a) => a.id)));
   const isOpen = (id: string): boolean => opened().has(id);
   const toggle = (id: string): void => {
     const next = new Set(opened());
     if (!next.delete(id)) next.add(id);
     setOpened(next);
   };
-  const replace = (a: RuleAction): void => props.onChange(props.actions.map((x) => (x.id === a.id ? a : x)));
-  const remove = (id: string): void => props.onChange(props.actions.filter((x) => x.id !== id));
+  const replace = (a: RuleAction): void => props.onChange(props.spec.actions.map((x) => (x.id === a.id ? a : x)));
+  const remove = (id: string): void => props.onChange(props.spec.actions.filter((x) => x.id !== id));
   const move = (i: number, by: -1 | 1): void => {
-    const next = [...props.actions];
+    const next = [...props.spec.actions];
     const [moved] = next.splice(i, 1);
     if (!moved) return;
     next.splice(i + by, 0, moved);
@@ -55,13 +55,13 @@ export function ActionsStep(props: {
   const add = (kind: string): void => {
     const a = newRuleAction(kind);
     setOpened(new Set([...opened(), a.id]));
-    props.onChange([...props.actions, a]);
+    props.onChange([...props.spec.actions, a]);
   };
 
   return (
     <Step title="Then">
       {/* Position-based action rows preserve focus during edits. */}
-      <Index each={props.actions}>
+      <Index each={props.spec.actions}>
         {(a, i) => (
           <div class={styles.action} data-open={isOpen(a().id)}>
             <div class={styles.actionHead}>
@@ -90,7 +90,7 @@ export function ActionsStep(props: {
                 class={styles.iconButton}
                 aria-label="Move down"
                 title="Move down"
-                disabled={i === props.actions.length - 1}
+                disabled={i === props.spec.actions.length - 1}
                 onClick={() => move(i, 1)}
               >
                 <Icon name="arrowDown" />
@@ -107,7 +107,7 @@ export function ActionsStep(props: {
             </div>
             <Show when={isOpen(a().id)}>
               <div class={styles.actionBody}>
-                <ActionBody action={a()} cover={cover()} onChange={replace} />
+                <ActionBody action={a()} spec={props.spec} cover={cover()} onChange={replace} />
               </div>
             </Show>
           </div>
@@ -120,7 +120,7 @@ export function ActionsStep(props: {
           placeholder="Action"
           onPick={add}
         />
-        <Show when={!props.actions.length}>
+        <Show when={!props.spec.actions.length}>
           <span class={styles.meta}>A rule needs at least one action.</span>
         </Show>
       </div>
