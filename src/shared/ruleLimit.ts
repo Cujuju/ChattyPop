@@ -7,11 +7,11 @@ export interface RuleLimit {
   perMs: number;
 }
 
-/** The spans a limit counts over, with the unit's name. */
-export const RULE_LIMIT_SPANS: Readonly<Record<number, string>> = {
-  [MS_PER_MIN]: 'minute',
-  [MS_PER_HOUR]: 'hour',
-  [MS_PER_DAY]: 'day',
+/** The spans a limit counts over: the unit's name and "per" wording. */
+export const RULE_LIMIT_SPANS: Readonly<Record<number, { unit: string; per: string }>> = {
+  [MS_PER_MIN]: { unit: 'minute', per: 'a minute' },
+  [MS_PER_HOUR]: { unit: 'hour', per: 'an hour' },
+  [MS_PER_DAY]: { unit: 'day', per: 'a day' },
 };
 
 /** What turning the limit on offers first: the owner's example for AI answer rules. */
@@ -19,13 +19,13 @@ export const NEW_RULE_LIMIT: RuleLimit = { runs: 2, perMs: MS_PER_MIN };
 /** Most runs a limit may allow; a higher one would no longer bound anything, so "no limit" says it plainly. */
 export const RULE_LIMIT_RUNS_MAX = 1000;
 
-/** "2 times a minute". `l` is validated, so its span is listed. */
+/** "2 times an hour". `l` is validated, so its span is listed. */
 export const ruleLimitText = (l: RuleLimit): string =>
-  `${l.runs === 1 ? 'once' : `${l.runs} times`} a ${RULE_LIMIT_SPANS[l.perMs]}`;
+  `${l.runs === 1 ? 'once' : `${l.runs} times`} ${RULE_LIMIT_SPANS[l.perMs]!.per}`;
 
 /** Recorded on each action of an event past the limit. */
 export const limitSkipped = (l: RuleLimit): string =>
-  `Not run: this rule runs at most ${ruleLimitText(l)}, and that many ran in the last ${RULE_LIMIT_SPANS[l.perMs]}.`;
+  `Not run: this rule runs at most ${ruleLimitText(l)}, and that many ran in the last ${RULE_LIMIT_SPANS[l.perMs]!.unit}.`;
 
 /** Throws a message for the editor. */
 export function validateRuleLimit(l: RuleLimit): void {

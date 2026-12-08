@@ -1,6 +1,6 @@
 // A rule's run limit: events past it are recorded, not run, and don't count toward it.
 import { describe, expect, it } from 'vitest';
-import { limitSkipped, RULE_LIMIT_RUNS_MAX } from '@shared/ruleLimit';
+import { limitSkipped, RULE_LIMIT_RUNS_MAX, ruleLimitText } from '@shared/ruleLimit';
 import { validateRuleSpec } from '@shared/ruleSpec';
 import { MS_PER_HOUR, MS_PER_MIN } from '@shared/units';
 import { settleAsync } from './helpers';
@@ -19,6 +19,7 @@ describe('rule limit', () => {
     await settleAsync();
     expect(runsOf(h, id).map(([, , outcomes]) => outcomes)).toEqual([['done'], ['done'], ['skipped'], ['skipped']]);
     expect(h.rules.runs(id, 1)[0]!.actions[0]!.detail).toBe(limitSkipped(TWO_A_MINUTE));
+    expect(ruleLimitText({ runs: 1, perMs: MS_PER_HOUR })).toBe('once an hour');
     expect(h.probe.runs).toHaveLength(2);
     // Limited runs count neither toward the limit nor as fired.
     expect(h.rules.list().find((r) => r.id === id)!.fired).toBe(2);

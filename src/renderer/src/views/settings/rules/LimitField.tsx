@@ -3,11 +3,11 @@ import { Show } from 'solid-js';
 import { NEW_RULE_LIMIT, RULE_LIMIT_RUNS_MAX, RULE_LIMIT_SPANS, type RuleLimit } from '@shared/ruleLimit';
 import { Select } from '@/ui/Select';
 import { Switch } from '@/ui/Switch';
-import { NumberField, settingsControl as c } from '../SettingsLayout';
+import { NumberField } from '../SettingsLayout';
 import { Field } from './fields';
 import styles from './Rules.module.css';
 
-const SPAN_OPTIONS = Object.entries(RULE_LIMIT_SPANS).map(([ms, unit]) => ({ value: ms, label: `a ${unit}` }));
+const SPAN_OPTIONS = Object.entries(RULE_LIMIT_SPANS).map(([ms, span]) => ({ value: ms, label: span.per }));
 
 /** Off: every matching event runs. On: events past the limit are listed in activity, not run. */
 export function LimitField(props: { id: string; limit: RuleLimit | undefined; onChange: (limit: RuleLimit | undefined) => void }) {
@@ -38,7 +38,6 @@ export function LimitField(props: { id: string; limit: RuleLimit | undefined; on
                 onChange={(runs) => props.onChange({ ...l(), runs })}
               />
               <Select
-                class={c.select}
                 value={String(l().perMs)}
                 label="Per"
                 options={SPAN_OPTIONS}
