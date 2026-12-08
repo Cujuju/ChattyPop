@@ -1,6 +1,8 @@
 // Triggers/gates/matches run rule actions only after arming. Alert actions also show older matches as read history.
 import { ruleKind } from './ruleKinds';
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MIN } from './units';
+import type { RuleLimit } from './ruleLimit';
+export type { RuleLimit } from './ruleLimit';
 
 /** Version of the stored rule JSON (rules.spec); parseRuleSpec upgrades older ones. */
 export { RULE_SPEC_VERSION } from './ruleVersion';
@@ -48,6 +50,8 @@ export interface RuleSpec {
   match: RuleMatch;
   narrow: RuleNarrow;
   actions: RuleAction[];
+  /** Absent: no limit. Message and plugin triggers only; a scheduled rule keeps its own timing. */
+  limit?: RuleLimit;
 }
 
 export interface RuleInput {

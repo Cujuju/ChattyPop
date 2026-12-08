@@ -13,6 +13,7 @@ import { triggerView } from './kinds';
 import { Checks, Field, Step, listOrUndefined, type CheckItem } from './fields';
 import { AddPicker, ChipRow, type PickOption } from './pickers';
 import { PlacePicker } from '../PlacePicker';
+import { LimitField } from './LimitField';
 import styles from './Rules.module.css';
 
 type Who = 'anyone' | 'only' | 'but';
@@ -51,6 +52,7 @@ export function GatesStep(props: {
         trigger,
         match: [],
         narrow: [],
+        limit: undefined,
         gates: { ...gates(), authorIds: undefined, authorsNot: undefined, edits: false, missed: false },
       });
     // Jev matching and edits require the message trigger; switching away removes those settings.
@@ -149,6 +151,11 @@ export function GatesStep(props: {
               onChange={(w) => setGates({ edits: w.includes('edited'), missed: w.includes('missed') })}
             />
           </Field>
+          <LimitField
+            id={`rule-${props.rule?.id ?? 'new'}-limit`}
+            limit={spec().limit}
+            onChange={(limit) => props.onSpec({ limit })}
+          />
         </Show>
         <Show when={posts() || props.input.discordSend}>
           <Field label="Post to Discord as you" for="rule-discord-send">

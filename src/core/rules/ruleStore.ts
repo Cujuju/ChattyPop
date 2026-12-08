@@ -1,5 +1,5 @@
 // Rules as stored, their runs, and each action's outcome: the stored side of the rule engine.
-import type { Rule, RuleInput, RuleOutcome, RuleRun, RuleSpec } from '@shared/rules';
+import type { Rule, RuleInput, RuleLimit, RuleOutcome, RuleRun, RuleSpec } from '@shared/rules';
 import { newRuleInput, parseRuleSpec, upgradeRuleSpec, validateRuleInput } from '@shared/ruleSpec';
 import { ruleUnavailable, switchState } from '@shared/ruleAvailability';
 import { getSetting } from '../db';
@@ -77,7 +77,7 @@ export const ruleRows = (db: Db): RuleRow[] =>
 export function listRules(db: Db): Rule[] {
   const stats = new Map(
     (
-      db.prepare('SELECT rule_id AS id, COUNT(*) AS fired, MAX(at) AS last FROM rule_runs GROUP BY rule_id').all() as {
+      db.prepare('SELECT rule_id AS id, COUNT(*) AS fired, MAX(at) AS last FROM rule_runs WHERE limited = 0 GROUP BY rule_id').all() as {
         id: number;
         fired: number;
         last: number;
@@ -178,7 +178,10 @@ export function deleteRule(db: Db, id: number): void {
   db.prepare('DELETE FROM rules WHERE id = ?').run(id); // runs cascade
 }
 
-/** Claims one event for a rule; returns the run id, or null when the rule already fired on it or is deleted or off. `windowUntil`: where a timed run's window ends. */
+/**
+ * Claims one event for a rule; returns the run id, or null when the rule already fired on it or is deleted or off.
+ * `windowUntil`: where a timed run's window ends. `limited`: past the rule's limit, so it doesn't count toward it.
+ */
 export function claimRun(
   db: Db,
   ruleId: number,
@@ -187,16 +190,33 @@ export function claimRun(
   live: boolean,
   now: number,
   windowUntil: number | null = null,
+  limited = false,
 ): number | null {
   // Checked in the insert, so a caller holding an old compiled rule can't claim for it.
   const info = db
     .prepare(
-      `INSERT OR IGNORE INTO rule_runs (rule_id, event_key, message_id, channel_id, live, at, window_until)
-       SELECT @ruleId, @eventKey, @messageId, @channelId, @live, @now, @windowUntil WHERE EXISTS (SELECT 1 FROM rules WHERE id = @ruleId AND enabled = 1)`,
+      `INSERT OR IGNORE INTO rule_runs (rule_id, event_key, message_id, channel_id, live, at, window_until, limited)
+       SELECT @ruleId, @eventKey, @messageId, @channelId, @live, @now, @windowUntil, @limited WHERE EXISTS (SELECT 1 FROM rules WHERE id = @ruleId AND enabled = 1)`,
     )
-    .run({ ruleId, eventKey, messageId: m?.id ?? null, channelId: m?.channelId ?? null, live: live ? 1 : 0, now, windowUntil });
+    .run({
+      ruleId,
+      eventKey,
+      messageId: m?.id ?? null,
+      channelId: m?.channelId ?? null,
+      live: live ? 1 : 0,
+      now,
+      windowUntil,
+      limited: limited ? 1 : 0,
+    });
   return info.changes ? Number(info.lastInsertRowid) : null;
 }
+
+/** Whether the rule already ran `limit.runs` times in the `limit.perMs` before `now`; limited runs don't count. */
+export const pastLimit = (db: Db, ruleId: number, limit: RuleLimit, now: number): boolean =>
+  (db
+    .prepare('SELECT COUNT(*) FROM rule_runs WHERE rule_id = ? AND at > ? AND limited = 0')
+    .pluck()
+    .get(ruleId, now - limit.perMs) as number) >= limit.runs;
 
 /** Releases older builds' timed claims with no outcomes or debts; call before this session claims any. Returns how many. */
 export function releaseInterruptedTimedRuns(db: Db): number {
