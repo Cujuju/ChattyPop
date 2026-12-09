@@ -233,6 +233,8 @@ export interface CoreMethods {
   ownAuthor(channelId: string): ArchiveMessage['author'] | null;
   /** Whether the owner has Manage Messages in the channel (Discord's spoiler setting "On servers I moderate"). */
   ownerModerates(channelId: string): boolean;
+  /** The owner's roles by server id (whether a message pings them: shared/pings.ts); empty before the owner is known. */
+  ownRoles(): Record<string, string[]>;
   /** These people as pickers name them; unknown ids are left out. */
   peopleByIds(ids: string[]): PersonMatch[];
   /** How these people's names show in a channel (null: no place), as Discord draws them there; unknown ids are left out. */

@@ -40,6 +40,7 @@ export const PHONE_CORE_METHODS = [
   'mentionCandidates',
   'ownAuthor',
   'ownerModerates',
+  'ownRoles',
   'conversation',
   // The Conversation window's marks.
   'conversationMark',

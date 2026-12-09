@@ -12,7 +12,7 @@ import { visibleMessageSql } from './privacy';
 import { componentsFrom } from '@shared/components';
 import { isAnimatedImage, isSpoiler } from '@shared/media';
 import { VERIFIED_BOT_FLAG } from '@shared/discord';
-import { REPLY_MESSAGE_TYPE, embedsFrom, nameFontFrom, serverTagFrom, interactionFrom, parseJson, mentionIdsFrom, mentionNames, mentionsFrom, reactionsFrom, repliesFor, stickersFrom } from './messageExtras';
+import { REPLY_MESSAGE_TYPE, embedsFrom, nameFontFrom, serverTagFrom, interactionFrom, parseJson, mentionIdsFrom, mentionNames, mentionRoleIdsFrom, mentionsFrom, reactionsFrom, repliesFor, stickersFrom } from './messageExtras';
 
 /** The author's columns of a row. */
 interface AuthorRow {
@@ -47,6 +47,7 @@ interface Row extends AuthorRow {
   stickersJson: string | null;
   refJson: string | null;
   mentionsJson: string | null;
+  mentionRolesJson: string | null;
   /** 1 when an @everyone or @here in it pinged (Discord sets it only when the author may). */
   mentionEveryone: number | null;
   flags: number | null;
@@ -67,7 +68,7 @@ const SELECT_MESSAGE = `SELECT ${rawJsonSql('$.nonce')} AS nonce, m.id, m.channe
                          CASE WHEN ${rawJsonSql('$.type')} = ${REPLY_MESSAGE_TYPE} THEN ${rawJsonSql('$.message_reference.message_id')} END AS replyToId,
                          ${rawJsonSql('$.reactions')} AS reactionsJson, ${rawJsonSql('$.embeds')} AS embedsJson,
                          ${rawJsonSql('$.sticker_items')} AS stickersJson, ${rawJsonSql('$.referenced_message')} AS refJson,
-                         ${rawJsonSql('$.mentions')} AS mentionsJson, ${rawJsonSql('$.mention_everyone')} AS mentionEveryone, ${rawJsonSql('$.flags')} AS flags, ${rawJsonSql('$.application_id')} AS applicationId,
+                         ${rawJsonSql('$.mentions')} AS mentionsJson, ${rawJsonSql('$.mention_roles')} AS mentionRolesJson, ${rawJsonSql('$.mention_everyone')} AS mentionEveryone, ${rawJsonSql('$.flags')} AS flags, ${rawJsonSql('$.application_id')} AS applicationId,
                          ${rawJsonSql('$.components')} AS componentsJson, ${rawJsonSql('$.interaction_metadata')} AS interactionJson,
                          ${rawJsonSql('$.interaction')} AS legacyInteractionJson, ${rawJsonSql('$.poll')} AS pollJson,
                          ${rawJsonSql('$.type')} AS type, ${rawJsonSql('$.message_reference.message_id')} AS refMessageId
@@ -221,6 +222,7 @@ function snapshot(db: Db, rows: Row[]): MessageSnapshot {
       reactions: reactionsFrom(r.reactionsJson),
       mentions: ownNames(r.channelId),
       mentionIds: mentionIdsFrom(r.mentionsJson),
+      mentionRoleIds: mentionRoleIdsFrom(r.mentionRolesJson),
       mentionsEveryone: r.mentionEveryone === 1,
       embeds: embedsFrom(r.embedsJson),
       stickers: stickersFrom(r.stickersJson),

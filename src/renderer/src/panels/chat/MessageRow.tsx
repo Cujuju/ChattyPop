@@ -5,7 +5,7 @@ import { avatarUrl, decorationUrl } from '@shared/media';
 import type { ArchiveDensity } from '@/state/archive';
 import { openConversation } from '@/state/conversation';
 import { openMessageMenu } from '@/state/messageActions';
-import { mentionsMe } from '@/state/ownMessages';
+import { mentionsMe } from '@/state/pings';
 import { openPerson, openPersonFromPlugin } from '@/state/person';
 import { contextMenu, inCompanion } from '@/state/ui';
 import { SolidIcon } from '@/ui/solidIcons';

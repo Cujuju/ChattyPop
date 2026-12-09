@@ -4,6 +4,7 @@ import type { Db } from '../src/core/db';
 import type { Archive } from '../src/core/archive';
 import { applyGatewayEvent } from '../src/core/gatewayEvents';
 import { messagePage, ownAuthor } from '../src/core/queries/messages';
+import { ownRoles } from '../src/core/queries/mentions';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 import { ARRIVAL } from '../src/core/arrival';
 import { REPLY_MESSAGE_TYPE } from '@shared/messageExtras';
@@ -86,6 +87,19 @@ describe('who a message pings (the Archive highlights the owner’s)', () => {
       [[], true],
       [[], false],
     ]);
+  });
+
+  it('reports the roles Discord pinged, and the owner’s roles by server as READY and member updates give them', () => {
+    const [mine, theirs] = ['400000000000000001', '400000000000000002'];
+    archive.ingestMessages([rawMessage(GENERAL, T0, '<@&400000000000000001>', { mention_roles: [mine] }), rawMessage(GENERAL, T0 + MS_PER_MIN, 'no ping')], ARRIVAL.gateway);
+    expect(messagePage(db, { channelId: GENERAL, limit: 10 }).map((m) => m.mentionRoleIds)).toEqual([[mine], []]);
+
+    expect(ownRoles(db, alice.id)).toEqual({});
+    applyGatewayEvent(archive, 'READY', { guilds: [{ id: GUILD }, { id: OTHER_GUILD }], merged_members: [[{ user_id: alice.id, roles: [mine] }], []] }, deps);
+    expect(ownRoles(db, alice.id)).toEqual({ [GUILD]: [mine] });
+    applyGatewayEvent(archive, 'GUILD_MEMBER_UPDATE', { guild_id: GUILD, user: alice, roles: [mine, theirs] }, deps);
+    expect(ownRoles(db, alice.id)).toEqual({ [GUILD]: [mine, theirs] });
+    expect(ownRoles(db, null)).toEqual({});
   });
 });
 

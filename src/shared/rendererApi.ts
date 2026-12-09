@@ -291,6 +291,7 @@ export const RENDERER_CORE_METHODS = [
   'mentionCandidates',
   'ownAuthor',
   'ownerModerates',
+  'ownRoles',
   'conversation',
   'conversationMark',
   'conversationLinkScore',

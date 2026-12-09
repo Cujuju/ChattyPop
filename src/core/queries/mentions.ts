@@ -107,6 +107,16 @@ export function memberFacts(db: Db, guildId: string, userId: string): MemberFact
   return { roles: row?.roles ? (JSON.parse(row.roles) as string[]) : [], timedOutUntil: row?.timedOutUntil ?? null };
 }
 
+/** The owner's roles by server, as their member rows hold them; empty before the owner is known. */
+export function ownRoles(db: Db, selfId: string | null): Record<string, string[]> {
+  if (selfId === null) return {};
+  // By server first: the members key is (guild_id, user_id), and no index leads with user_id.
+  const rows = db
+    .prepare('SELECT g.id AS guildId, m.roles FROM guilds g JOIN members m ON m.guild_id = g.id AND m.user_id = ? WHERE m.roles IS NOT NULL')
+    .all(selfId) as { guildId: string; roles: string }[];
+  return Object.fromEntries(rows.map((r) => [r.guildId, JSON.parse(r.roles) as string[]]));
+}
+
 /** What decides access across a server: its owner and roles' permissions. */
 type ServerAccess = Pick<PermissionContext, 'guildId' | 'ownerId' | 'rolePermissions'>;
 

@@ -33,10 +33,6 @@ export const editText = (): string => draft()?.text ?? '';
 export const editSession = (): number | null => draft()?.session ?? null;
 export const setEditText = (text: string): void => void setDraft((d) => d && { ...d, text });
 
-/** The owner's message, still on Discord (a deleted one is kept only in the archive). */
-/** Discord highlights it for the owner: it pings them, by @mention, a pinging reply, or @everyone / @here. */
-export const mentionsMe = (m: ArchiveMessage): boolean => m.mentionsEveryone || (selfId() !== null && m.mentionIds.includes(selfId()!));
-
 /** The owner as the author of their next message in `channelId` (a message on its way shows it); read again as names change. */
 export function createOwnAuthor(channelId: () => string | null): KeyedResource<ArchiveMessage['author'] | null> {
   // The target is the channel and the account; a names change rereads the same target, keeping its author shown.
@@ -53,6 +49,7 @@ export function createOwnAuthor(channelId: () => string | null): KeyedResource<A
 
 /** The signed-in Discord user. */
 export const isSelf = (userId: string): boolean => selfId() !== null && userId === selfId();
+/** The owner's message, still on Discord (a deleted one is kept only in the archive). */
 export const canDelete = (m: ArchiveMessage): boolean => isSelf(m.author.id) && m.deletedAt === null;
 /** As canDelete, with its text still here to start from (text retention empties it). */
 export const canEdit = (m: ArchiveMessage): boolean => canDelete(m) && m.prunedAt === null;

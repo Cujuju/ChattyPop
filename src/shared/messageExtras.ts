@@ -141,6 +141,9 @@ function addGalleryImage(card: ArchiveEmbed, image: RawEmbedMedia | undefined): 
 /** Ids of the users Discord says the message pinged: @mentions, and a reply's author when the reply pings. */
 export const mentionIdsFrom = (json: string | null): string[] => parse<{ id: string }>(json).map((u) => u.id);
 
+/** Ids of the roles Discord says the message pinged (`mention_roles`). */
+export const mentionRoleIdsFrom = (json: string | null): string[] => parse<unknown>(json).filter((id): id is string => typeof id === 'string');
+
 export function mentionsFrom(json: string | null): Record<string, string> {
   return Object.fromEntries(parse<{ id: string; username: string; global_name?: string | null }>(json).map((u) => [u.id, u.global_name ?? u.username]));
 }
