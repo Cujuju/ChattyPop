@@ -26,7 +26,7 @@ const archived = {
   id: BOOKMARK, channelId: CHANNEL, ts: Date.now(), editedTs: null, deletedAt: null, prunedAt: null,
   content: '**Keep the project checklist handy.**\n\n> Review with <@300000000000000001>.\n\n||Surprise details||\n\n`plan.md`',
   author: { id: AUTHOR, name: 'Sample author', username: 'sample', avatar: 'a'.repeat(32), color: 0xf0b132, gradient: null, font: null, decoration: null, roleIcon: null, tag: null, app: null },
-  replyToId: null, reply: null, reactions: [], mentions: { [AUTHOR]: 'Sample author' }, mentionIds: [], mentionsEveryone: false,
+  replyToId: null, reply: null, reactions: [], mentions: { [AUTHOR]: 'Sample author' }, mentionIds: [], mentionRoleIds: [], mentionsEveryone: false,
   embeds: [{ type: 'rich', url: 'https://example.com/checklist', title: 'Delivery checklist', description: '**Link preview** with the launch details.', color: null,
     provider: 'Example', author: null, thumbnailUrl: null, thumbnailSize: null, imageUrl: null, imageSize: null, videoUrl: null, videoSize: null, footer: null, fields: [], notes: [] }],
   attachments: [

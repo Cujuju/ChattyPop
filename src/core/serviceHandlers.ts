@@ -7,7 +7,7 @@ import type { PluginHost } from './plugins/host';
 import { conversation } from './queries/conversation';
 import { scoreReplyHoldout } from './conversations/score';
 import { ownCommandsAsync, ownEmojiAsync, ownReactionsAsync } from './queries/hostAsync';
-import { mentionCandidates } from './queries/mentions';
+import { mentionCandidates, ownRoles } from './queries/mentions';
 import { ownAuthor } from './queries/messages';
 import { ownerModerates } from './queries/moderation';
 import { findPeople, findSearchAuthors, peopleByIds } from './queries/people';
@@ -37,7 +37,7 @@ export const ruleHandlers = (
 export const queryHandlers = (
   db: () => Db,
   selfId: () => string | null,
-): Pick<CoreMethods, 'searchMessages' | 'personProfile' | 'discordProfile' | 'storeDiscordProfile' | 'mutualFriends' | 'storeMutualFriends' | 'reactors' | 'storeReactors' | 'storeUsers' | 'findPeople' | 'findSearchAuthors' | 'peopleByIds' | 'personNames' | 'mentionCandidates' | 'ownAuthor' | 'ownerModerates' | 'conversation' | 'conversationLinkScore' | 'ownEmoji' | 'ownReactions' | 'ownCommands' | 'rankSearch'> => ({
+): Pick<CoreMethods, 'searchMessages' | 'personProfile' | 'discordProfile' | 'storeDiscordProfile' | 'mutualFriends' | 'storeMutualFriends' | 'reactors' | 'storeReactors' | 'storeUsers' | 'findPeople' | 'findSearchAuthors' | 'peopleByIds' | 'personNames' | 'mentionCandidates' | 'ownAuthor' | 'ownerModerates' | 'ownRoles' | 'conversation' | 'conversationLinkScore' | 'ownEmoji' | 'ownReactions' | 'ownCommands' | 'rankSearch'> => ({
   searchMessages: (text, limit, sort, caller) => searchOffThread(db(), text, limit, normalizeSearchSort(sort), typeof caller === 'string' ? caller : null),
   personProfile: (userId) => personProfile(db(), userId),
   discordProfile: (userId, guildId) => cachedProfile(db(), userId, guildId),
@@ -54,6 +54,7 @@ export const queryHandlers = (
   mentionCandidates: (channelId, query, limit) => mentionCandidates(db(), selfId(), channelId, query, limit),
   ownAuthor: (channelId) => ownAuthor(db(), selfId(), channelId),
   ownerModerates: (channelId) => ownerModerates(db(), selfId(), channelId),
+  ownRoles: () => ownRoles(db(), selfId()),
   conversation: (messageId, options) => conversation(db(), messageId, options ?? {}),
   conversationLinkScore: (channelIds) => scoreReplyHoldout(db(), channelIds),
   ownEmoji: (limit) => {

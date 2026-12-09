@@ -5,7 +5,7 @@ import { VERIFIED_BOT_FLAG } from './discord';
 import { componentsFrom } from './components';
 import { isAnimatedImage, isSpoiler } from './media';
 import { pollFrom, pollResultFrom, type RawPoll } from './polls';
-import { REPLY_MESSAGE_TYPE, embedsFrom, interactionFrom, mentionIdsFrom, mentionsFrom, nameFontFrom, reactionsFrom, serverTagFrom, stickersFrom } from './messageExtras';
+import { REPLY_MESSAGE_TYPE, embedsFrom, interactionFrom, mentionIdsFrom, mentionRoleIdsFrom, mentionsFrom, nameFontFrom, reactionsFrom, serverTagFrom, stickersFrom } from './messageExtras';
 
 interface PostedAttachment {
   id: string;
@@ -53,7 +53,7 @@ export function postedArchiveMessage(m: RawMessage, nonce: string): ArchiveMessa
       mentions: mentionsFrom(json(replied.mentions)),
     } : null,
     reactions: reactionsFrom(json(m.reactions)), mentions: mentionsFrom(json(m.mentions)),
-    mentionIds: mentionIdsFrom(json(m.mentions)), mentionsEveryone: m.mention_everyone === true,
+    mentionIds: mentionIdsFrom(json(m.mentions)), mentionRoleIds: mentionRoleIdsFrom(json(m.mention_roles)), mentionsEveryone: m.mention_everyone === true,
     embeds: embedsFrom(json(m.embeds)), stickers: stickersFrom(json(m.sticker_items)),
     revisions: [], attachments, notes: [], annotations: [], labels: [],
     flags: typeof m.flags === 'number' ? m.flags : 0,

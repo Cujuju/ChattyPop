@@ -1,5 +1,6 @@
 // Maintains gateway read states and unread mentions, and acknowledges channels read from ChattyPop.
 import { POLL_RESULT_MESSAGE_TYPE } from '@shared/polls';
+import { namesOwner, pingsOwner, type MessagePings } from '@shared/pings';
 import type { ReadStateCount, ReadStateScope } from '@shared/contract';
 import { DM_CHANNEL_TYPES, MUTED_FOREVER, compareSnowflakes } from '@shared/discord';
 import type { DiscordApi } from './api';
@@ -86,7 +87,7 @@ export class ReadStates {
   /** Channels with an ack in flight, each with the newer message to ack once it lands (null: none). */
   private readonly sending = new Map<string, AckQueue>();
   /** The owner's roles, by server. */
-  private readonly roles = new Map<string, Set<string>>();
+  private readonly roles = new Map<string, readonly string[]>();
   /** The owner's notification settings, by server ('' = DMs). */
   private readonly settings = new Map<string, RawGuildSettings>();
   /** DMs and group DMs this session has seen: their counts carry read and mute state. */
@@ -170,12 +171,12 @@ export class ReadStates {
       case 'GUILD_CREATE': {
         const g = d as { id: string; members?: { user?: { id: string }; roles?: string[] }[] };
         const me = g.members?.find((m) => m.user?.id === this.self);
-        if (me?.roles) this.roles.set(g.id, new Set(me.roles));
+        if (me?.roles) this.roles.set(g.id, me.roles);
         return;
       }
       case 'GUILD_MEMBER_UPDATE': {
         const m = d as { guild_id: string; user?: { id: string }; roles?: string[] };
-        if (m.user?.id === this.self && m.roles) this.roles.set(m.guild_id, new Set(m.roles));
+        if (m.user?.id === this.self && m.roles) this.roles.set(m.guild_id, m.roles);
         return;
       }
       case 'USER_GUILD_SETTINGS_UPDATE': {
@@ -270,7 +271,7 @@ export class ReadStates {
     const members = (d['merged_members'] as { user_id: string; roles?: string[] }[][] | undefined) ?? [];
     guilds.forEach((g, i) => {
       const me = members[i]?.find((m) => m.user_id === this.self);
-      if (me?.roles) this.roles.set(g.id, new Set(me.roles));
+      if (me?.roles) this.roles.set(g.id, me.roles);
     });
     if (members.length) this.diag('read-states-roles', { servers: guilds.length, withRoles: this.roles.size });
   }
@@ -291,19 +292,20 @@ export class ReadStates {
     this.put(m.channel_id, { ...state, pings: [...state.pings, m.id] });
   }
 
-  /** Discord's rule for a new message counting as a mention (docs.discord.food → Read State → Message Create). */
+  /** Discord's rule for a new message counting as a mention: a DM unless muted, else the server ping rule (pingsOwner). */
   private pings(m: PingMessage): boolean {
-    const self = this.self;
-    const named = self !== null && (m.mentions ?? []).some((u) => u.id === self);
+    const facts: MessagePings = { mentionIds: (m.mentions ?? []).map((u) => u.id), mentionRoleIds: m.mention_roles ?? [], mentionsEveryone: m.mention_everyone === true };
     if (!m.guild_id) {
       const dmSettings = this.settings.get('')?.channel_overrides?.find((o) => o.channel_id === m.channel_id);
-      return m.type !== RECIPIENT_REMOVE_MESSAGE && (named || !dmSettings || !mutedNow(dmSettings, this.now()));
+      return m.type !== RECIPIENT_REMOVE_MESSAGE && (namesOwner(facts, this.self) || !dmSettings || !mutedNow(dmSettings, this.now()));
     }
     const guild = this.settings.get(m.guild_id);
-    const roles = this.roles.get(m.guild_id);
-    const role = !guild?.suppress_roles && (m.mention_roles ?? []).some((r) => roles?.has(r) === true);
-    const everyone = !guild?.suppress_everyone && m.mention_everyone === true;
-    return named || role || everyone;
+    return pingsOwner(facts, {
+      id: this.self,
+      roles: this.roles.get(m.guild_id) ?? [],
+      suppressRoles: guild?.suppress_roles === true,
+      suppressEveryone: guild?.suppress_everyone === true,
+    });
   }
 
   private put(channelId: string, state: ReadState): void {

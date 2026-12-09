@@ -283,6 +283,8 @@ export interface ArchiveMessage {
   mentions: Record<string, string>;
   /** Users the message pinged, as Discord reports it: @mentions, and a reply's author when the reply pings. */
   mentionIds: string[];
+  /** Roles the message pinged, as Discord reports it (`mention_roles`). */
+  mentionRoleIds: string[];
   /** An @everyone or @here that pinged. */
   mentionsEveryone: boolean;
   embeds: ArchiveEmbed[];
