@@ -108,6 +108,32 @@ describe('search operators against the archive', () => {
     expect(hits('from:<@u2>')).toEqual(['alpha two']);
   });
 
+  it('matches mentions: by name, by exact id, and me (pinged, or @everyone) for the owner only', () => {
+    const owner = { id: 'u9', username: 'cujuju', global_name: 'Cujuju' };
+    const bob = { id: 'u2', username: 'bob', global_name: null };
+    archive.ingestMessages([
+      rawMessage('c1', sept(5), 'ping owner <@u9>', { mentions: [owner] }),
+      rawMessage('c2', sept(6), 'ping bob <@u2>', { mentions: [bob] }),
+      rawMessage('c1', sept(7), 'ping all @everyone', { mention_everyone: true }),
+    ], ARRIVAL.gateway);
+    const mentionHits = (q: string, self: string | null = 'u9'): string[] => searchMessages(db, q, 50, 'newest', self).map((h) => h.snippet.replaceAll(SEARCH_MATCH_START, '').replaceAll(SEARCH_MATCH_END, '')).sort();
+    expect(mentionHits('mentions:cuju')).toEqual(['ping owner <@u9>']);
+    expect(mentionHits('mentions:@Theo')).toEqual(['ping bob <@u2>']); // a server nickname
+    expect(mentionHits('mentions:<@u2>')).toEqual(['ping bob <@u2>']);
+    expect(mentionHits('mentions:me')).toEqual(['ping all @everyone', 'ping owner <@u9>']);
+    expect(mentionHits('mentions:me', null)).toEqual([]);
+    expect(mentionHits('ping -mentions:me')).toEqual(['ping bob <@u2>']);
+  });
+
+  it('matches in:<#id> on that channel and its threads only, not on a name containing it', () => {
+    archive.upsertChannels('g1', [{ id: 'c3', name: 'general-chat', type: 0 }]);
+    archive.setOptIn('c3', true);
+    archive.upsertThreads([{ id: 't1', name: 'side talk', type: 11, parent_id: 'c1', last_message_id: null }], 0);
+    archive.ingestMessages([rawMessage('c3', sept(8), 'alpha five'), rawMessage('t1', sept(9), 'alpha six')], ARRIVAL.gateway);
+    expect(hits('alpha in:general')).toEqual(['alpha five', 'alpha one', 'alpha six', 'alpha two']);
+    expect(hits('alpha in:<#c1>')).toEqual(['alpha one', 'alpha six', 'alpha two']);
+  });
+
   it('names each hit\'s author by id and avatar, with words and without', () => {
     db.prepare("UPDATE users SET avatar = 'hash2' WHERE id = 'u2'").run();
     for (const q of ['alpha two', 'from:<@u2>']) {

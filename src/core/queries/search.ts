@@ -1,6 +1,6 @@
 // Archive search conditions and FTS results, including registered plugin tokens.
 import { SEARCH_MATCH_END, SEARCH_MATCH_START, type SearchHit } from '@shared/contract';
-import { mentionedUserId, parseSearchQuery, type HasKind, type IsKind, type SearchSort, type SearchTerm } from '@shared/searchQuery';
+import { SELF_VALUE, mentionedChannelId, mentionedUserId, parseSearchQuery, type HasKind, type IsKind, type SearchSort, type SearchTerm } from '@shared/searchQuery';
 import type { Db } from '../db';
 import { searchTokenKeys, searchTokenCondition } from '../searchTokens';
 import { THREAD_KINDS_SQL } from './channelScope';
@@ -52,25 +52,55 @@ export interface SearchFilters {
   params: (string | number)[];
 }
 
-/** One operator as SQL over `m` (messages), `c` (its channel) and `u` (its author). */
-function termSql(t: SearchTerm): { sql: string; params: (string | number)[] } {
+/** SQL: user `alias` has a username, display name or server nickname (anywhere) containing `name`. */
+const namedLikeSql = (alias: string, name: string): { sql: string; params: string[] } => {
+  const like = `%${name.replace(/^@/, '')}%`;
+  return {
+    sql: `(${alias}.username LIKE ? OR ${alias}.global_name LIKE ? OR EXISTS (SELECT 1 FROM members mb WHERE mb.user_id = ${alias}.id AND mb.nick LIKE ?))`,
+    params: [like, like, like],
+  };
+};
+
+/** The users message `m` mentions (Discord's `mentions`, which includes a pinging reply's author), as rows `j`. */
+const MENTIONED = `json_each(${rawJsonSql('$.mentions')}) j`;
+const MENTIONED_ID = "json_extract(j.value, '$.id')";
+
+/**
+ * `mentions:` as SQL. `me` follows Discord's ping as the Archive highlights it (mentionsMe): the owner mentioned, or
+ * @everyone / @here; no match while the owner is unknown.
+ */
+function mentionsSql(value: string, self: string | null): { sql: string; params: (string | number)[] } {
+  const mentioned = (id: string) => ({ sql: `EXISTS (SELECT 1 FROM ${MENTIONED} WHERE ${MENTIONED_ID} = ?)`, params: [id] });
+  if (value.toLowerCase() === SELF_VALUE) {
+    if (self === null) return { sql: '0', params: [] };
+    const own = mentioned(self);
+    return { sql: `(${own.sql} OR ${rawJsonSql('$.mention_everyone')} = 1)`, params: own.params };
+  }
+  const id = mentionedUserId(value);
+  if (id) return mentioned(id);
+  const named = namedLikeSql('mu', value);
+  return { sql: `EXISTS (SELECT 1 FROM ${MENTIONED} JOIN users mu ON mu.id = ${MENTIONED_ID} WHERE ${named.sql})`, params: named.params };
+}
+
+/** One operator as SQL over `m` (messages), `c` (its channel) and `u` (its author); `self` is the owner's user id. */
+function termSql(t: SearchTerm, self: string | null): { sql: string; params: (string | number)[] } {
   switch (t.key) {
     case 'from': {
       const id = mentionedUserId(t.value);
       if (id) return { sql: 'm.author_id = ?', params: [id] };
-      const like = `%${t.value.replace(/^@/, '')}%`;
-      // Username, display name, or a server nickname they have anywhere.
-      return {
-        sql: '(u.username LIKE ? OR u.global_name LIKE ? OR EXISTS (SELECT 1 FROM members mb WHERE mb.user_id = m.author_id AND mb.nick LIKE ?))',
-        params: [like, like, like],
-      };
+      return namedLikeSql('u', t.value);
     }
-    case 'in':
+    case 'mentions':
+      return mentionsSql(t.value, self);
+    case 'in': {
       // A channel includes its threads.
+      const id = mentionedChannelId(t.value);
+      if (id) return { sql: `(c.id = ? OR (c.kind IN (${THREAD_KINDS_SQL}) AND c.parent_id = ?))`, params: [id, id] };
       return {
         sql: `(c.name LIKE ? OR (c.kind IN (${THREAD_KINDS_SQL}) AND c.parent_id IN (SELECT id FROM channels WHERE name LIKE ?)))`,
         params: [`%${t.value}%`, `%${t.value}%`],
       };
+    }
     case 'server':
       return { sql: 'c.guild_id IN (SELECT id FROM guilds WHERE name LIKE ?)', params: [`%${t.value}%`] };
     case 'plugin':
@@ -89,11 +119,11 @@ function termSql(t: SearchTerm): { sql: string; params: (string | number)[] } {
 }
 
 /** Each term's SQL, ANDed by the caller. */
-function termsSql(terms: readonly SearchTerm[]): Pick<SearchFilters, 'where' | 'params'> {
+function termsSql(terms: readonly SearchTerm[], self: string | null): Pick<SearchFilters, 'where' | 'params'> {
   const where: string[] = [];
   const params: (string | number)[] = [];
   for (const t of terms) {
-    const s = termSql(t);
+    const s = termSql(t, self);
     // A NULL (an unknown author's missing name) is "no match", so its negation must include the row.
     where.push(t.negated ? `NOT IFNULL(${s.sql}, 0)` : s.sql);
     params.push(...s.params);
@@ -101,10 +131,10 @@ function termsSql(terms: readonly SearchTerm[]): Pick<SearchFilters, 'where' | '
   return { where, params };
 }
 
-/** Operators that can't apply are left out here; the renderer shows them from the same parse. */
-export function parseSearch(text: string): SearchFilters {
+/** Operators that can't apply are left out here; the renderer shows them from the same parse. `self`: the owner's id, for `mentions:me`. */
+export function parseSearch(text: string, self: string | null = null): SearchFilters {
   const parsed = parseSearchQuery(text, searchTokenKeys());
-  return { words: parsed.words, ...termsSql(parsed.terms) };
+  return { words: parsed.words, ...termsSql(parsed.terms, self) };
 }
 
 /** The keys naming where a search looks; their SQL reads only `c` (the channel). */
@@ -112,7 +142,7 @@ const PLACE_KEYS: ReadonlySet<SearchTerm['key']> = new Set(['in', 'server']);
 
 /** The query's `in:` and `server:` terms as SQL over `c` (channels): the channels its search looks in. */
 export const placeSql = (text: string): Pick<SearchFilters, 'where' | 'params'> =>
-  termsSql(parseSearchQuery(text, searchTokenKeys()).terms.filter((t) => PLACE_KEYS.has(t.key)));
+  termsSql(parseSearchQuery(text, searchTokenKeys()).terms.filter((t) => PLACE_KEYS.has(t.key)), null);
 
 /** A hit's text: whole when short, else cut around its first match (or from its start) with tokens, links and URLs whole. */
 const resultText = (text: string): string => (text.length <= RESULT_TEXT_CHARS ? text : snippet(text, FIRST_MATCH, RESULT_TEXT_CHARS));
@@ -131,8 +161,8 @@ const toHits = (rows: readonly HitRow[]): SearchHit[] =>
   rows.map(({ mentionsJson, score: _score, ...hit }) => ({ ...hit, snippet: resultText(hit.snippet ?? ''), mentions: mentionsFrom(mentionsJson) }));
 
 /** The first `limit` matches in `sort` order: by time, or best first (bm25) when there are words to score. */
-export function searchStatement(text: string, limit: number, sort: SearchSort): SearchStatement | null {
-  const f = parseSearch(text);
+export function searchStatement(text: string, limit: number, sort: SearchSort, self: string | null): SearchStatement | null {
+  const f = parseSearch(text, self);
   const q = ftsQuery(f.words);
   if (!q && !f.where.length) return null;
   const filters = ` AND ${[...f.where, visibleMessageSql('m')].join(' AND ')}`;
@@ -157,7 +187,7 @@ export function searchStatement(text: string, limit: number, sort: SearchSort): 
 }
 
 /** searchStatement run on the calling connection. */
-export function searchMessages(db: Db, text: string, limit: number, sort: SearchSort): SearchHit[] {
-  const s = searchStatement(text, limit, sort);
+export function searchMessages(db: Db, text: string, limit: number, sort: SearchSort, self: string | null = null): SearchHit[] {
+  const s = searchStatement(text, limit, sort, self);
   return s ? s.hits(db.prepare(s.sql).all(...s.params) as HitRow[]) : [];
 }
