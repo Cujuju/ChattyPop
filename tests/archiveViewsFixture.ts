@@ -15,6 +15,7 @@ export const VIEW_COLUMNS: Record<string, string> = {
   search: 'seq, query, rank',
   names: 'channel_id, user_id, name',
   conversation_links: 'message_id, channel_id, ts, parent_id, kind, confidence',
+  mentions: 'message_id, user_id, channel_id, author_id, ts',
 };
 
 /** Hidden channels, inherited privacy, hidden-id references, missing metadata and retained orphan references. */

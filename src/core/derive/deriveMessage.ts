@@ -6,6 +6,7 @@ import { CUSTOM_EMOJI, type CustomEmoji } from '@shared/emoji';
 import type { Db } from '../db';
 import { extractLinks } from './links';
 import { LINK_METADATA_FIELDS, LINK_METADATA_UPDATES, reconcileLinkMetadata } from './linkMetadata';
+import { deriveMentions, type MentioningMessage } from './mentions';
 
 interface RawAttachment {
   id: string;
@@ -21,9 +22,7 @@ interface RawAttachment {
   flags?: number;
 }
 
-export interface DerivableMessage {
-  id: string;
-  channel_id: string;
+export interface DerivableMessage extends MentioningMessage {
   author?: { id: string; bot?: boolean };
   content?: string;
   attachments?: RawAttachment[];
@@ -90,15 +89,17 @@ interface DeriveOptions {
   reportRelatedLinks?: boolean;
 }
 
-/** Updates attachment and link rows idempotently. A failed attachment retries when Discord reissues its URL. */
+/** Updates attachment, link and mention rows idempotently. A failed attachment retries when Discord reissues its URL. */
 export function deriveMessage(db: Db, m: DerivableMessage, authorId: string, options: DeriveOptions = {}): DerivedChange {
   const kinds: ArchiveChangeKind[] = [];
   let insertOnly = true;
   const relatedLinks: DerivedChange['relatedLinks'] = [];
+  const storedTs = (): number =>
+    options.storedTs ?? (writeStatement(db, 'SELECT ts FROM messages WHERE id = ?').pluck().get(m.id) as number | undefined) ?? snowflakeToMs(m.id);
   let attachmentsChanged = Boolean(m.attachments?.length);
   if (m.attachments?.length) {
     const addAttachment = writeStatement(db, UPSERT_ATTACHMENT);
-    const ts = options.storedTs ?? (writeStatement(db, 'SELECT ts FROM messages WHERE id = ?').pluck().get(m.id) as number | undefined) ?? snowflakeToMs(m.id);
+    const ts = storedTs();
     for (const a of m.attachments) {
       addAttachment.run(a.id, m.id, m.channel_id, a.filename, a.content_type ?? null, a.size ?? null, a.width ?? null, a.height ?? null, a.url, a.description ?? null, a.flags ?? null, ts);
     }
@@ -112,6 +113,7 @@ export function deriveMessage(db: Db, m: DerivableMessage, authorId: string, opt
     attachmentsChanged ||= removed.changes > 0;
   }
   if (attachmentsChanged) kinds.push('attachments');
+  if (deriveMentions(db, m, authorId, storedTs)) kinds.push('mentions');
 
   for (const e of customEmojis(m)) {
     writeStatement(db, 'INSERT OR IGNORE INTO emojis (id, name, animated) VALUES (?, ?, ?)').run(e.id, e.name, e.animated ? 1 : 0);
