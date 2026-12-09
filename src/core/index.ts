@@ -31,6 +31,7 @@ import { scopedCompletion, scopedDecider } from './ai/readScope';
 import { Archive } from './archive';
 import type { Arrived, TextMessage } from './arrival';
 import { rederiveIfStale } from './derive/rederive';
+import { MentionFillJob } from './derive/mentions';
 import { enforceAttachmentCap } from './attachmentRetention';
 import { archiveHandlers } from './archiveHandlers';
 import { localSpoilerHandlers } from './localSpoilerHandlers';
@@ -435,6 +436,7 @@ process.parentPort.on('message', async ({ data }: { data: CoreInit | CoreRequest
       // After archive is set: aiSettings() reads through ready().
       watcher.requestCatchUp(); // judgments an earlier session didn't finish
       rederiveIfStale(db, () => pluginHost.linksRebuilt());
+      void new MentionFillJob(linkDb, noteChanged).run();
       links.start();
       judge.kick();
       applyAttachmentCap();

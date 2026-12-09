@@ -43,7 +43,7 @@ export class ArchiveChanges {
     kinds.forEach((kind) => found.add(kind));
     this.channels.set(channelId, found);
     this.addRows(rows);
-    if (!opts.insertOnly || kinds.some((k) => !['messages', 'attachments', 'links', 'reactions'].includes(k))) this.refresh.add(channelId);
+    if (!opts.insertOnly || kinds.some((k) => !['messages', 'attachments', 'links', 'mentions', 'reactions'].includes(k))) this.refresh.add(channelId);
     if (opts.seq !== undefined) {
       this.inserted = {
         afterSeq: Math.min(this.inserted?.afterSeq ?? opts.seq, opts.seq - 1),

@@ -45,5 +45,6 @@ export function messageChangeKinds(before: object | null, after: object, derived
   if (differs('poll')) kinds.push('polls');
   if (differs('attachments') && derived.includes('attachments')) kinds.push('attachments');
   if ((differs('content') || differs('embeds')) && derived.includes('links')) kinds.push('links');
+  if (differs('mentions') && derived.includes('mentions')) kinds.push('mentions');
   return kinds;
 }

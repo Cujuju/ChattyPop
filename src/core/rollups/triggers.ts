@@ -7,13 +7,13 @@ import { installRollupChanges } from './changes';
 /** Message payload changes include edits to embeds and flags; reaction/poll tables retain their own change kinds. */
 const MESSAGE_COLUMNS = ['content', 'channel_id', 'ts', 'deleted_at', 'pruned_at', 'author_id', 'edited_ts', 'raw_json'];
 
-/** Durable invalidation includes both sides when a message, attachment or first link share moves between partitions. */
+/** Durable invalidation includes both sides when a message, attachment, first link share or mention moves between partitions. */
 export function installRollupTriggers(db: Db): void {
   installMetadataTriggers(db);
   installRollupChanges(db);
   for (const [table, channel, ts, kind] of [
     ['messages', 'channel_id', 'ts', 'messages'], ['attachments', 'channel_id', 'ts', 'attachments'],
-    ['links', 'first_channel_id', 'first_ts', 'links'],
+    ['links', 'first_channel_id', 'first_ts', 'links'], ['message_mentions', 'channel_id', 'ts', 'mentions'],
   ] as const) {
     const day = (row: string) => `date(${row}.${ts} / ${MS_PER_S}, 'unixepoch')`;
     const timestampPresent = (row: string) => `${row}.${ts} IS NOT NULL`;

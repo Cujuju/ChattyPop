@@ -71,6 +71,11 @@ describe('archive mutation notifications', () => {
     expect(result.insertOnlyChannelIds).toEqual([]);
     expect(result.changes[CHANNEL]).toContain('edits');
   });
+  it('a new message that mentions someone stays insert-only', () => {
+    const message = rawMessage(CHANNEL, NOW, 'hi <@u2>', { mentions: [{ id: 'u2', username: 'u2' }] });
+    handlers.ingestMessages([message]);
+    expect(changes.take()).toMatchObject({ changes: { [CHANNEL]: ['messages', 'mentions'] }, insertOnlyChannelIds: [CHANNEL] });
+  });
   it('newest-first batches of newer messages remain insert-only; shared URLs refresh existing link rows', () => {
     const first = rawMessage(CHANNEL, NOW, 'https://example.test', { guild_id: 'g1' });
     handlers.ingestMessages([first]); changes.take(); changes.takeTouched();

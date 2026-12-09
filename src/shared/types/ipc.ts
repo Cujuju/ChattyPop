@@ -14,7 +14,7 @@ export type ComposeIntent = (typeof COMPOSE_INTENTS)[number];
 export const isComposeIntent = (v: unknown): v is ComposeIntent => (COMPOSE_INTENTS as readonly unknown[]).includes(v);
 
 /** Data invalidated by an archive write. */
-export type ArchiveChangeKind = 'messages' | 'edits' | 'deletes' | 'reactions' | 'polls' | 'attachments' | 'links' | 'names' | 'channels' | 'disk' | 'plugin';
+export type ArchiveChangeKind = 'messages' | 'edits' | 'deletes' | 'reactions' | 'polls' | 'attachments' | 'links' | 'mentions' | 'names' | 'channels' | 'disk' | 'plugin';
 
 /** Shared by windows, phones and Core plugins; an empty channel id denotes a global change. */
 export interface ArchiveChange {

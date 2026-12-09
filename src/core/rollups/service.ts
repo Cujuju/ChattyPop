@@ -25,7 +25,7 @@ const ZONE_CHECK_MS = MS_PER_MIN;
 const services = new WeakMap<Db, Set<MaintainedRollup>>();
 const systemZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 // These changes already have durable trigger marks; notifications only wake their consumers.
-const TRIGGER_KINDS = new Set<ArchiveChangeKind>(['messages', 'edits', 'deletes', 'attachments', 'links', 'names', 'channels']);
+const TRIGGER_KINDS = new Set<ArchiveChangeKind>(['messages', 'edits', 'deletes', 'attachments', 'links', 'mentions', 'names', 'channels']);
 
 /** Called at the mutation boundary, before the renderer's debounced change event. Dirty work survives a crash. */
 export function noteRollupChange(db: Db, channelId: string, kinds: readonly ArchiveChangeKind[], opts: ArchiveChangeOptions = {}): void {

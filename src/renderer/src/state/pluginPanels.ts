@@ -45,6 +45,6 @@ export const pluginCall = (pluginId: string, name: string, args: unknown[]): Pro
 
 /** Archive changes relayed to a panel that subscribed (PanelApi.onArchiveChanged); returns the unsubscribe. */
 export const onArchiveChangedForPanels = (fn: (channelIds: string[]) => void): (() => void) => {
-  const off = onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'reactions', 'polls', 'attachments', 'links', 'names', 'channels', 'disk', 'plugin'] }, (e) => fn([...e.channelIds]));
+  const off = onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'reactions', 'polls', 'attachments', 'links', 'mentions', 'names', 'channels', 'disk', 'plugin'] }, (e) => fn([...e.channelIds]));
   return () => void off();
 };

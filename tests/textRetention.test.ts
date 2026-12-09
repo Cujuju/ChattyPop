@@ -8,6 +8,7 @@ import { MS_PER_DAY } from '@shared/units';
 import { compressRawJson, getSetting, setSetting, type Db } from '../src/core/db';
 import { ephemeralMessages } from '../src/core/laterMigrations';
 import { DERIVE_VERSION_KEY, rederiveIfStale } from '../src/core/derive/rederive';
+import { MENTION_FILL_KEY } from '../src/core/derive/mentions';
 import { messagePage } from '../src/core/queries/messages';
 import { TextRetentionRunner, applyTextRetention } from '../src/core/textRetention';
 import { registerTextCoverage } from '../src/core/textCoverage';
@@ -62,6 +63,15 @@ describe('text retention', () => {
     expect(r.pruned).toBe(1);
     expect(kinds().map((k) => k.content)).toEqual(['', 'old uncovered', 'recent']);
     expect(messagePage(db, { channelId: CH, limit: 10 })[0]!.prunedAt).not.toBeNull();
+  });
+
+  it('reads mentions the first fill has not reached before removing their payload', async () => {
+    // As an archive from before message_mentions: the payload names a mention, the table doesn't, the fill hasn't run.
+    db.prepare("UPDATE messages SET raw_json = json_set(raw_json, '$.mentions', json('[{\"id\":\"u2\"}]')) WHERE content = 'old covered'").run();
+    db.exec('DELETE FROM message_mentions');
+    setSetting(db, MENTION_FILL_KEY, 0);
+    expect((await applyTextRetention(db, settings({ textTier: 'summary-only' }), NOW)).pruned).toBe(1);
+    expect(db.prepare('SELECT user_id FROM message_mentions').pluck().all()).toEqual(['u2']);
   });
 
   it('reports what stays over the cap when nothing more may go', async () => {

@@ -266,6 +266,14 @@ export const LATER_MIGRATIONS: readonly Migration[] = [
   'CREATE INDEX conversation_links_kind_ts ON conversation_links(kind, ts DESC);',
   // A run past its rule's limit (shared/ruleLimit.ts): recorded with its actions skipped, not counted toward the limit.
   'ALTER TABLE rule_runs ADD COLUMN limited INTEGER NOT NULL DEFAULT 0;',
+  // Who each message mentions (derive/mentions.ts), kept at ingest. Stored messages get the fill cursor (frozen key), which has the
+  // background job read their payloads; a fresh profile stays without settings, so it still reads as new.
+  `
+  CREATE TABLE message_mentions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, channel_id TEXT NOT NULL, author_id TEXT NOT NULL,
+    ts INTEGER NOT NULL, PRIMARY KEY (message_id, user_id)) WITHOUT ROWID;
+  CREATE INDEX message_mentions_user ON message_mentions(user_id, ts);
+  INSERT INTO settings (key, value) SELECT 'archive.mentionFillAfterSeq', '0' WHERE EXISTS (SELECT 1 FROM messages);
+  `,
 ];
 
 /**
