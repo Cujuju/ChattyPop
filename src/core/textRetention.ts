@@ -9,6 +9,7 @@ import { compact, compressRawJson, type Db } from './db';
 import { NOTABLE_QUERY, NOTABLE_SUBJECT } from './jev/notable';
 import { storedStrengthSql } from './jev/queries';
 import { SerialLoop } from './serialLoop';
+import { fillBeforeRemoval } from './derive/mentions';
 
 /** Rows per write transaction; each batch yields so sync and UI requests are served in between. */
 const BATCH_ROWS = 500;
@@ -144,13 +145,14 @@ async function pruneOldest(db: Db, before: number, scope: Scope, rules: Rules, b
     const rows = pick.all({ before, scope, limit: BATCH_ROWS, ...rules.params }) as { id: string; bytes: number; channelId: string; ts: number }[];
     if (!rows.length) break;
     const at = Date.now();
-    db.transaction(() =>
+    db.transaction(() => {
+      fillBeforeRemoval(db, rows.map((r) => r.id));
       rows.forEach((r) => {
         prune.run(at, r.id);
         history.run(r.id);
         b.live -= r.bytes;
-      }),
-    )();
+      });
+    })();
     rows.forEach((r) => changed(changedMessages(r.channelId, [r.id]), ['edits', 'disk'], { day: utcDay(r.ts) }));
     n += rows.length;
     await yieldToQueue();

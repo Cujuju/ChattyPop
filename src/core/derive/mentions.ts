@@ -30,7 +30,22 @@ export function deriveMentions(db: Db, m: MentioningMessage, authorId: string, t
   return changed;
 }
 
-interface StoredPayload { seq: number; author_id: string; ts: number; raw_json: string | Buffer }
+interface StoredPayload extends MentioningMessage { author_id: string; ts: number; raw_json: string | Buffer }
+
+/** Derives one stored payload's mentions; a damaged payload mentions no one. Returns whether any row changed. */
+function fillFrom(db: Db, r: StoredPayload): boolean {
+  const payload = parseRawJson<{ mentions?: MentioningMessage['mentions'] }>(r.raw_json);
+  return payload !== null && deriveMentions(db, { id: r.id, channel_id: r.channel_id, mentions: payload.mentions }, r.author_id, () => r.ts);
+}
+
+/** Before retention removes these messages' payloads: derives those the first fill hasn't read yet, so their mentions stay. */
+export function fillBeforeRemoval(db: Db, messageIds: readonly string[]): void {
+  const after = getSetting(db, MENTION_FILL_KEY);
+  if (typeof after !== 'number') return;
+  const rows = db.prepare(`SELECT id, channel_id, author_id, ts, raw_json FROM messages
+    WHERE seq > ? AND raw_json IS NOT NULL AND id IN (SELECT value FROM json_each(?))`).all(after, JSON.stringify(messageIds)) as StoredPayload[];
+  for (const r of rows) fillFrom(db, r);
+}
 
 const yieldToQueue = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -64,12 +79,10 @@ export class MentionFillJob {
     const notes: Parameters<NoteArchiveChange>[] = [];
     const more = db.transaction(() => {
       const rows = db.prepare(`SELECT seq, id, channel_id, author_id, ts, raw_json FROM messages
-        WHERE seq > ? AND raw_json IS NOT NULL ORDER BY seq LIMIT ?`).all(after, MENTION_FILL_BATCH) as (StoredPayload & MentioningMessage)[];
+        WHERE seq > ? AND raw_json IS NOT NULL ORDER BY seq LIMIT ?`).all(after, MENTION_FILL_BATCH) as (StoredPayload & { seq: number })[];
       const byDay = new Map<string, { channelId: string; day: string; ids: string[] }>();
       for (const r of rows) {
-        // A damaged payload mentions no one.
-        const payload = parseRawJson<{ mentions?: MentioningMessage['mentions'] }>(r.raw_json);
-        if (!payload || !deriveMentions(db, { id: r.id, channel_id: r.channel_id, mentions: payload.mentions }, r.author_id, () => r.ts)) continue;
+        if (!fillFrom(db, r)) continue;
         const day = utcDay(r.ts);
         const key = `${r.channel_id}\n${day}`;
         const group = byDay.get(key) ?? { channelId: r.channel_id, day, ids: [] };
