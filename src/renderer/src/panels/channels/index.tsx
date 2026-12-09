@@ -211,6 +211,7 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
             e.stopPropagation();
             showSearch(mentionsMeInQuery(c().id));
           }}
+          onDblClick={(e) => e.stopPropagation()}
         >
           @{mentions()}
         </button>

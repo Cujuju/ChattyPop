@@ -32,10 +32,10 @@ export function previewPattern(db: Db, pattern: string, where: RulePlaces, conta
        ORDER BY m.ts DESC LIMIT ?`,
     )
     .all(sinceTs, ...(scope?.params ?? []), PREVIEW_SCAN_MAX) as { id: string; channelId: string; channelName: string; authorName: string; ts: number; content: string }[];
-  // As rules match: on readable text (MessageFacts.readableText).
-  const matching = rows.map((r) => ({ ...r, content: readableText(db, r.channelId, r.content) })).filter((r) => re.test(r.content));
+  // As rules match: the text as written, or as read (MessageFacts.readableText); hits show it as read.
+  const matching = rows.map((r) => ({ ...r, readable: readableText(db, r.channelId, r.content) })).filter((r) => re.test(r.content) || re.test(r.readable));
   return {
-    hits: matching.slice(0, PREVIEW_HITS).map((r) => ({ messageId: r.id, channelId: r.channelId, channelName: r.channelName, authorName: r.authorName, ts: r.ts, text: snippet(r.content, re) })),
+    hits: matching.slice(0, PREVIEW_HITS).map((r) => ({ messageId: r.id, channelId: r.channelId, channelName: r.channelName, authorName: r.authorName, ts: r.ts, text: snippet(r.readable, re) })),
     matched: matching.length,
     scanned: rows.length,
     sinceTs,
