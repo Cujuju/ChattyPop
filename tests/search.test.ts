@@ -125,6 +125,16 @@ describe('search operators against the archive', () => {
     expect(mentionHits('ping -mentions:me')).toEqual(['ping bob <@u2>']);
   });
 
+  it('matches mentions:me on a ping of a role the owner holds in that server', () => {
+    archive.ingestMessages([
+      rawMessage('c1', sept(5), 'owner speaks', { author: { id: 'u9', username: 'cujuju', global_name: 'Cujuju' }, member: { roles: ['r1'] } }),
+      rawMessage('c1', sept(6), 'ping their role <@&r1>', { mention_roles: ['r1'] }),
+      rawMessage('c1', sept(7), 'ping another role <@&r2>', { mention_roles: ['r2'] }),
+      rawMessage('c2', sept(8), 'ping r1 elsewhere <@&r1>', { mention_roles: ['r1'] }), // another server: no roles there
+    ], ARRIVAL.gateway);
+    expect(searchMessages(db, 'ping mentions:me', 50, 'newest', 'u9').map((h) => h.snippet.replaceAll(SEARCH_MATCH_START, '').replaceAll(SEARCH_MATCH_END, ''))).toEqual(['ping their role <@&r1>']);
+  });
+
   it('matches in:<#id> on that channel and its threads only, not on a name containing it', () => {
     archive.upsertChannels('g1', [{ id: 'c3', name: 'general-chat', type: 0 }]);
     archive.setOptIn('c3', true);

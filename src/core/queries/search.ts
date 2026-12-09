@@ -65,16 +65,22 @@ const namedLikeSql = (alias: string, name: string): { sql: string; params: strin
 const MENTIONED = `json_each(${rawJsonSql('$.mentions')}) j`;
 const MENTIONED_ID = "json_extract(j.value, '$.id')";
 
+/** SQL: message `m` pings one of the roles user `?` holds in its channel's server. */
+const PINGS_OWN_ROLE = `EXISTS (SELECT 1 FROM json_each(${rawJsonSql('$.mention_roles')}) pr
+  JOIN channels pc ON pc.id = m.channel_id
+  JOIN members om ON om.guild_id = pc.guild_id AND om.user_id = ?
+  JOIN json_each(om.roles) orl ON orl.value = pr.value)`;
+
 /**
- * `mentions:` as SQL. `me` follows Discord's ping as the Archive highlights it (mentionsMe): the owner mentioned, or
- * @everyone / @here; no match while the owner is unknown.
+ * `mentions:` as SQL. `me` follows the shared ping rule (pingsOwner in @shared/pings): the owner mentioned, one of
+ * their roles, or @everyone / @here; no match while the owner is unknown. Core has no Suppress settings, so none apply.
  */
 function mentionsSql(value: string, self: string | null): { sql: string; params: (string | number)[] } {
   const mentioned = (id: string) => ({ sql: `EXISTS (SELECT 1 FROM ${MENTIONED} WHERE ${MENTIONED_ID} = ?)`, params: [id] });
   if (value.toLowerCase() === SELF_VALUE) {
     if (self === null) return { sql: '0', params: [] };
     const own = mentioned(self);
-    return { sql: `(${own.sql} OR ${rawJsonSql('$.mention_everyone')} = 1)`, params: own.params };
+    return { sql: `(${own.sql} OR ${PINGS_OWN_ROLE} OR ${rawJsonSql('$.mention_everyone')} = 1)`, params: [...own.params, self] };
   }
   const id = mentionedUserId(value);
   if (id) return mentioned(id);

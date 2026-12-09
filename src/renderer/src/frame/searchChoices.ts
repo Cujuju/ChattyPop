@@ -44,7 +44,7 @@ const YOU_LABEL = 'You';
 /** The owner, as `mentions:me` names them. */
 const youChoice = (): FilterChoice => {
   const id = selfId();
-  return { label: YOU_LABEL, value: SELF_VALUE, detail: 'Pings you, or @everyone', lead: id ? { kind: 'person', id, avatar: null } : undefined };
+  return { label: YOU_LABEL, value: SELF_VALUE, detail: 'Pings you, your roles, or @everyone', lead: id ? { kind: 'person', id, avatar: null } : undefined };
 };
 const namesYou = (partial: string): boolean => [SELF_VALUE, lower(YOU_LABEL)].some((n) => n.startsWith(lower(partial.trim())));
 
