@@ -7,6 +7,7 @@ import type { Hit } from './hit';
 import type { Db } from '../db';
 import { THREAD_KINDS_SQL } from '../queries/channelScope';
 import { contentReader } from '../queries/messageContent';
+import { readableText } from '../queries/readableText';
 import type { TextMessage } from '../arrival';
 import type { QuestionContext } from '../jev/messageQuestions';
 import type { RuleKinds, PreparedMatch, PreparedFilter, MatchContext } from './kinds';
@@ -69,6 +70,7 @@ export class MessageFacts {
   private placeRow?: { guildId: string | null; parentId: string | null };
   private kinds?: Set<ContentKind>;
   private linkRows?: { platform: Platform; host: string }[];
+  private readable?: string;
   private readonly memoized = new Map<string, unknown>();
 
   constructor(
@@ -105,6 +107,12 @@ export class MessageFacts {
     return this.linkRows;
   }
 
+  /** Its text as people read it: mentions as the names Discord shows (readableText). */
+  readableText(): string {
+    this.readable ??= readableText(this.db, this.m.channelId, this.m.content);
+    return this.readable;
+  }
+
   /** Reads once per message, including a result of undefined. */
   memo<T>(key: string, read: () => T): T {
     if (!this.memoized.has(key)) this.memoized.set(key, read());
@@ -117,6 +125,7 @@ export class MessageFacts {
     view.place = this.place.bind(this);
     view.contents = this.contents.bind(this);
     view.links = this.links.bind(this);
+    view.readableText = this.readableText.bind(this);
     view.memo = (key, read) => this.memo(`${pluginId}\0${key}`, read);
     return view;
   }

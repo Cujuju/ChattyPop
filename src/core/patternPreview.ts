@@ -7,6 +7,7 @@ import { inPlacesSql } from './queries/channelScope';
 import { containsAnySql } from './queries/messageContent';
 import { MESSAGE_TEXT_SQL } from './queries/messageText';
 import { displayNameSql } from './queries/names';
+import { readableText } from './queries/readableText';
 import { visibleMessageSql } from './queries/privacy';
 import { snippet } from './queries/snippet';
 
@@ -31,7 +32,8 @@ export function previewPattern(db: Db, pattern: string, where: RulePlaces, conta
        ORDER BY m.ts DESC LIMIT ?`,
     )
     .all(sinceTs, ...(scope?.params ?? []), PREVIEW_SCAN_MAX) as { id: string; channelId: string; channelName: string; authorName: string; ts: number; content: string }[];
-  const matching = rows.filter((r) => re.test(r.content));
+  // As rules match: on readable text (MessageFacts.readableText).
+  const matching = rows.map((r) => ({ ...r, content: readableText(db, r.channelId, r.content) })).filter((r) => re.test(r.content));
   return {
     hits: matching.slice(0, PREVIEW_HITS).map((r) => ({ messageId: r.id, channelId: r.channelId, channelName: r.channelName, authorName: r.authorName, ts: r.ts, text: snippet(r.content, re) })),
     matched: matching.length,
