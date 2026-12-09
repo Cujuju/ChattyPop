@@ -1,7 +1,7 @@
 // Search syntax and archive filtering.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SEARCH_MATCH_END, SEARCH_MATCH_START } from '@shared/contract';
-import { normalizeSavedSearches, normalizeSearchSort, parsePeriod, parseSearchQuery, searchQuerySpans, type SearchSort } from '@shared/searchQuery';
+import { mentionsMeInQuery, normalizeSavedSearches, normalizeSearchSort, parsePeriod, parseSearchQuery, searchQuerySpans, type SearchSort } from '@shared/searchQuery';
 import type { Archive } from '../src/core/archive';
 import type { Db } from '../src/core/db';
 import { storeLinkText } from '../src/core/derivedText';
@@ -132,7 +132,9 @@ describe('search operators against the archive', () => {
       rawMessage('c1', sept(7), 'ping another role <@&r2>', { mention_roles: ['r2'] }),
       rawMessage('c2', sept(8), 'ping r1 elsewhere <@&r1>', { mention_roles: ['r1'] }), // another server: no roles there
     ], ARRIVAL.gateway);
-    expect(searchMessages(db, 'ping mentions:me', 50, 'newest', 'u9').map((h) => h.snippet.replaceAll(SEARCH_MATCH_START, '').replaceAll(SEARCH_MATCH_END, ''))).toEqual(['ping their role <@&r1>']);
+    const texts = (q: string): string[] => searchMessages(db, q, 50, 'newest', 'u9').map((h) => h.snippet.replaceAll(SEARCH_MATCH_START, '').replaceAll(SEARCH_MATCH_END, ''));
+    expect(texts('ping mentions:me')).toEqual(['ping their role <@&r1>']);
+    expect(texts(mentionsMeInQuery('c1'))).toEqual(['ping their role <@&r1>']); // the @ badge's query: no words
   });
 
   it('matches in:<#id> on that channel and its threads only, not on a name containing it', () => {
