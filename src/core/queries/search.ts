@@ -61,9 +61,19 @@ const namedLikeSql = (alias: string, name: string): { sql: string; params: strin
   };
 };
 
-/** The users message `m` mentions (Discord's `mentions`, which includes a pinging reply's author), as rows `j`. */
-const MENTIONED = `json_each(${rawJsonSql('$.mentions')}) j`;
-const MENTIONED_ID = "json_extract(j.value, '$.id')";
+/*
+ * User mentions are read from message_mentions (derive/mentions.ts), which outlives text retention. Messages its first fill
+ * hasn't read yet match only once it has.
+ */
+
+/**
+ * SQL: message `m` mentions a user `mentioned` matches (SQL over `mm.user_id`), as the set its user index yields: the cost
+ * follows those users' mention count, not the archive's size.
+ */
+const mentionsUserSql = (mentioned: string): string => `m.id IN (SELECT mm.message_id FROM message_mentions mm WHERE ${mentioned})`;
+
+/** SQL: message `m` mentions user `?`, probed by the table's key per row: for a term whose other clauses read every row anyway. */
+const MENTIONS_USER_PROBE = 'EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = m.id AND mm.user_id = ?)';
 
 /** SQL: message `m` pings one of the roles user `?` holds in its channel's server. */
 const PINGS_OWN_ROLE = `EXISTS (SELECT 1 FROM json_each(${rawJsonSql('$.mention_roles')}) pr
@@ -74,18 +84,17 @@ const PINGS_OWN_ROLE = `EXISTS (SELECT 1 FROM json_each(${rawJsonSql('$.mention_
 /**
  * `mentions:` as SQL. `me` follows the shared ping rule (pingsOwner in @shared/pings): the owner mentioned, one of
  * their roles, or @everyone / @here; no match while the owner is unknown. Core has no Suppress settings, so none apply.
+ * Role and @everyone pings are read from the payload, so a message whose text retention removed matches only as a user mention.
  */
 function mentionsSql(value: string, self: string | null): { sql: string; params: (string | number)[] } {
-  const mentioned = (id: string) => ({ sql: `EXISTS (SELECT 1 FROM ${MENTIONED} WHERE ${MENTIONED_ID} = ?)`, params: [id] });
   if (value.toLowerCase() === SELF_VALUE) {
     if (self === null) return { sql: '0', params: [] };
-    const own = mentioned(self);
-    return { sql: `(${own.sql} OR ${PINGS_OWN_ROLE} OR ${rawJsonSql('$.mention_everyone')} = 1)`, params: [...own.params, self] };
+    return { sql: `(${MENTIONS_USER_PROBE} OR ${PINGS_OWN_ROLE} OR ${rawJsonSql('$.mention_everyone')} = 1)`, params: [self, self] };
   }
   const id = mentionedUserId(value);
-  if (id) return mentioned(id);
+  if (id) return { sql: mentionsUserSql('mm.user_id = ?'), params: [id] };
   const named = namedLikeSql('mu', value);
-  return { sql: `EXISTS (SELECT 1 FROM ${MENTIONED} JOIN users mu ON mu.id = ${MENTIONED_ID} WHERE ${named.sql})`, params: named.params };
+  return { sql: mentionsUserSql(`mm.user_id IN (SELECT mu.id FROM users mu WHERE ${named.sql})`), params: named.params };
 }
 
 /** One operator as SQL over `m` (messages), `c` (its channel) and `u` (its author); `self` is the owner's user id. */
@@ -153,8 +162,8 @@ export const placeSql = (text: string): Pick<SearchFilters, 'where' | 'params'> 
 /** A hit's text: whole when short, else cut around its first match (or from its start) with tokens, links and URLs whole. */
 const resultText = (text: string): string => (text.length <= RESULT_TEXT_CHARS ? text : snippet(text, FIRST_MATCH, RESULT_TEXT_CHARS));
 
-/** A hit as selected: its mentions still JSON, its text uncut, and its bm25 score when words were searched. */
-export type HitRow = Omit<SearchHit, 'mentions'> & { mentionsJson: string | null; score?: number };
+/** A hit as selected: its mentions still JSON, its text uncut, its removal time or null, and its bm25 score when words were searched. */
+export type HitRow = Omit<SearchHit, 'mentions' | 'prunedAt'> & { mentionsJson: string | null; prunedAt: number | null; score?: number };
 
 /** A search as one read-only statement, and how its rows become hits; null when the query asks for nothing. */
 export interface SearchStatement {
@@ -164,7 +173,9 @@ export interface SearchStatement {
 }
 
 const toHits = (rows: readonly HitRow[]): SearchHit[] =>
-  rows.map(({ mentionsJson, score: _score, ...hit }) => ({ ...hit, snippet: resultText(hit.snippet ?? ''), mentions: mentionsFrom(mentionsJson) }));
+  rows.map(({ mentionsJson, prunedAt, score: _score, ...hit }) => ({
+    ...hit, snippet: resultText(hit.snippet ?? ''), mentions: mentionsFrom(mentionsJson), ...(prunedAt === null ? {} : { prunedAt }),
+  }));
 
 /** The first `limit` matches in `sort` order: by time, or best first (bm25) when there are words to score. */
 export function searchStatement(text: string, limit: number, sort: SearchSort, self: string | null): SearchStatement | null {
@@ -173,7 +184,7 @@ export function searchStatement(text: string, limit: number, sort: SearchSort, s
   if (!q && !f.where.length) return null;
   const filters = ` AND ${[...f.where, visibleMessageSql('m')].join(' AND ')}`;
   const select = `SELECT m.id AS messageId, m.channel_id AS channelId, COALESCE(c.name, m.channel_id) AS channelName,
-                         m.author_id AS authorId, ${displayNameSql('m.author_id', 'm.channel_id')} AS authorName, u.avatar AS authorAvatar, m.ts, ${rawJsonSql('$.mentions')} AS mentionsJson`;
+                         m.author_id AS authorId, ${displayNameSql('m.author_id', 'm.channel_id')} AS authorName, u.avatar AS authorAvatar, m.ts, ${rawJsonSql('$.mentions')} AS mentionsJson, m.pruned_at AS prunedAt`;
   const joins = 'LEFT JOIN channels c ON c.id = m.channel_id LEFT JOIN users u ON u.id = m.author_id';
   if (!q) {
     return { sql: `${select}, m.content AS snippet FROM messages m ${joins} WHERE 1${filters} ORDER BY m.ts ${TIME_ORDER[sort]} LIMIT ?`, params: [...f.params, limit], hits: toHits };
@@ -184,7 +195,7 @@ export function searchStatement(text: string, limit: number, sort: SearchSort, s
     sql: `EXISTS (SELECT 1 FROM messages m ${joins} WHERE m.id = s.id${filters})`, params: f.params,
   });
   return {
-    sql: `SELECT messageId, channelId, channelName, authorId, authorName, authorAvatar, ts, mentionsJson, snippet, MIN(score) AS score FROM (
+    sql: `SELECT messageId, channelId, channelName, authorId, authorName, authorAvatar, ts, mentionsJson, prunedAt, snippet, MIN(score) AS score FROM (
             ${union.sql}
           ) GROUP BY messageId ORDER BY ${sort === 'relevance' ? 'score' : `ts ${TIME_ORDER[sort]}`} LIMIT ?`,
     params: [...union.params, limit],
