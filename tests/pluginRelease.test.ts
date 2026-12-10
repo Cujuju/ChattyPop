@@ -242,7 +242,7 @@ describe('buildReleaseAsset', () => {
     expect(built.notes).toContain(`Built from ${target} by ChattyPop`);
     expect(built.notes).toContain(`plugin SDK ${PLUGIN_SDK_VERSION}`);
     const paths: string[] = [];
-    await list({ file: built.file, onReadEntry: (e) => void paths.push(e.path) });
+    await list({ file: built.file, onEntry: (e) => void paths.push(e.path) });
     expect(paths).toContain('plugin.json');
     expect(paths).toContain('node/shared.js');
     expect(paths.some((p) => p.includes('later'))).toBe(false);
