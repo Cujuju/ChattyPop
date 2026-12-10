@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ARRIVAL } from '../src/core/arrival';
+import { previewPattern } from '../src/core/patternPreview';
 import { rawMessage, settleAsync } from './helpers';
 import { probeAction, ruleHarness, ruleInput, runsOf, type Harness } from './ruleHarness';
 
@@ -84,5 +85,20 @@ describe('rule engine', () => {
     await settleAsync();
     expect(runsOf(h, either).map((r) => r[0])).toEqual([a.id]);
     expect(runsOf(h, everyLink).map((r) => r[0])).toEqual([b.id]);
+  });
+
+  it('keywords match a mention by the name it shows, as the editor check does', async () => {
+    const owner = { id: '900000000000000001', username: 'cujuju', global_name: 'Cujuju' };
+    const MARKETS = '100000000000000777';
+    h.archive.upsertChannels('g1', [{ id: MARKETS, name: 'markets', type: 0 }]);
+    const id = h.rules.create(ruleInput([probeAction()], { match: { text: { pattern: '@cujuju, #markets, role', spec: null } } }));
+    const pinged = h.say(`hey <@${owner.id}>`, { extra: { mentions: [owner] } });
+    const linked = h.say(`see <#${MARKETS}>`);
+    h.say(`<@${owner.id}>x`, { extra: { mentions: [owner] } }); // no word edge after the name
+    h.say('<@&900000000000000002> standup'); // a role ping stays a token, not the word "role"
+    await settleAsync();
+    expect(runsOf(h, id).map((r) => r[0])).toEqual([pinged.id, linked.id]);
+    const preview = previewPattern(h.db, '@cujuju', {}, null);
+    expect(preview.hits.map((p) => [p.messageId, p.text])).toEqual([[pinged.id, 'hey @Cujuju']]);
   });
 });

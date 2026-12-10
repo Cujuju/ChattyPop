@@ -110,7 +110,7 @@
   text-overflow: ellipsis;
 }
 
-/* Opted-in channel row (a button that opens the channel): '#' then name, count right-aligned in mono. */
+/* Opted-in channel row (a click opens the channel; its name is the keyboard's button): '#' then name, count right-aligned in mono. */
 /* Phone channel rows use Body text and row-height tokens; threads use smaller names/centered elbows, server headings use Headline. */
 :global(html[data-surface='companion']) .channel {
   font-size: var(--cp-text-base);
@@ -172,6 +172,7 @@
   font-family: var(--cp-font-sans);
   font-size: var(--cp-text-md);
   text-align: left;
+  cursor: pointer;
   transition:
     background-color var(--cp-duration-fast) var(--cp-ease),
     color var(--cp-duration-fast) var(--cp-ease);
@@ -185,8 +186,14 @@
   }
 }
 
-.channel:focus-visible {
+/* The name button's focus rings the whole row. */
+.channel:has(> .channelName:focus-visible) {
+  outline: var(--cp-focus-ring);
   outline-offset: var(--cp-focus-ring-offset-inset);
+}
+
+.channelName:focus-visible {
+  outline: none;
 }
 
 /* Open channel: F2's active row, raised ground with an accent hash. */
@@ -215,6 +222,7 @@
 
 .channelName {
   flex: 1 1 auto;
+  align-self: stretch;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -257,6 +265,13 @@
   font-weight: var(--cp-weight-semibold);
   line-height: var(--cp-row-count-h);
   text-align: center;
+}
+
+/* A button: it searches the messages that ping the owner in this channel. */
+@media (hover: hover) {
+  .mentions:hover {
+    box-shadow: inset 0 0 0 var(--cp-focus-ring-width) var(--cp-text-on-accent);
+  }
 }
 
 /* F2: a channel still being backfilled carries an accent micro tag (cp-micro-tag) before its count. */

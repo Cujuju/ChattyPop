@@ -1,7 +1,7 @@
 // Search syntax and archive filtering.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SEARCH_MATCH_END, SEARCH_MATCH_START } from '@shared/contract';
-import { normalizeSavedSearches, normalizeSearchSort, parsePeriod, parseSearchQuery, searchQuerySpans, type SearchSort } from '@shared/searchQuery';
+import { mentionsMeInQuery, normalizeSavedSearches, normalizeSearchSort, parsePeriod, parseSearchQuery, searchQuerySpans, type SearchSort } from '@shared/searchQuery';
 import type { Archive } from '../src/core/archive';
 import type { Db } from '../src/core/db';
 import { storeLinkText } from '../src/core/derivedText';
@@ -106,6 +106,44 @@ describe('search operators against the archive', () => {
   it('matches from: on a server nickname and on an exact user id', () => {
     expect(hits('alpha from:theo')).toEqual(['alpha two']);
     expect(hits('from:<@u2>')).toEqual(['alpha two']);
+  });
+
+  it('matches mentions: by name, by exact id, and me (pinged, or @everyone) for the owner only', () => {
+    const owner = { id: 'u9', username: 'cujuju', global_name: 'Cujuju' };
+    const bob = { id: 'u2', username: 'bob', global_name: null };
+    archive.ingestMessages([
+      rawMessage('c1', sept(5), 'ping owner <@u9>', { mentions: [owner] }),
+      rawMessage('c2', sept(6), 'ping bob <@u2>', { mentions: [bob] }),
+      rawMessage('c1', sept(7), 'ping all @everyone', { mention_everyone: true }),
+    ], ARRIVAL.gateway);
+    const mentionHits = (q: string, self: string | null = 'u9'): string[] => searchMessages(db, q, 50, 'newest', self).map((h) => h.snippet.replaceAll(SEARCH_MATCH_START, '').replaceAll(SEARCH_MATCH_END, '')).sort();
+    expect(mentionHits('mentions:cuju')).toEqual(['ping owner <@u9>']);
+    expect(mentionHits('mentions:@Theo')).toEqual(['ping bob <@u2>']); // a server nickname
+    expect(mentionHits('mentions:<@u2>')).toEqual(['ping bob <@u2>']);
+    expect(mentionHits('mentions:me')).toEqual(['ping all @everyone', 'ping owner <@u9>']);
+    expect(mentionHits('mentions:me', null)).toEqual([]);
+    expect(mentionHits('ping -mentions:me')).toEqual(['ping bob <@u2>']);
+  });
+
+  it('matches mentions:me on a ping of a role the owner holds in that server', () => {
+    archive.ingestMessages([
+      rawMessage('c1', sept(5), 'owner speaks', { author: { id: 'u9', username: 'cujuju', global_name: 'Cujuju' }, member: { roles: ['r1'] } }),
+      rawMessage('c1', sept(6), 'ping their role <@&r1>', { mention_roles: ['r1'] }),
+      rawMessage('c1', sept(7), 'ping another role <@&r2>', { mention_roles: ['r2'] }),
+      rawMessage('c2', sept(8), 'ping r1 elsewhere <@&r1>', { mention_roles: ['r1'] }), // another server: no roles there
+    ], ARRIVAL.gateway);
+    const texts = (q: string): string[] => searchMessages(db, q, 50, 'newest', 'u9').map((h) => h.snippet.replaceAll(SEARCH_MATCH_START, '').replaceAll(SEARCH_MATCH_END, ''));
+    expect(texts('ping mentions:me')).toEqual(['ping their role <@&r1>']);
+    expect(texts(mentionsMeInQuery('c1'))).toEqual(['ping their role <@&r1>']); // the @ badge's query: no words
+  });
+
+  it('matches in:<#id> on that channel and its threads only, not on a name containing it', () => {
+    archive.upsertChannels('g1', [{ id: 'c3', name: 'general-chat', type: 0 }]);
+    archive.setOptIn('c3', true);
+    archive.upsertThreads([{ id: 't1', name: 'side talk', type: 11, parent_id: 'c1', last_message_id: null }], 0);
+    archive.ingestMessages([rawMessage('c3', sept(8), 'alpha five'), rawMessage('t1', sept(9), 'alpha six')], ARRIVAL.gateway);
+    expect(hits('alpha in:general')).toEqual(['alpha five', 'alpha one', 'alpha six', 'alpha two']);
+    expect(hits('alpha in:<#c1>')).toEqual(['alpha one', 'alpha six', 'alpha two']);
   });
 
   it('names each hit\'s author by id and avatar, with words and without', () => {

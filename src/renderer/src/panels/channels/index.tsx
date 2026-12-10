@@ -2,8 +2,10 @@ import { For, Show } from 'solid-js';
 import { SegButton, SegGroup } from '@cujuju/solidjs-seg-buttons';
 import type { DirectoryChannel, DirectoryGuild } from '@shared/contract';
 import { DM_GUILD_ID, TEXT_CHANNEL_TYPES } from '@shared/discord';
+import { mentionsMeInQuery } from '@shared/searchQuery';
 import { channelSigil, directory, isPrivateThread, isThread, PRIVATE_THREAD_HINT, syncProgress, threadsOf } from '@/state/directory';
 import { openChannel, shownChannelId } from '@/state/shownChannel';
+import { showSearch } from '@/state/searchPanel';
 import { openDms, unreadDms } from '@/state/dms';
 import { browsingServers as browsing, setBrowsingServers as setBrowsing, setSidebarCollapsed, setSidebarMode, sidebarCollapsed, sidebarMode, type SidebarMode } from '@/state/layout';
 import { channelMenu } from '@/state/channelPolicy';
@@ -156,16 +158,16 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
   const folded = () => (foldable() && !threadsShown(c().id) ? unseenInThreads(c().id) : { newCount: 0, mentionCount: 0 });
   const mentions = (): number => c().mentionCount + folded().mentionCount;
   const fold = (e: MouseEvent | KeyboardEvent): boolean => foldable() && foldGesture(e, c().id);
+  const mentionsTitle = (): string =>
+    `${mentions()} mentioning you since you last opened it${folded().mentionCount > 0 ? `, ${folded().mentionCount} in its threads` : ''}. Click to search messages that ping you here.`;
+  // A row holding a second button (the @ badge): the name is the row's button, and a click anywhere else opens it too.
   return (
-    <button
-      type="button"
+    <div
       class={isThread(c()) ? `${styles.channel} ${styles.thread}` : styles.channel}
       aria-current={shownChannelId() === c().id}
-      aria-expanded={foldable() ? threadsShown(c().id) : undefined}
       data-local-only={c().localAiOnly}
       onClick={(e) => { if (!fold(e)) openChannel(c()); }}
       onDblClick={fold}
-      onKeyDown={fold}
       onContextMenu={(e) => openContextMenu(e, channelMenu(c()))}
     >
       <Show when={!isThread(c())} fallback={<ThreadSpine />}>
@@ -174,7 +176,9 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
           {channelSigil(c())}
         </span>
       </Show>
-      <span class={styles.channelName}>{c().name}</span>
+      <button type="button" class={styles.channelName} aria-expanded={foldable() ? threadsShown(c().id) : undefined} onKeyDown={fold}>
+        {c().name}
+      </button>
       <Show when={isPrivateThread(c())}>
         <span class={styles.privateMark} title={PRIVATE_THREAD_HINT} aria-label="Private thread">
           <Icon name="lock" class={styles.privateIcon} />
@@ -199,9 +203,18 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
         </span>
       </Show>
       <Show when={mentions() > 0}>
-        <span class={styles.mentions} title={`${mentions()} mentioning you since you last opened it${folded().mentionCount > 0 ? `, ${folded().mentionCount} in its threads` : ''}`}>
+        <button
+          type="button"
+          class={styles.mentions}
+          title={mentionsTitle()}
+          onClick={(e) => {
+            e.stopPropagation();
+            showSearch(mentionsMeInQuery(c().id));
+          }}
+          onDblClick={(e) => e.stopPropagation()}
+        >
           @{mentions()}
-        </span>
+        </button>
       </Show>
       <Show when={folded().newCount > 0}>
         <ThreadsBadge count={folded().newCount} />
@@ -209,6 +222,6 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
       <span class={styles.count} data-new={c().newCount > 0} title={`${c().newCount} new since you last opened it · ${c().messageCount} archived`}>
         {c().newCount}
       </span>
-    </button>
+    </div>
   );
 }

@@ -14,8 +14,9 @@ import type { RuleKinds } from './kinds';
 export function registerHostMatches(k: RuleKinds): void {
   k.match<TextConfig, RegExp>('text', {
     prepare: (c) => compileKeywordPattern(textPattern(c)),
-    direct: (re, { m }) =>
-      m.content && re.test(m.content) ? { kind: 'pattern', probability: null, highlight: re } : null,
+    // The text as written (a regex may name raw tokens), or as read: a mention by the name shown (`@name`).
+    direct: (re, { m, facts }) =>
+      m.content && (re.test(m.content) || re.test(facts.readableText())) ? { kind: 'pattern', probability: null, highlight: re } : null,
   });
   k.match<string>('meaning', {
     question: (topic, { rule }) => ({

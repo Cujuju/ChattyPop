@@ -1,5 +1,6 @@
 // Shared archive query parser handles free words and negatable key:value operators. Renderer diagnostics and core SQL use identical parsing.
 import { oneOf } from './normalize';
+import { HOST_SEARCH_KEYS } from './searchTokens';
 
 /** Result orders: by time either way, or best match first (full-text score, then plugins' search rankers). */
 export const SEARCH_SORTS = ['newest', 'oldest', 'relevance'] as const;
@@ -15,10 +16,14 @@ export type HasKind = (typeof HAS_KINDS)[number];
 export const IS_KINDS = ['edited', 'deleted'] as const;
 export type IsKind = (typeof IS_KINDS)[number];
 
+export type SearchKey = (typeof HOST_SEARCH_KEYS)[number];
 /** Operators with a name value (matched as a substring), a kind value, or a period value. */
-const NAME_KEYS = ['from', 'in', 'server'] as const;
-const PERIOD_KEYS = ['before', 'after', 'during'] as const;
-export type SearchKey = (typeof NAME_KEYS)[number] | (typeof PERIOD_KEYS)[number] | 'has' | 'is';
+const NAME_KEYS = ['from', 'mentions', 'in', 'server'] as const satisfies readonly SearchKey[];
+const PERIOD_KEYS = ['before', 'after', 'during'] as const satisfies readonly SearchKey[];
+/** Name keys naming a person: their value keeps `<@id>` and a leading `@` for the SQL to read. */
+const PERSON_KEYS: readonly string[] = ['from', 'mentions'] satisfies SearchKey[];
+/** `mentions:me`: messages that ping the owner. */
+export const SELF_VALUE = 'me';
 
 export type SearchTerm =
   | { key: (typeof NAME_KEYS)[number]; value: string; negated: boolean }
@@ -75,7 +80,7 @@ const includes = <T extends string>(list: readonly T[], v: string): v is T => (l
 type TermReading = { term: SearchTerm } | { problem: string } | null;
 
 /** A key the parser reads as an operator: the host's, or an active plugin's token. */
-const isOperatorKey = (key: string, pluginKeys: readonly string[]): boolean => [...NAME_KEYS, ...PERIOD_KEYS, 'has', 'is', ...pluginKeys].includes(key.toLowerCase());
+const isOperatorKey = (key: string, pluginKeys: readonly string[]): boolean => [...HOST_SEARCH_KEYS, ...pluginKeys].includes(key.toLowerCase());
 
 function readTerm(neg: string, rawKey: string, rawValue: string, pluginKeys: readonly string[]): TermReading {
   const key = rawKey.toLowerCase();
@@ -84,7 +89,7 @@ function readTerm(neg: string, rawKey: string, rawValue: string, pluginKeys: rea
   const value = rawValue.replace(/^"|"$/g, '').trim();
   if (!value) return { problem: 'needs a value' };
   if (pluginKeys.includes(key)) return { term: { key: 'plugin', token: key, value: value.replace(/^[#@]/, ''), negated } };
-  if (includes(NAME_KEYS, key)) return { term: { key, value: key === 'from' ? value : value.replace(/^[#@]/, ''), negated } };
+  if (includes(NAME_KEYS, key)) return { term: { key, value: PERSON_KEYS.includes(key) ? value : value.replace(/^[#@]/, ''), negated } };
   if (key === 'has' || key === 'is') {
     const kind = value.toLowerCase();
     if (key === 'has' && includes(HAS_KINDS, kind)) return { term: { key, value: kind, negated } };
@@ -145,12 +150,19 @@ export function searchQuerySpans(text: string, pluginKeys: readonly string[] = [
   return spans;
 }
 
-/** `from:<@id>` names one user exactly (Discord's mention form), as the person view links it. */
+/** `from:<@id>` / `mentions:<@id>` names one user exactly (Discord's mention form), as the person view links it. */
 const USER_MENTION = /^<@!?([^>\s]+)>$/;
 export const mentionedUserId = (value: string): string | null => USER_MENTION.exec(value)?.[1] ?? null;
 
 /** A search query that finds one user's messages. */
 export const fromUserQuery = (userId: string): string => `from:<@${userId}>`;
+
+/** `in:<#id>` names one channel exactly (Discord's channel mention form), its threads included. */
+const CHANNEL_MENTION = /^<#([^>\s]+)>$/;
+export const mentionedChannelId = (value: string): string | null => CHANNEL_MENTION.exec(value)?.[1] ?? null;
+
+/** A search query that finds the messages pinging the owner in one channel and its threads. */
+export const mentionsMeInQuery = (channelId: string): string => `mentions:${SELF_VALUE} in:<#${channelId}>`;
 
 /** Saved searches, as stored: trimmed, non-empty, unique, in the owner's order. */
 export function normalizeSavedSearches(v: unknown): string[] {

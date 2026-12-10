@@ -1,8 +1,9 @@
-// What `from:`, `in:` and `server:` offer while their value is typed: archive people, archived channels and servers.
+// What `from:`, `mentions:`, `in:` and `server:` offer while their value is typed: archive people, archived channels and servers.
 import { DM_GUILD_ID } from '@shared/discord';
-import { mentionedUserId } from '@shared/searchQuery';
-import { archivedChannels, channelSigil, directory } from '@/state/directory';
+import { SELF_VALUE, mentionedChannelId, mentionedUserId } from '@shared/searchQuery';
+import { archivedChannelById, archivedChannels, channelSigil, directory, type ArchivedChannel } from '@/state/directory';
 import type { PersonMatch } from '@shared/contract';
+import { selfId } from '@/state/ownMessages';
 import { shownChannelId } from '@/state/shownChannel';
 import { SEARCH_CHOICES_MAX, choicesRevision, findSearchAuthors, findSearchPeople, searchPersonById, searchText } from '@/state/search';
 import { serverTerm, type FilterChoice, type NamedChoiceSources, type QueryChip, type SearchFilter } from './searchFilters';
@@ -37,19 +38,44 @@ async function person(value: string): Promise<FilterChoice[]> {
   return (await (id ? searchPersonById(id) : findSearchPeople(value))).map(personChoice);
 }
 
+/** What the owner is called among `mentions:` choices; typing it, or `me`, offers them. */
+const YOU_LABEL = 'You';
+
+/** The owner, as `mentions:me` names them. */
+const youChoice = (): FilterChoice => {
+  const id = selfId();
+  return { label: YOU_LABEL, value: SELF_VALUE, detail: 'Pings you, your roles, or @everyone', lead: id ? { kind: 'person', id, avatar: null } : undefined };
+};
+const namesYou = (partial: string): boolean => [SELF_VALUE, lower(YOU_LABEL)].some((n) => n.startsWith(lower(partial.trim())));
+
+/** The owner when what is typed names them, then anyone matching it (mentioned people needn't have posted). */
+async function mentioned(partial: string): Promise<FilterChoice[]> {
+  const people = (await findSearchPeople(partial)).map(personChoice);
+  return [...(namesYou(partial) ? [youChoice()] : []), ...people].slice(0, SEARCH_CHOICES_MAX);
+}
+
+/** The person a finished `mentions:` value names: the owner for `me`, else as `from:`. */
+const mentionedPerson = (value: string): FilterChoice[] | Promise<FilterChoice[]> => (lower(value.trim()) === SELF_VALUE ? [youChoice()] : person(value));
+
 /** Archived server channels (DMs have no name `in:` matches), with their server's icon. One whose name another server's channel contains also adds `server:`. */
 function channels(partial: string): FilterChoice[] {
   const all = archivedChannels().filter((c) => c.guildId !== DM_GUILD_ID);
-  const icons = new Map(directory().map((g) => [g.id, g.icon]));
   const sharedElsewhere = (c: (typeof all)[number]): boolean => all.some((o) => o.guildId !== c.guildId && lower(o.name).includes(lower(c.name)));
-  return best(all, (c) => c.name, partial).map((c) => ({
-    label: c.name,
-    value: c.name,
-    detail: c.guildName,
-    lead: { kind: 'server', id: c.guildId, name: c.guildName, icon: icons.get(c.guildId) ?? null },
-    sigil: channelSigil(c),
-    narrow: sharedElsewhere(c) ? serverTerm(c.guildName) : undefined,
-  }));
+  return best(all, (c) => c.name, partial).map((c) => ({ ...channelChoice(c, c.name), narrow: sharedElsewhere(c) ? serverTerm(c.guildName) : undefined }));
+}
+
+/** A channel as a choice whose value is `value`, with its server's icon. */
+function channelChoice(c: ArchivedChannel, value: string): FilterChoice {
+  const icon = directory().find((g) => g.id === c.guildId)?.icon ?? null;
+  return { label: c.name, value, detail: c.guildName, lead: { kind: 'server', id: c.guildId, name: c.guildName, icon }, sigil: channelSigil(c) };
+}
+
+/** The channel a finished `in:` value names, for its chip: the one a `<#id>` names, else those matching by name. */
+function channel(value: string): FilterChoice[] {
+  const id = mentionedChannelId(value.trim());
+  if (!id) return channels(value);
+  const c = archivedChannelById(id);
+  return c ? [channelChoice(c, value.trim())] : [];
 }
 
 /** Servers with archived channels. */
@@ -58,7 +84,7 @@ function servers(partial: string): FilterChoice[] {
   return best(archived, (g) => g.name, partial).map((g) => ({ label: g.name, value: g.name, lead: { kind: 'server', id: g.id, name: g.name, icon: g.icon } }));
 }
 
-export const namedChoiceSources: NamedChoiceSources = { people, person, channels, servers };
+export const namedChoiceSources: NamedChoiceSources = { people, person, mentioned, mentionedPerson, channels, channel, servers };
 
 /** People a chip named, picked or looked up: their lookup is a core call, so a chip shows the answer once it has one. */
 const knownPeople = new Map<string, FilterChoice | null>();
@@ -85,7 +111,7 @@ export function chipChoice(chip: QueryChip, filter: SearchFilter | undefined, ch
   if (known !== undefined) return known;
   const server = chips.find((c) => c.key === 'server' && !c.negated)?.value;
   const exact = (list: readonly FilterChoice[]): FilterChoice | null => {
-    if (mentionedUserId(chip.value)) return list[0] ?? null;
+    if (mentionedUserId(chip.value) || mentionedChannelId(chip.value)) return list[0] ?? null;
     const named = list.filter((c) => lower(c.value) === lower(chip.value));
     return named.find((c) => server !== undefined && lower(c.detail ?? '') === lower(server)) ?? named[0] ?? null;
   };

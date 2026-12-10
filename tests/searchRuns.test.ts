@@ -21,14 +21,14 @@ afterEach(async () => {
 });
 
 it('reads the same hits off the core thread as on it, with words and filters alone', async () => {
-  for (const q of ['alpha', 'from:bob']) expect(await searchOffThread(db, q, 10, 'newest', 'w1')).toEqual(searchMessages(db, q, 10, 'newest'));
-  expect(await searchOffThread(db, '   ', 10, 'newest', 'w1')).toEqual([]);
+  for (const q of ['alpha', 'from:bob']) expect(await searchOffThread(db, q, 10, 'newest', 'w1', null)).toEqual(searchMessages(db, q, 10, 'newest'));
+  expect(await searchOffThread(db, '   ', 10, 'newest', 'w1', null)).toEqual([]);
 });
 
 it("cancels a caller's older search when it searches again, and leaves other callers' searches alone", async () => {
-  const older = searchOffThread(db, 'alpha', 10, 'newest', 'w1');
-  const other = searchOffThread(db, 'alpha', 10, 'newest', 'w2');
-  const newer = searchOffThread(db, 'two', 10, 'newest', 'w1');
+  const older = searchOffThread(db, 'alpha', 10, 'newest', 'w1', null);
+  const other = searchOffThread(db, 'alpha', 10, 'newest', 'w2', null);
+  const newer = searchOffThread(db, 'two', 10, 'newest', 'w1', null);
   await expect(older).rejects.toThrow('A newer search replaced this one');
   expect(await other).toHaveLength(2);
   expect((await newer).map((h) => h.authorId)).toEqual(['u2']);
