@@ -11,6 +11,15 @@ import styles from './Search.module.css';
 
 const SORT_LABELS: Readonly<Record<SearchSort, string>> = { newest: 'Newest', oldest: 'Oldest', relevance: 'Relevance' };
 
+/** The results' sort order. The panel shows it in its header; the phone's dropdown above its results. */
+export function SearchSortPicker() {
+  return (
+    <SegGroup role="radiogroup" ariaLabel="Sort results" value={searchSort()} onChange={setSearchSort}>
+      <For each={SEARCH_SORTS}>{(sort) => <SegButton value={sort} label={SORT_LABELS[sort]} size="xs" />}</For>
+    </SegGroup>
+  );
+}
+
 /** The listbox `archive-search-results`, which the field's combobox controls. Callers give it its place (dropdown or panel body). */
 export function SearchBody(props: { search: SearchController; class?: string }) {
   const s = props.search;
@@ -31,12 +40,12 @@ export function SearchBody(props: { search: SearchController; class?: string }) 
         <Match when={s.mode() === 'value' && s.pending()}>{(p) => <ValuePicker {...nav} pending={p()} choices={s.choices()} onPick={s.pick} />}</Match>
         <Match when={s.mode() === 'results'}>
           <AddFilterStrip filters={s.filters()} onFilter={(f) => s.edit(withFilter(searchText(), f.key))} />
-          {/* mousedown kept from the buttons: focus (and the list) stays in the field. */}
-          <li class={styles.sort} role="presentation" onMouseDown={(e) => e.preventDefault()}>
-            <SegGroup role="radiogroup" ariaLabel="Sort results" value={searchSort()} onChange={setSearchSort}>
-              <For each={SEARCH_SORTS}>{(sort) => <SegButton value={sort} label={SORT_LABELS[sort]} size="xs" />}</For>
-            </SegGroup>
-          </li>
+          <Show when={s.surface === 'dropdown'}>
+            {/* mousedown kept from the buttons: focus (and the list) stays in the field. */}
+            <li class={styles.sort} role="presentation" onMouseDown={(e) => e.preventDefault()}>
+              <SearchSortPicker />
+            </li>
+          </Show>
           <For each={s.problems()}>
             {(p) => (
               <li class={styles.problem} role="presentation">

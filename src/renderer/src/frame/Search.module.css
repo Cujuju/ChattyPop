@@ -66,10 +66,12 @@
   outline: none;
 }
 
-/* The list, in a dropdown or a panel body. A two-column grid: filter rows are subgrids, so every description lines up after the widest token. */
+/* The list, in a dropdown or a panel body. A two-column grid: filter rows are subgrids, so every description lines up after the widest token.
+   Rows keep their content height and the list scrolls: an auto row would shrink a scrolling row (the add-filter strip) to nothing. */
 .list {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  grid-auto-rows: max-content;
   align-content: start;
   margin: 0;
   overflow-y: auto;
