@@ -96,6 +96,17 @@ describe('mentions: as a set or a probe', () => {
     expect(idsAs('mentions:me', [true])).toEqual(scanMe());
   });
 
+  it('matches a ping of the owner’s role in a server with no guilds row, either way', () => {
+    db.exec(`INSERT INTO channels (id, guild_id, name, kind) VALUES ('c4', 'g3', 'unnamed', 0);
+      INSERT INTO members (guild_id, user_id, roles, updated_at) VALUES ('g3', '${OWNER}', '["r3"]', 0);
+      INSERT INTO messages (id, channel_id, author_id, ts, content) VALUES ('m-g3', 'c4', 'u1', ${RECENT + 7}, 'ping role in an unnamed server');
+      INSERT INTO message_group_pings (message_id, target, channel_id, ts) VALUES ('m-g3', 'r3', 'c4', ${RECENT + 7});`);
+    expect(db.prepare("SELECT COUNT(*) FROM guilds WHERE id = 'g3'").pluck().get()).toBe(0);
+    for (const q of ['mentions:me', 'ping mentions:me']) {
+      for (const dense of [true, false]) expect(idsAs(q, [dense]), `${q} ${dense}`).toContain('m-g3');
+    }
+  });
+
   it('reads every term as its set when the search has words, which tests each word hit', () => {
     const s = (dense: boolean) => searchStatement('ping mentions:me -mentions:cuju', 50, 'newest', OWNER, [dense])!.sql;
     expect(s(true)).toBe(s(false));

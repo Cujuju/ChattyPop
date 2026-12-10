@@ -39,10 +39,12 @@ const PINGS_OWN_GROUP_PROBE = `EXISTS (SELECT 1 FROM message_group_pings gp WHER
 /**
  * SQL: the messages that ping @everyone / @here, or one of the roles user `?` holds in the message's server. CROSS JOIN fixes
  * the join order (SQLite's documented control): the user's membership in each server by key, their roles, then each role's
- * pings by index, never a scan of every member or ping.
+ * pings by index, never a scan of every member or ping. Servers come from channels, as in the probe: a server's guilds row
+ * may be missing while its members are known (access.ts).
  */
 const pingsOwnGroupSet = (within: Within): string => `SELECT gp.message_id FROM message_group_pings gp WHERE gp.target = '${EVERYONE_TARGET}' AND ${within('gp.ts')}
-  UNION ALL SELECT gp.message_id FROM guilds og CROSS JOIN members om ON om.guild_id = og.id AND om.user_id = ? CROSS JOIN json_each(om.roles) orl
+  UNION ALL SELECT gp.message_id FROM (SELECT DISTINCT guild_id AS id FROM channels WHERE guild_id IS NOT NULL) og
+    CROSS JOIN members om ON om.guild_id = og.id AND om.user_id = ? CROSS JOIN json_each(om.roles) orl
     CROSS JOIN message_group_pings gp ON gp.target = orl.value AND ${within('gp.ts')}
     CROSS JOIN channels pc ON pc.id = gp.channel_id AND pc.guild_id = om.guild_id`;
 
