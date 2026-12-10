@@ -274,6 +274,15 @@ export const LATER_MIGRATIONS: readonly Migration[] = [
   CREATE INDEX message_mentions_user ON message_mentions(user_id, ts);
   INSERT INTO settings (key, value) SELECT 'archive.mentionFillAfterSeq', '0' WHERE EXISTS (SELECT 1 FROM messages);
   `,
+  // Each message's role and @everyone/@here pings (derive/mentions.ts), kept at ingest. Stored messages get the mention fill
+  // cursor (frozen key) back at the start, so the fill reads every payload for these; mention rows it re-derives stay as they are.
+  `
+  CREATE TABLE message_group_pings (message_id TEXT NOT NULL, target TEXT NOT NULL, channel_id TEXT NOT NULL, ts INTEGER NOT NULL,
+    PRIMARY KEY (message_id, target)) WITHOUT ROWID;
+  CREATE INDEX message_group_pings_target ON message_group_pings(target, ts);
+  INSERT INTO settings (key, value) SELECT 'archive.mentionFillAfterSeq', '0' WHERE EXISTS (SELECT 1 FROM messages)
+    ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+  `,
 ];
 
 /**
