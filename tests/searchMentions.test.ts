@@ -50,7 +50,8 @@ const complement = (some: readonly string[]): string[] => all().filter((id) => !
 
 beforeEach(() => {
   db = tempDb();
-  const archive = seedArchive(db, [{ id: 'c1', name: 'general' }, { id: 'c2', name: 'trading' }]);
+  const archive = seedArchive(db, [{ id: 'c1', name: 'general' }, { id: 'c2', name: 'trading' }, { id: 'c3', name: 'elsewhere', guildId: 'g2' }],
+    { guilds: [{ id: 'g1', name: 'G' }, { id: 'g2', name: 'Other' }] });
   db.prepare('INSERT INTO members (guild_id, user_id, roles, updated_at) VALUES (?, ?, ?, 0)').run('g1', OWNER, JSON.stringify([OWNER_ROLE]));
   archive.ingestMessages([
     rawMessage('c1', OLD, 'old ping owner', { mentions: [owner] }),
@@ -64,6 +65,8 @@ beforeEach(() => {
     rawMessage('c1', RECENT + 3, 'ping all', { mention_everyone: true }),
     rawMessage('c1', RECENT + 4, 'empty mentions', { mentions: [], mention_roles: [], mention_everyone: false }),
     rawMessage('c2', RECENT + 5, 'ping another role', { mention_roles: ['r2'] }),
+    // The owner holds no roles in this server.
+    rawMessage('c3', RECENT + 6, 'ping owner role elsewhere', { mention_roles: [OWNER_ROLE] }),
   ], ARRIVAL.gateway);
 });
 
@@ -83,6 +86,7 @@ describe('mentions: from the ping tables', () => {
     expect(scanMe()).toEqual([...scanById(OWNER), idOf('old ping owner role'), idOf('old ping everyone'), idOf('ping all')].sort());
     expect(ids('mentions:me')).toEqual(scanMe());
     expect(ids('-mentions:me')).toEqual(complement(scanMe()));
+    expect(ids('mentions:me')).not.toContain(idOf('ping owner role elsewhere'));
   });
 
   it('finds a stored message once the first fill has read its payload', async () => {
