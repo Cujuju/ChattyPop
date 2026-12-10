@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_ARCHIVE_SETTINGS, type ArchiveSettings } from '@shared/settings';
 import { mentionsMeInQuery } from '@shared/searchQuery';
 import { MS_PER_DAY } from '@shared/units';
-import type { Db } from '../src/core/db';
+import { getSetting, setSetting, type Db } from '../src/core/db';
+import { MENTION_FILL_KEY, MentionFillJob } from '../src/core/derive/mentions';
 import { rawJsonSql } from '../src/core/queries/messageContent';
 import { searchMessages } from '../src/core/queries/search';
 import { registerTextCoverage } from '../src/core/textCoverage';
@@ -68,6 +69,17 @@ describe('mentions: from the mentions table', () => {
     expect(scanById(OWNER)).toHaveLength(2);
     expect(scanByName('Theo')).toEqual([idOf('old ping bob and carol'), idOf('ping carol')].sort());
     expect(ids('mentions:me')).toEqual([...scanById(OWNER), idOf('ping all')].sort());
+  });
+
+  it('finds a stored message once the first fill has read its payload', async () => {
+    // As an archive from before message_mentions: payloads name mentions, the table is empty, the fill hasn't run.
+    db.exec('DELETE FROM message_mentions');
+    setSetting(db, MENTION_FILL_KEY, 0);
+    expect(ids(`mentions:<@${OWNER}>`)).toEqual([]);
+    await new MentionFillJob(() => db, () => {}).run();
+    expect(getSetting(db, MENTION_FILL_KEY)).toBeUndefined();
+    expect(ids(`mentions:<@${OWNER}>`)).toEqual(scanById(OWNER));
+    expect(ids('mentions:Theo')).toEqual(scanByName('Theo'));
   });
 
   it('still finds a message whose text retention removed, which the payload scan no longer can', async () => {

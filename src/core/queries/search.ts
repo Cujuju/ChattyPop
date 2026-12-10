@@ -61,11 +61,19 @@ const namedLikeSql = (alias: string, name: string): { sql: string; params: strin
   };
 };
 
+/*
+ * User mentions are read from message_mentions (derive/mentions.ts), which outlives text retention. Messages its first fill
+ * hasn't read yet match only once it has.
+ */
+
 /**
- * SQL: message `m` mentions a user `mentioned` matches (SQL over `mm.user_id`), read from message_mentions (derive/mentions.ts),
- * which outlives text retention. Messages its first fill hasn't read yet match only once it has.
+ * SQL: message `m` mentions a user `mentioned` matches (SQL over `mm.user_id`), as the set its user index yields: the cost
+ * follows those users' mention count, not the archive's size.
  */
 const mentionsUserSql = (mentioned: string): string => `m.id IN (SELECT mm.message_id FROM message_mentions mm WHERE ${mentioned})`;
+
+/** SQL: message `m` mentions user `?`, probed by the table's key per row: for a term whose other clauses read every row anyway. */
+const MENTIONS_USER_PROBE = 'EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = m.id AND mm.user_id = ?)';
 
 /** SQL: message `m` pings one of the roles user `?` holds in its channel's server. */
 const PINGS_OWN_ROLE = `EXISTS (SELECT 1 FROM json_each(${rawJsonSql('$.mention_roles')}) pr
@@ -79,14 +87,12 @@ const PINGS_OWN_ROLE = `EXISTS (SELECT 1 FROM json_each(${rawJsonSql('$.mention_
  * Role and @everyone pings are read from the payload, so a message whose text retention removed matches only as a user mention.
  */
 function mentionsSql(value: string, self: string | null): { sql: string; params: (string | number)[] } {
-  const mentioned = (id: string) => ({ sql: mentionsUserSql('mm.user_id = ?'), params: [id] });
   if (value.toLowerCase() === SELF_VALUE) {
     if (self === null) return { sql: '0', params: [] };
-    const own = mentioned(self);
-    return { sql: `(${own.sql} OR ${PINGS_OWN_ROLE} OR ${rawJsonSql('$.mention_everyone')} = 1)`, params: [...own.params, self] };
+    return { sql: `(${MENTIONS_USER_PROBE} OR ${PINGS_OWN_ROLE} OR ${rawJsonSql('$.mention_everyone')} = 1)`, params: [self, self] };
   }
   const id = mentionedUserId(value);
-  if (id) return mentioned(id);
+  if (id) return { sql: mentionsUserSql('mm.user_id = ?'), params: [id] };
   const named = namedLikeSql('mu', value);
   return { sql: mentionsUserSql(`mm.user_id IN (SELECT mu.id FROM users mu WHERE ${named.sql})`), params: named.params };
 }
