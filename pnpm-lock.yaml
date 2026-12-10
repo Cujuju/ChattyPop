@@ -195,9 +195,12 @@ importers:
       '@cujuju/solidjs-hold-action':
         specifier: 0.1.0
         version: 0.1.0(solid-js@1.9.18)
+      '@cujuju/solidjs-hooks':
+        specifier: link:../solidjs-toolkit/packages/hooks
+        version: link:../solidjs-toolkit/packages/hooks
       '@cujuju/solidjs-pill-number-picker':
         specifier: 0.5.1
-        version: 0.5.1(@cujuju/solidjs-hooks@2.1.0(solid-js@1.9.18))(solid-js@1.9.18)
+        version: 0.5.1(@cujuju/solidjs-hooks@solidjs-toolkit+packages+hooks)(solid-js@1.9.18)
       '@cujuju/solidjs-seg-buttons':
         specifier: 0.3.0
         version: 0.3.0(solid-js@1.9.18)
@@ -441,11 +444,6 @@ packages:
 
   '@cujuju/solidjs-hold-action@0.1.0':
     resolution: {integrity: sha512-rYBrqjeHk5puTbd55xRKDLe0BCUkufFl1xl6Y8ubiPINpGEMTSnnP22OF5bYRLMoFUgWPX7C98PWM3ayqrXd3g==}
-    peerDependencies:
-      solid-js: '>=1.7.0'
-
-  '@cujuju/solidjs-hooks@2.1.0':
-    resolution: {integrity: sha512-NPiaCI/PHI+c6oSVMJ1Ku2NgM9uaxy3Wbb5RVYLB02pXyEHTDp4l2fZTxXvUDNdV2JDWTohhzeZegzRodpehyw==}
     peerDependencies:
       solid-js: '>=1.7.0'
 
@@ -3541,13 +3539,9 @@ snapshots:
     dependencies:
       solid-js: 1.9.18
 
-  '@cujuju/solidjs-hooks@2.1.0(solid-js@1.9.18)':
+  '@cujuju/solidjs-pill-number-picker@0.5.1(@cujuju/solidjs-hooks@solidjs-toolkit+packages+hooks)(solid-js@1.9.18)':
     dependencies:
-      solid-js: 1.9.18
-
-  '@cujuju/solidjs-pill-number-picker@0.5.1(@cujuju/solidjs-hooks@2.1.0(solid-js@1.9.18))(solid-js@1.9.18)':
-    dependencies:
-      '@cujuju/solidjs-hooks': 2.1.0(solid-js@1.9.18)
+      '@cujuju/solidjs-hooks': link:../solidjs-toolkit/packages/hooks
       solid-js: 1.9.18
 
   '@cujuju/solidjs-seg-buttons@0.3.0(solid-js@1.9.18)':
