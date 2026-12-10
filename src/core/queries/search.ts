@@ -2,6 +2,7 @@
 import { SEARCH_MATCH_END, SEARCH_MATCH_START, type SearchHit } from '@shared/contract';
 import { SELF_VALUE, mentionedChannelId, mentionedUserId, parseSearchQuery, type HasKind, type IsKind, type SearchSort, type SearchTerm } from '@shared/searchQuery';
 import type { Db } from '../db';
+import { EVERYONE_TARGET } from '../derive/mentions';
 import { searchTokenKeys, searchTokenCondition } from '../searchTokens';
 import { THREAD_KINDS_SQL } from './channelScope';
 import { snippet } from './snippet';
@@ -62,8 +63,8 @@ const namedLikeSql = (alias: string, name: string): { sql: string; params: strin
 };
 
 /*
- * User mentions are read from message_mentions (derive/mentions.ts), which outlives text retention. Messages its first fill
- * hasn't read yet match only once it has.
+ * Pings are read from message_mentions and message_group_pings (derive/mentions.ts), which outlive text retention. Messages
+ * their first fill hasn't read yet match only once it has.
  */
 
 /**
@@ -75,21 +76,19 @@ const mentionsUserSql = (mentioned: string): string => `m.id IN (SELECT mm.messa
 /** SQL: message `m` mentions user `?`, probed by the table's key per row: for a term whose other clauses read every row anyway. */
 const MENTIONS_USER_PROBE = 'EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = m.id AND mm.user_id = ?)';
 
-/** SQL: message `m` pings one of the roles user `?` holds in its channel's server. */
-const PINGS_OWN_ROLE = `EXISTS (SELECT 1 FROM json_each(${rawJsonSql('$.mention_roles')}) pr
-  JOIN channels pc ON pc.id = m.channel_id
-  JOIN members om ON om.guild_id = pc.guild_id AND om.user_id = ?
-  JOIN json_each(om.roles) orl ON orl.value = pr.value)`;
+/** SQL: message `m` pings @everyone / @here, or one of the roles user `?` holds in its channel's server, probed by the table's key. */
+const PINGS_OWN_GROUP_PROBE = `EXISTS (SELECT 1 FROM message_group_pings gp WHERE gp.message_id = m.id AND (gp.target = '${EVERYONE_TARGET}'
+  OR gp.target IN (SELECT orl.value FROM channels pc JOIN members om ON om.guild_id = pc.guild_id AND om.user_id = ?
+    JOIN json_each(om.roles) orl WHERE pc.id = m.channel_id)))`;
 
 /**
  * `mentions:` as SQL. `me` follows the shared ping rule (pingsOwner in @shared/pings): the owner mentioned, one of
  * their roles, or @everyone / @here; no match while the owner is unknown. Core has no Suppress settings, so none apply.
- * Role and @everyone pings are read from the payload, so a message whose text retention removed matches only as a user mention.
  */
 function mentionsSql(value: string, self: string | null): { sql: string; params: (string | number)[] } {
   if (value.toLowerCase() === SELF_VALUE) {
     if (self === null) return { sql: '0', params: [] };
-    return { sql: `(${MENTIONS_USER_PROBE} OR ${PINGS_OWN_ROLE} OR ${rawJsonSql('$.mention_everyone')} = 1)`, params: [self, self] };
+    return { sql: `(${MENTIONS_USER_PROBE} OR ${PINGS_OWN_GROUP_PROBE})`, params: [self, self] };
   }
   const id = mentionedUserId(value);
   if (id) return { sql: mentionsUserSql('mm.user_id = ?'), params: [id] };

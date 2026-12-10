@@ -27,6 +27,8 @@ export function noteAttachmentChange(db: Db, changed: NoteArchiveChange, id: str
 
 /** Message presentation fields whose changes invalidate stored message snapshots. */
 const EDIT_FIELDS = ['content', 'embeds', 'flags', 'components', 'sticker_items', 'message_reference', 'referenced_message', 'edited_timestamp', 'pinned'] as const;
+/** Payload fields the ping tables derive from (derive/mentions.ts). */
+const PING_FIELDS = ['mentions', 'mention_roles', 'mention_everyone'] as const;
 
 /** Payload deltas keep reaction and poll snapshots from invalidating unrelated media readers during sync. */
 export function messageChangeKinds(before: object | null, after: object, derived: readonly ArchiveChangeKind[]): ArchiveChangeKind[] {
@@ -45,6 +47,6 @@ export function messageChangeKinds(before: object | null, after: object, derived
   if (differs('poll')) kinds.push('polls');
   if (differs('attachments') && derived.includes('attachments')) kinds.push('attachments');
   if ((differs('content') || differs('embeds')) && derived.includes('links')) kinds.push('links');
-  if (differs('mentions') && derived.includes('mentions')) kinds.push('mentions');
+  if (PING_FIELDS.some(differs) && derived.includes('mentions')) kinds.push('mentions');
   return kinds;
 }
