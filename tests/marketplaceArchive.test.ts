@@ -1,5 +1,5 @@
 // extractTarGz against real tar archives: plain files unpack; links and escaping paths are refused.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -38,7 +38,7 @@ describe('extractTarGz', () => {
     const archive = await archiveOf([new WriteEntry({ path: 'link', type: 'SymbolicLink', linkpath: '../outside' }), file('after.txt', 'x')]);
     const dir = join(tempDir(), 'out');
     await expect(extractTarGz(archive, dir)).rejects.toThrow('The archive holds a SymbolicLink (link), which is refused.');
-    expect(existsSync(join(dir, 'link'))).toBe(false);
+    expect(lstatSync(join(dir, 'link'), { throwIfNoEntry: false })).toBeUndefined();
     expect(existsSync(join(dir, 'after.txt'))).toBe(false);
   });
 

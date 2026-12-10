@@ -75,7 +75,8 @@ const sha256Of = (file: string): string => createHash('sha256').update(readFileS
 
 /** Packs directory contents at the archive root and returns SHA-256. */
 export async function pack(dir: string, file: string): Promise<string> {
-  await create({ gzip: true, portable: true, cwd: dir, file }, readdirSync(dir).sort());
+  // strict: tar 8 only warns on a missing input; fail as tar 7 did.
+  await create({ gzip: true, portable: true, strict: true, cwd: dir, file }, readdirSync(dir).sort());
   return sha256Of(file);
 }
 
