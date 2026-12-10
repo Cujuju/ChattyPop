@@ -22,8 +22,7 @@ export async function extractTarGz(file: string, dir: string): Promise<void> {
     strict: true,
     preservePaths: false,
     filter: (path, entry) => {
-      const type = 'type' in entry ? entry.type : null;
-      const reason = type !== null && !PLAIN_TYPES.has(type) ? `a ${type}` : unsafeEntryPath(path);
+      const reason = PLAIN_TYPES.has(entry.type) ? unsafeEntryPath(path) : `a ${entry.type}`;
       if (reason && !refused) refused = `The archive holds ${reason} (${path}), which is refused.`;
       return !reason && !refused;
     },
