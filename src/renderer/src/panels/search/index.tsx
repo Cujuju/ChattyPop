@@ -1,8 +1,8 @@
-// The Search panel: the archive search field in its header, the list (builder, value picker or results) as its body.
+// The Search panel: the archive search field and the sort order in its header, the list (builder, value picker or results) as its body.
 import { createSearchController } from '@/frame/searchController';
 import { SearchField } from '@/frame/SearchField';
-import { SearchBody } from '@/frame/SearchBody';
-import { PanelHeader } from '@/ui/PanelHeader';
+import { SearchBody, SearchSortPicker } from '@/frame/SearchBody';
+import { HeaderActions, PanelHeader } from '@/ui/PanelHeader';
 import styles from './Search.module.css';
 
 export function SearchPanel() {
@@ -14,6 +14,9 @@ export function SearchPanel() {
         <div class={styles.field} data-twm-no-drag>
           <SearchField search={search} />
         </div>
+        <HeaderActions>
+          <SearchSortPicker />
+        </HeaderActions>
       </PanelHeader>
       <SearchBody search={search} class={styles.body} />
     </section>
