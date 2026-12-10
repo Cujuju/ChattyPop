@@ -336,6 +336,8 @@ export interface SearchHit {
   snippet: string;
   /** Display names of the users the message mentions, by id, for writing <@id> in the snippet. */
   mentions: Record<string, string>;
+  /** When text retention removed the message's text (its snippet is then empty); absent while it has its text. */
+  prunedAt?: number;
   /** A search ranker's probability that the hit answers the query, when a ranker placed it (ctx.search.rerank). */
   relevance?: number;
 }

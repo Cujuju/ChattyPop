@@ -196,6 +196,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Stands in for text that text retention removed. */
+.prunedNote {
+  color: var(--cp-text-muted);
+}
+
 /* Quiet caption: a builder group, "Saved searches", or "Top results ordered by Jev" above re-ranked results. */
 .heading {
   padding: var(--cp-space-4) var(--cp-space-5) var(--cp-space-2);

@@ -80,9 +80,11 @@ export function SearchHits(props: { hits: readonly SearchHit[]; active: () => nu
                     </time>
                   </span>
                   <span class={styles.snippet}>
-                    <MentionPlace.Provider value={() => ({ channelId: hit.channelId, profiles: false })}>
-                      <Markdown text={hit.snippet} mentions={hit.mentions} inert marks />
-                    </MentionPlace.Provider>
+                    <Show when={hit.snippet || hit.prunedAt === undefined} fallback={<span class={styles.prunedNote}>Text removed by text retention</span>}>
+                      <MentionPlace.Provider value={() => ({ channelId: hit.channelId, profiles: false })}>
+                        <Markdown text={hit.snippet} mentions={hit.mentions} inert marks />
+                      </MentionPlace.Provider>
+                    </Show>
                   </span>
                 </li>
               );
