@@ -1,12 +1,12 @@
 // Contract tests: search's mentions: reads the ping tables, agreeing with the payloads and outliving text retention.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_ARCHIVE_SETTINGS, type ArchiveSettings } from '@shared/settings';
-import { mentionsMeInQuery } from '@shared/searchQuery';
+import { mentionsMeInQuery, type SearchSort } from '@shared/searchQuery';
 import { MS_PER_DAY } from '@shared/units';
 import { getSetting, setSetting, type Db } from '../src/core/db';
 import { MENTION_FILL_KEY, MentionFillJob } from '../src/core/derive/mentions';
 import { rawJsonSql } from '../src/core/queries/messageContent';
-import { searchMessages } from '../src/core/queries/search';
+import { denseTerms, mentionDensityStatement, searchMessages, searchStatement } from '../src/core/queries/search';
 import { registerTextCoverage } from '../src/core/textCoverage';
 import { applyTextRetention } from '../src/core/textRetention';
 import { ARRIVAL } from '../src/core/arrival';
@@ -68,6 +68,78 @@ beforeEach(() => {
     // The owner holds no roles in this server.
     rawMessage('c3', RECENT + 6, 'ping owner role elsewhere', { mention_roles: [OWNER_ROLE] }),
   ], ARRIVAL.gateway);
+});
+
+/** The search's matches with its measured terms read as `dense` says, skipping the density answer. */
+const idsAs = (q: string, dense: readonly boolean[]): string[] => {
+  const s = searchStatement(q, 100, 'newest', OWNER, dense)!;
+  return s.hits(db.prepare(s.sql).all(...s.params) as Parameters<typeof s.hits>[0]).map((h) => h.messageId).sort();
+};
+const density = (q: string, limit: number, sort: SearchSort = 'newest', self: string | null = OWNER): boolean[] => {
+  const plan = mentionDensityStatement(q, limit, sort, self)!;
+  return denseTerms(db.prepare(plan.sql).get(...plan.params) as { dense: string });
+};
+const plan = (q: string, dense: boolean): string => {
+  const s = searchStatement(q, 50, 'newest', OWNER, [dense])!;
+  return (db.prepare(`EXPLAIN QUERY PLAN ${s.sql}`).all(...s.params) as { detail: string }[]).map((r) => r.detail).join('\n');
+};
+
+describe('mentions: as a set or a probe', () => {
+  const QUERIES = [`mentions:<@${OWNER}>`, 'mentions:cuju', 'mentions:Theo', 'mentions:me', 'mentions:me in:general', 'mentions:me mentions:cuju',
+    'mentions:me -mentions:cuju'];
+
+  it('finds the same messages either way, each term read on its own', () => {
+    for (const q of QUERIES) {
+      const expected = ids(q);
+      for (const dense of [[true, true], [false, false], [true, false], [false, true]]) expect(idsAs(q, dense), `${q} ${dense}`).toEqual(expected);
+    }
+    expect(idsAs('mentions:me', [true])).toEqual(scanMe());
+  });
+
+  it('matches a ping of the owner’s role in a server with no guilds row, either way', () => {
+    db.exec(`INSERT INTO channels (id, guild_id, name, kind) VALUES ('c4', 'g3', 'unnamed', 0);
+      INSERT INTO members (guild_id, user_id, roles, updated_at) VALUES ('g3', '${OWNER}', '["r3"]', 0);
+      INSERT INTO messages (id, channel_id, author_id, ts, content) VALUES ('m-g3', 'c4', 'u1', ${RECENT + 7}, 'ping role in an unnamed server');
+      INSERT INTO message_group_pings (message_id, target, channel_id, ts) VALUES ('m-g3', 'r3', 'c4', ${RECENT + 7});`);
+    expect(db.prepare("SELECT COUNT(*) FROM guilds WHERE id = 'g3'").pluck().get()).toBe(0);
+    for (const q of ['mentions:me', 'ping mentions:me']) {
+      for (const dense of [true, false]) expect(idsAs(q, [dense]), `${q} ${dense}`).toContain('m-g3');
+    }
+  });
+
+  it('reads every term as its set when the search has words, which tests each word hit', () => {
+    const s = (dense: boolean) => searchStatement('ping mentions:me -mentions:cuju', 50, 'newest', OWNER, [dense])!.sql;
+    expect(s(true)).toBe(s(false));
+    expect(s(true)).not.toMatch(/mm\.message_id = m\.id/);
+    expect(mentionDensityStatement('ping mentions:me', 50, 'newest', OWNER)).toBeNull();
+  });
+
+  it('reads a term as dense when `limit` of its messages lie within the √(limit × messages) the walk reads first', () => {
+    const messages = db.prepare('SELECT max(seq) FROM messages').pluck().get() as number;
+    const sets = [scanMe(), scanById('u2')];
+    const seen = new Set<string>();
+    for (const sort of ['newest', 'oldest'] as const) {
+      const walk = db.prepare(`SELECT id FROM messages ORDER BY ts ${sort === 'newest' ? 'DESC' : 'ASC'}`).pluck().all() as string[];
+      for (let limit = 1; limit <= messages; limit++) {
+        const window = Math.ceil(Math.sqrt(limit * messages));
+        const first = window <= walk.length ? walk.slice(0, window) : [];
+        const expected = sets.map((set) => set.filter((id) => first.includes(id)).length >= limit);
+        seen.add(JSON.stringify(expected));
+        expect(density('mentions:me -mentions:<@u3> mentions:<@u2>', limit, sort), `${sort} ${limit}`).toEqual(expected);
+      }
+    }
+    // Both answers for each term occur above, and the owner's pings sit at both ends of the archive.
+    expect([...seen].sort()).toEqual(expect.arrayContaining(['[false,false]', '[true,false]', '[true,true]']));
+    expect(density('mentions:me', 1, 'newest', null)).toEqual([false]);
+    expect(mentionDensityStatement('-mentions:me in:general', 50, 'newest', OWNER)).toBeNull();
+  });
+
+  it('walks messages newest first when dense, and reads the user index when sparse', () => {
+    db.exec('ANALYZE');
+    expect(plan(`mentions:<@${OWNER}>`, true)).toMatch(/SCAN m USING INDEX messages_ts/);
+    expect(plan(`mentions:<@${OWNER}>`, false)).toMatch(/SEARCH mm USING COVERING INDEX message_mentions_user/);
+    expect(plan('mentions:me', false)).toMatch(/message_group_pings_target/);
+  });
 });
 
 describe('mentions: from the ping tables', () => {

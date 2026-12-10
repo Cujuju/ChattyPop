@@ -1,8 +1,7 @@
 // Archive search conditions and FTS results, including registered plugin tokens.
 import { SEARCH_MATCH_END, SEARCH_MATCH_START, type SearchHit } from '@shared/contract';
-import { SELF_VALUE, mentionedChannelId, mentionedUserId, parseSearchQuery, type HasKind, type IsKind, type SearchSort, type SearchTerm } from '@shared/searchQuery';
+import { mentionedChannelId, mentionedUserId, parseSearchQuery, type HasKind, type IsKind, type SearchSort, type SearchTerm } from '@shared/searchQuery';
 import type { Db } from '../db';
-import { EVERYONE_TARGET } from '../derive/mentions';
 import { searchTokenKeys, searchTokenCondition } from '../searchTokens';
 import { THREAD_KINDS_SQL } from './channelScope';
 import { snippet } from './snippet';
@@ -11,6 +10,7 @@ import { mentionsFrom } from './messageExtras';
 import { displayNameSql } from './names';
 import { visibleMessageSql } from './privacy';
 import { searchIndexUnion } from './searchIndexes';
+import { SETS, denseTerms, measuredTerms, mentionDensitySql, mentionsSql, namedLikeSql, type MentionReads } from './searchMentions';
 
 /**
  * About what a result row shows before it clamps (three lines of the search panel): a text this long or shorter shows
@@ -53,51 +53,8 @@ export interface SearchFilters {
   params: (string | number)[];
 }
 
-/** SQL: user `alias` has a username, display name or server nickname (anywhere) containing `name`. */
-const namedLikeSql = (alias: string, name: string): { sql: string; params: string[] } => {
-  const like = `%${name.replace(/^@/, '')}%`;
-  return {
-    sql: `(${alias}.username LIKE ? OR ${alias}.global_name LIKE ? OR EXISTS (SELECT 1 FROM members mb WHERE mb.user_id = ${alias}.id AND mb.nick LIKE ?))`,
-    params: [like, like, like],
-  };
-};
-
-/*
- * Pings are read from message_mentions and message_group_pings (derive/mentions.ts), which outlive text retention. Messages
- * their first fill hasn't read yet match only once it has.
- */
-
-/**
- * SQL: message `m` mentions a user `mentioned` matches (SQL over `mm.user_id`), as the set its user index yields: the cost
- * follows those users' mention count, not the archive's size.
- */
-const mentionsUserSql = (mentioned: string): string => `m.id IN (SELECT mm.message_id FROM message_mentions mm WHERE ${mentioned})`;
-
-/** SQL: message `m` mentions user `?`, probed by the table's key per row: for a term whose other clauses read every row anyway. */
-const MENTIONS_USER_PROBE = 'EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = m.id AND mm.user_id = ?)';
-
-/** SQL: message `m` pings @everyone / @here, or one of the roles user `?` holds in its channel's server, probed by the table's key. */
-const PINGS_OWN_GROUP_PROBE = `EXISTS (SELECT 1 FROM message_group_pings gp WHERE gp.message_id = m.id AND (gp.target = '${EVERYONE_TARGET}'
-  OR gp.target IN (SELECT orl.value FROM channels pc JOIN members om ON om.guild_id = pc.guild_id AND om.user_id = ?
-    JOIN json_each(om.roles) orl WHERE pc.id = m.channel_id)))`;
-
-/**
- * `mentions:` as SQL. `me` follows the shared ping rule (pingsOwner in @shared/pings): the owner mentioned, one of
- * their roles, or @everyone / @here; no match while the owner is unknown. Core has no Suppress settings, so none apply.
- */
-function mentionsSql(value: string, self: string | null): { sql: string; params: (string | number)[] } {
-  if (value.toLowerCase() === SELF_VALUE) {
-    if (self === null) return { sql: '0', params: [] };
-    return { sql: `(${MENTIONS_USER_PROBE} OR ${PINGS_OWN_GROUP_PROBE})`, params: [self, self] };
-  }
-  const id = mentionedUserId(value);
-  if (id) return { sql: mentionsUserSql('mm.user_id = ?'), params: [id] };
-  const named = namedLikeSql('mu', value);
-  return { sql: mentionsUserSql(`mm.user_id IN (SELECT mu.id FROM users mu WHERE ${named.sql})`), params: named.params };
-}
-
 /** One operator as SQL over `m` (messages), `c` (its channel) and `u` (its author); `self` is the owner's user id. */
-function termSql(t: SearchTerm, self: string | null): { sql: string; params: (string | number)[] } {
+function termSql(t: SearchTerm, self: string | null, probe: boolean): { sql: string; params: (string | number)[] } {
   switch (t.key) {
     case 'from': {
       const id = mentionedUserId(t.value);
@@ -105,7 +62,7 @@ function termSql(t: SearchTerm, self: string | null): { sql: string; params: (st
       return namedLikeSql('u', t.value);
     }
     case 'mentions':
-      return mentionsSql(t.value, self);
+      return mentionsSql(t, self, probe);
     case 'in': {
       // A channel includes its threads.
       const id = mentionedChannelId(t.value);
@@ -132,12 +89,16 @@ function termSql(t: SearchTerm, self: string | null): { sql: string; params: (st
   }
 }
 
-/** Each term's SQL, ANDed by the caller. */
-function termsSql(terms: readonly SearchTerm[], self: string | null): Pick<SearchFilters, 'where' | 'params'> {
+/**
+ * Each term's SQL, ANDed by the caller. A walk reads a negated `mentions:` term as a probe: it keeps nearly every message, so the
+ * walk reaches the limit within a few more rows than that.
+ */
+function termsSql(terms: readonly SearchTerm[], self: string | null, reads: MentionReads = SETS): Pick<SearchFilters, 'where' | 'params'> {
   const where: string[] = [];
   const params: (string | number)[] = [];
+  const measured: readonly SearchTerm[] = measuredTerms(terms);
   for (const t of terms) {
-    const s = termSql(t, self);
+    const s = termSql(t, self, reads.walk && (t.negated || reads.dense[measured.indexOf(t)] === true));
     // A NULL (an unknown author's missing name) is "no match", so its negation must include the row.
     where.push(t.negated ? `NOT IFNULL(${s.sql}, 0)` : s.sql);
     params.push(...s.params);
@@ -150,6 +111,19 @@ export function parseSearch(text: string, self: string | null = null): SearchFil
   const parsed = parseSearchQuery(text, searchTokenKeys());
   return { words: parsed.words, ...termsSql(parsed.terms, self) };
 }
+
+/**
+ * Which of a wordless query's measured `mentions:` terms are dense (mentionDensitySql), as one row whose `dense` column is a
+ * JSON array in their order; null when the query has words (SETS) or no measured term.
+ */
+export function mentionDensityStatement(text: string, limit: number, sort: SearchSort, self: string | null): { sql: string; params: (string | number)[] } | null {
+  const parsed = parseSearchQuery(text, searchTokenKeys());
+  if (ftsQuery(parsed.words)) return null;
+  const measured = measuredTerms(parsed.terms);
+  return measured.length ? mentionDensitySql(measured, limit, TIME_ORDER[sort], self) : null;
+}
+
+export { denseTerms };
 
 /** The keys naming where a search looks; their SQL reads only `c` (the channel). */
 const PLACE_KEYS: ReadonlySet<SearchTerm['key']> = new Set(['in', 'server']);
@@ -176,10 +150,14 @@ const toHits = (rows: readonly HitRow[]): SearchHit[] =>
     ...hit, snippet: resultText(hit.snippet ?? ''), mentions: mentionsFrom(mentionsJson), ...(prunedAt === null ? {} : { prunedAt }),
   }));
 
-/** The first `limit` matches in `sort` order: by time, or best first (bm25) when there are words to score. */
-export function searchStatement(text: string, limit: number, sort: SearchSort, self: string | null): SearchStatement | null {
-  const f = parseSearch(text, self);
-  const q = ftsQuery(f.words);
+/**
+ * The first `limit` matches in `sort` order: by time, or best first (bm25) when there are words to score. `dense`: the answer
+ * of mentionDensityStatement for the same text, limit, sort and owner.
+ */
+export function searchStatement(text: string, limit: number, sort: SearchSort, self: string | null, dense: readonly boolean[]): SearchStatement | null {
+  const parsed = parseSearchQuery(text, searchTokenKeys());
+  const q = ftsQuery(parsed.words);
+  const f = termsSql(parsed.terms, self, q ? SETS : { walk: true, dense });
   if (!q && !f.where.length) return null;
   const filters = ` AND ${[...f.where, visibleMessageSql('m')].join(' AND ')}`;
   const select = `SELECT m.id AS messageId, m.channel_id AS channelId, COALESCE(c.name, m.channel_id) AS channelName,
@@ -202,8 +180,10 @@ export function searchStatement(text: string, limit: number, sort: SearchSort, s
   };
 }
 
-/** searchStatement run on the calling connection. */
+/** mentionDensityStatement then searchStatement, run on the calling connection. */
 export function searchMessages(db: Db, text: string, limit: number, sort: SearchSort, self: string | null = null): SearchHit[] {
-  const s = searchStatement(text, limit, sort, self);
+  const plan = mentionDensityStatement(text, limit, sort, self);
+  const dense = plan ? denseTerms(db.prepare(plan.sql).get(...plan.params) as { dense: string } | undefined) : [];
+  const s = searchStatement(text, limit, sort, self, dense);
   return s ? s.hits(db.prepare(s.sql).all(...s.params) as HitRow[]) : [];
 }
