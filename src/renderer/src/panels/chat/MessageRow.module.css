@@ -183,14 +183,14 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--cp-space-2);
+  gap: var(--cp-message-part-gap, var(--cp-space-2));
   min-width: 0;
 }
 
 .content {
   align-self: stretch;
   color: var(--cp-text-1);
-  line-height: var(--cp-leading-relaxed);
+  line-height: var(--cp-message-leading, var(--cp-leading-relaxed));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

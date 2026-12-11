@@ -1,4 +1,6 @@
 // Host panel identity and metadata, extended by bundled descriptors.
+import { DM_CHANNEL_TYPES } from '@shared/discord';
+import type { ChatSource } from '@shared/settings';
 import type { BuiltInPanelId } from '@shared/anchors';
 import { bundledPanel } from '@shared/bundledPlugins';
 import type { PanelImportance } from '@shared/bundledTypes';
@@ -38,3 +40,8 @@ export const MOVABLE_PANELS: ReadonlySet<PanelId> = new Set(['chat', 'bookmarks'
 
 /** Built-in panels no preset shows; added from a panel header's menu (Add … below). */
 export const OPTIONAL_PANELS: readonly PanelId[] = ['bookmarks', 'search'];
+
+/** Only a visible server channel in the Archive replaces the generic Chat title. */
+export function archiveRoom(source: ChatSource, channel?: { kind: number; name: string; guildName: string }) {
+  return source === 'archive' && channel?.name && !DM_CHANNEL_TYPES.has(channel.kind) ? channel : undefined;
+}

@@ -91,7 +91,7 @@ export function ChannelsPanel() {
 function ModeSwitch() {
   return (
     <div class={styles.modeBand}>
-      <SegGroup role="radiogroup" ariaLabel="Sidebar lists" class={styles.modeGroup} value={sidebarMode()} onChange={(v: SidebarMode) => setSidebarMode(v)}>
+      <SegGroup role="radiogroup" ariaLabel="Sidebar lists" class={`cp-archive-switch ${styles.modeGroup}`} value={sidebarMode()} onChange={(v: SidebarMode) => setSidebarMode(v)}>
         <SegButton value="servers" label="Servers" size="sm" class={styles.modeSegment} />
         <SegButton value="dms" label="DMs" size="sm" class={styles.modeSegment} ariaLabel={unreadDms() ? `DMs, ${unreadDms()} unread` : 'DMs'}>
           DMs
@@ -158,6 +158,7 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
   const folded = () => (foldable() && !threadsShown(c().id) ? unseenInThreads(c().id) : { newCount: 0, mentionCount: 0 });
   const mentions = (): number => c().mentionCount + folded().mentionCount;
   const fold = (e: MouseEvent | KeyboardEvent): boolean => foldable() && foldGesture(e, c().id);
+  const countTitle = () => `${c().newCount} new since you last opened it · ${c().messageCount} archived`;
   const mentionsTitle = (): string =>
     `${mentions()} mentioning you since you last opened it${folded().mentionCount > 0 ? `, ${folded().mentionCount} in its threads` : ''}. Click to search messages that ping you here.`;
   // A row holding a second button (the @ badge): the name is the row's button, and a click anywhere else opens it too.
@@ -176,7 +177,7 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
           {channelSigil(c())}
         </span>
       </Show>
-      <button type="button" class={styles.channelName} aria-expanded={foldable() ? threadsShown(c().id) : undefined} onKeyDown={fold}>
+      <button type="button" class={styles.channelName} title={!inCompanion && c().newCount === 0 ? countTitle() : undefined} aria-expanded={foldable() ? threadsShown(c().id) : undefined} onKeyDown={fold}>
         {c().name}
       </button>
       <Show when={isPrivateThread(c())}>
@@ -219,7 +220,7 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
       <Show when={folded().newCount > 0}>
         <ThreadsBadge count={folded().newCount} />
       </Show>
-      <span class={styles.count} data-new={c().newCount > 0} title={`${c().newCount} new since you last opened it · ${c().messageCount} archived`}>
+      <span class={styles.count} data-new={c().newCount > 0} title={countTitle()}>
         {c().newCount}
       </span>
     </div>

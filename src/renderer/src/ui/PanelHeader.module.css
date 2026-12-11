@@ -26,6 +26,27 @@
   box-shadow: inset 0 var(--cp-header-stripe-h) 0 var(--cp-section);
 }
 
+/* Desktop Archive headers keep the section hue in the glyph and a light wash. */
+:global(html:not([data-surface='companion'])) .header:is([data-section='channels'], [data-section='chat']) {
+  padding-top: var(--cp-space-2);
+  --cp-header-tile-mix: 0%;
+  --cp-header-icon-mix: 100%;
+  --cp-section-wash-mix: var(--cp-archive-wash);
+  box-shadow: inset 0 var(--cp-border-w) var(--cp-border-subtle), inset 0 calc(-1 * var(--cp-border-w)) var(--cp-border);
+}
+
+.header[data-section='chat']:has(.meta) {
+  padding-left: var(--cp-panel-pad-x);
+}
+
+.header[data-section='chat']:has(.meta) .tile {
+  display: none;
+}
+
+.header[data-section='chat'] .titleGroup:has(.meta) {
+  min-width: var(--cp-header-h);
+}
+
 /* Fixed icon tiles align panel titles and use section colors. Shell menu controls can hide tiles with --cp-header-tile-display. */
 .tile {
   display: var(--cp-header-tile-display, inline-grid);

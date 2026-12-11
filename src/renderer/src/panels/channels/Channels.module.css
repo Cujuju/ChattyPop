@@ -295,3 +295,33 @@
   width: var(--cp-icon-sm);
   height: var(--cp-icon-sm);
 }
+
+:global(html:not([data-surface='companion'])) {
+  .group + .group {
+    margin-top: var(--cp-space-4);
+  }
+
+  .channel[aria-current='true'] {
+    background: var(--cp-archive-selection);
+    box-shadow: var(--cp-archive-edge);
+  }
+
+  .channel:is([aria-current='true'], :has(.count[data-new='true'])) .channelName {
+    color: var(--cp-text-1);
+    font-weight: var(--cp-weight-semibold);
+  }
+
+  .count[data-new='false'] {
+    display: none;
+  }
+
+  .count[data-new='true'] {
+    min-width: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--cp-accent-hover);
+    font-size: var(--cp-text-xs);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+}
