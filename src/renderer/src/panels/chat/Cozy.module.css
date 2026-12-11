@@ -9,6 +9,12 @@
   border-bottom: 0;
 }
 
+:where(:global(html:not([data-surface='companion']) [data-archive-density='cozy'])) .row[data-density='cozy'] {
+  --row-pad-top: var(--cp-archive-group-gap);
+  --cp-message-part-gap: var(--cp-space-3);
+  --cp-message-leading: var(--cp-archive-leading);
+}
+
 /* Continuation: tight to the message above, same gutter width so text stays aligned. */
 .row[data-density='cozy'][data-grouped='true'] {
   --row-pad-top: var(--cp-space-1);

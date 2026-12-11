@@ -225,7 +225,7 @@
 .reactions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--cp-space-2);
+  gap: var(--cp-message-part-gap, var(--cp-space-2));
 }
 
 /* The pill's hover and long-press target (ReactionTip). */

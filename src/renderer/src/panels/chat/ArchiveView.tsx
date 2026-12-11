@@ -207,7 +207,18 @@ export function ArchiveView() {
     const reading = watchArchive(lookable, seenNewest, inCompanion);
     acknowledged = reading.acknowledged;
     acknowledge = reading.acknowledge;
-    if (!inCompanion) keepArchivePlace(lookable);
+    if (!inCompanion) {
+      keepArchivePlace(lookable);
+      // Moving between displays can change border snapping without resizing the tile.
+      const [scale, setScale] = createSignal(devicePixelRatio);
+      createEffect(() => {
+        root.style.setProperty('--cp-device-pixel', `${1 / scale()}px`);
+        const query = matchMedia(`(resolution: ${scale()}dppx)`);
+        const changed = () => setScale(devicePixelRatio);
+        query.addEventListener('change', changed);
+        onCleanup(() => query.removeEventListener('change', changed));
+      });
+    }
     // After the rows are drawn, measured or moved (startOf tracks every re-layout; shift translates them): positions
     // are read from the page.
     createEffect(() => {
@@ -234,6 +245,7 @@ export function ArchiveView() {
     <div
       ref={root}
       class={styles.root}
+      data-archive-density={archiveDensity()}
       data-dropping={dropping()}
       data-jump={!log.following()}
       data-sheet-held={sheetHeld()}

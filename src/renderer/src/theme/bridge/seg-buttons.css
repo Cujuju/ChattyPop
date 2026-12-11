@@ -70,3 +70,20 @@
   padding-inline: var(--cp-space-5);
   font-size: var(--cp-control-text);
 }
+
+/* Archive switches: the track border alone separates the two concentric corners. */
+:root:not([data-surface='companion']) .csb-group.cp-archive-switch {
+  --cp-seg-track-w: calc(var(--cp-radius-md) - var(--seg-radius));
+  padding: 0;
+  background: var(--cp-archive-track);
+  box-shadow: var(--cp-archive-track-shadow);
+}
+
+:root:not([data-surface='companion']) .cp-archive-switch > .csb-btn-sm {
+  height: calc(var(--cp-btn-h-sm) - 2 * var(--cp-seg-track-w));
+}
+
+:root:not([data-surface='companion']) .cp-archive-switch > [aria-checked='true'] {
+  background: var(--cp-archive-segment);
+  box-shadow: var(--cp-archive-edge);
+}

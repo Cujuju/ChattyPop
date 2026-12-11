@@ -30,3 +30,14 @@
   min-height: 0;
   background: var(--cp-surface-1);
 }
+
+.room {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hash {
+  color: var(--cp-section);
+}

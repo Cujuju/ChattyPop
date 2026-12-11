@@ -232,8 +232,9 @@
   --cp-composer-h: 56px; /* the message box at one line, Discord's: its 22px line with 17px above and below, its edge included */
   --cp-stroke-w: 1.5px; /* the gradient edge (cp-stroke): a hairline that still reads as colour */
   --cp-composer-radius: 16px; /* the box's corners: rounder than a popover, short of a pill, so a multi-line box still reads as a box */
-  --cp-composer-send-inset: calc((var(--cp-composer-h) - var(--cp-composer-send)) / 2 - var(--cp-stroke-w)); /* Send's gap to the box's edge, the same on every side: what centres it in a one-line box, inside the stroke */
-  --cp-composer-send-radius: calc(var(--cp-composer-radius) - var(--cp-composer-send-inset) - var(--cp-stroke-w)); /* Send's corners concentric with the box's outer edge: its radius less Send's distance from it (the inset inside the stroke, plus the stroke) */
+  --cp-composer-send-gap: calc((var(--cp-composer-h) - var(--cp-composer-send)) / 2);
+  --cp-composer-send-inset: calc(var(--cp-composer-send-gap) - var(--cp-stroke-w)); /* Send's gap to the box's edge, the same on every side: what centres it in a one-line box, inside the stroke */
+  --cp-composer-send-radius: calc(var(--cp-composer-radius) - var(--cp-composer-send-gap)); /* concentric with the outside of the box */
   --cp-composer-btn: var(--cp-thumb-btn); /* attach / GIF / sticker / emoji; the phone shows attach and emoji only */
   --cp-composer-icon: var(--cp-thumb-icon);
   --cp-composer-send: 32px; /* Discord desktop's composer button (its live client, 2026-10-06): 12px from a one-line box's edges; the phone takes Discord iOS's (phone.css) */

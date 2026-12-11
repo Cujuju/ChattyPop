@@ -188,7 +188,7 @@
 .cp-stroke:is(:hover, :focus-visible) {
   border: var(--cp-stroke-w) solid transparent;
   background:
-    linear-gradient(var(--cp-stroke-fill), var(--cp-stroke-fill)) padding-box,
+    var(--cp-stroke-paint, linear-gradient(var(--cp-stroke-fill), var(--cp-stroke-fill))) padding-box,
     linear-gradient(
         90deg,
         color-mix(in srgb, var(--cp-accent) var(--cp-stroke-idle-mix), var(--cp-stroke-fill)),
@@ -199,6 +199,6 @@
 
 .cp-stroke:focus-within {
   background:
-    linear-gradient(var(--cp-stroke-fill), var(--cp-stroke-fill)) padding-box,
+    var(--cp-stroke-paint, linear-gradient(var(--cp-stroke-fill), var(--cp-stroke-fill))) padding-box,
     var(--cp-stroke) border-box;
 }

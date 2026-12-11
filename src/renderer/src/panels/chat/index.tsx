@@ -5,6 +5,9 @@ import { archiveChannelId } from '@/state/archive';
 import { showArchive, showLive } from '@/state/shownChannel';
 import { selecting, startSelecting, stopSelecting } from '@/state/messageSelection';
 import { overlayOpen } from '@/state/overlay';
+import { archivedChannelById } from '@/state/directory';
+import { useTile } from '@/layout/tileContext';
+import { archiveRoom } from '@/panels/titles';
 import { onServerScreen } from '@/state/ui';
 import { ArchiveView } from './ArchiveView';
 import { DiscordSignIn } from './DiscordSignIn';
@@ -15,10 +18,17 @@ import styles from './Chat.module.css';
 export function ChatPanel() {
   /** Off the server's screen, a signed-out server's Discord is signed in from here (or the archive read as is). */
   const signingIn = (): boolean => !onServerScreen && ((discordSession() === 'signed-out' && !signInDismissed()) || relayRunning());
+  const tile = useTile();
+  // Tabs and separate windows supply their own titles.
+  const room = () => tile && !tile.tabs() && !signingIn() ? archiveRoom(chatSource(), archivedChannelById(archiveChannelId() ?? '')) : undefined;
   return (
     // Structural geometry only: the live slot must take all remaining height (the native view is sized to it).
     <section class={styles.root} aria-label="Chat" style={{ display: 'grid', 'grid-template-rows': 'auto minmax(0, 1fr)' }}>
-      <PanelHeader section="chat" title="Chat">
+      <PanelHeader
+        section="chat"
+        title={<Show when={room()} fallback="Chat">{(channel) => <span class={styles.room}><span class={styles.hash}>#</span>{channel().name}</span>}</Show>}
+        meta={room()?.guildName}
+      >
         <div class={hs.actions}>
           <Show when={chatSource() === 'live'}>
             <SidebarToggles />
@@ -30,7 +40,7 @@ export function ChatPanel() {
           </Show>
           {/* Off the server's screen (a remote desktop) there is no live client to switch to. */}
           <Show when={onServerScreen}>
-            <SegGroup role="radiogroup" ariaLabel="Chat source" value={chatSource()} onChange={(v: ChatSource) => (v === 'archive' ? showArchive() : showLive())}>
+            <SegGroup class="cp-archive-switch" role="radiogroup" ariaLabel="Chat source" value={chatSource()} onChange={(v: ChatSource) => (v === 'archive' ? showArchive() : showLive())}>
               <SegButton value="archive" label="Archive" size="sm" />
               <SegButton value="live" label="Live" size="sm" class={styles.live} />
             </SegGroup>

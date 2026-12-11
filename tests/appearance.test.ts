@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { panelIdentity } from '../src/renderer/src/panels/titles';
+import { archiveRoom, panelIdentity } from '../src/renderer/src/panels/titles';
+import { DM_CHANNEL_TYPE, GROUP_DM_CHANNEL_TYPE, GUILD_TEXT_CHANNEL_TYPE } from '../src/shared/discord';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_THEME_IDS, DEFAULT_APPEARANCE_SETTINGS, DEFAULT_CUSTOM_THEME, builtInTheme, normalizeAppearanceSettings, normalizeCustomTheme } from '../src/shared/settings';
@@ -29,6 +30,29 @@ describe('appearance settings', () => {
     expect(normalizeCustomTheme({ colors: ['#ffffff'] }).colors).toEqual(DEFAULT_CUSTOM_THEME.colors);
     expect(builtInTheme({ theme: 'custom', custom })).toBe('daylight');
     expect(builtInTheme({ theme: 'tide', custom })).toBe('tide');
+  });
+
+  it('names only visible Archive server channels, never a DM, missing selection or stale Live selection', () => {
+    const room = { kind: GUILD_TEXT_CHANNEL_TYPE, name: 'general', guildName: 'Studio' };
+    expect(archiveRoom('archive', room)).toEqual(room);
+    expect(archiveRoom('live', room)).toBeUndefined();
+    expect(archiveRoom('archive', undefined)).toBeUndefined();
+    for (const kind of [DM_CHANNEL_TYPE, GROUP_DM_CHANNEL_TYPE]) expect(archiveRoom('archive', { ...room, kind })).toBeUndefined();
+  });
+
+  it('insets Archive segments by the radius difference, with no extra track padding', () => {
+    const bridge = read('bridge/seg-buttons.css');
+    const track = bridge.match(/\.csb-group\.cp-archive-switch\s*\{([^}]+)\}/)?.[1];
+    expect(track).toContain('--cp-seg-track-w: calc(var(--cp-radius-md) - var(--seg-radius))');
+    expect(track).toContain('padding: 0;');
+    expect(bridge).toContain('height: calc(var(--cp-btn-h-sm) - 2 * var(--cp-seg-track-w))');
+  });
+
+  it('derives Send radius and inset from the same outside gap, accounting for the rendered stroke', () => {
+    const sizes = read('sizes.css');
+    expect(sizes).toContain('--cp-composer-send-gap: calc((var(--cp-composer-h) - var(--cp-composer-send)) / 2)');
+    expect(sizes).toContain('--cp-composer-send-radius: calc(var(--cp-composer-radius) - var(--cp-composer-send-gap))');
+    expect(read('look/messageBox.module.css')).toContain('--cp-composer-send-inset: calc(var(--cp-composer-send-gap) - var(--cp-stroke-w))');
   });
 
   it('a panel carries its own id as its colour key, so plugin panels sharing a section colour one by one', () => {

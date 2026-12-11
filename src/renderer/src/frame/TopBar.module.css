@@ -121,16 +121,14 @@
   cursor: grabbing;
 }
 
-/* In the current layout: a section-coloured bar under the tile. */
-.panelButton[data-placed='true']::after {
-  content: '';
-  position: absolute;
-  right: var(--cp-space-3);
-  bottom: 0;
-  left: var(--cp-space-3);
-  height: var(--cp-space-1);
-  border-radius: var(--cp-radius-xs);
-  background: var(--cp-section);
+/* Only placed panels keep their tinted tile. */
+.panelButton[data-placed='false'] {
+  --cp-header-tile-mix: 0%;
+  --cp-header-icon-mix: 100%;
+}
+
+.panelButton[data-placed='true'] > span:first-child {
+  box-shadow: var(--cp-archive-edge);
 }
 
 /* Icon button: muted at rest, lit on hover. */

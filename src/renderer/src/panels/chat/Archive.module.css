@@ -13,6 +13,7 @@
 /* Measured footer height clears log overlays and virtual-log end padding. Recommitted row layout prevents keyboard/composer changes obscuring content on iOS. */
 .root {
   --cp-log-overlay-inset: var(--cp-composer-box-h, 0px);
+  --cp-archive-stroke: max(var(--cp-device-pixel), round(down, var(--cp-stroke-w), var(--cp-device-pixel)));
   /* The footer's side insets, which line its items up; a log overlay over the box reads them too. */
   --cp-composer-inset-left: var(--cp-panel-pad-x);
   --cp-composer-inset-right: var(--cp-panel-pad-x);
