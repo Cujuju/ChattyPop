@@ -25,7 +25,7 @@ function narrowText(n: RuleNarrow): string {
 }
 
 /** The ways the rule matches (any one is enough), else what the narrowing alone takes; empty when neither. */
-function conditionsText(m: RuleMatch, n: RuleNarrow): string {
+export function conditionsText(m: RuleMatch, n: RuleNarrow): string {
   const ways = m
     .map((p) => kindView('match', p.type)?.summary(p.config))
     .filter(Boolean)

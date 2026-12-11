@@ -20,35 +20,18 @@ function NeedsSwitch(props: { feature: HostJevFeature }) {
     </Show>
   );
 }
-function TextEditor(props: KindProps<TextConfig | undefined>) {
+// Each editor edits a match the If step added (kind.create()); the step's field removes it.
+function TextEditor(props: KindProps<TextConfig>) {
   return (
-    <Show
-      when={props.config}
-      fallback={
-        <button type="button" class={styles.addChip} onClick={() => props.onChange({ pattern: '', spec: null })}>
-          + Words or phrases
-        </button>
-      }
-    >
-      {(text) => (
-        <>
-          <PatternBuilder
-            value={text()}
-            onChange={props.onChange}
-            where={props.spec?.gates ?? {}}
-            contains={
-              (props.spec?.narrow.find((p) => p.type === 'contains')?.config as ContentKind[] | undefined) ?? null
-            }
-          />
-          <button type="button" class={styles.quietButton} onClick={() => props.onChange(undefined)}>
-            Remove keywords
-          </button>
-        </>
-      )}
-    </Show>
+    <PatternBuilder
+      value={props.config}
+      onChange={props.onChange}
+      where={props.spec?.gates ?? {}}
+      contains={(props.spec?.narrow.find((p) => p.type === 'contains')?.config as ContentKind[] | undefined) ?? null}
+    />
   );
 }
-function MeaningEditor(props: KindProps<string | undefined>) {
+function MeaningEditor(props: KindProps<string>) {
   return (
     <>
       <textarea
@@ -56,27 +39,24 @@ function MeaningEditor(props: KindProps<string | undefined>) {
         class={styles.textarea}
         rows={2}
         placeholder="e.g. a keyboard group buy opening or closing"
-        value={props.config ?? ''}
-        onInput={(e) => props.onChange(e.currentTarget.value.trim() ? e.currentTarget.value : undefined)}
+        value={props.config}
+        onInput={(e) => props.onChange(e.currentTarget.value)}
       />
-      <Show when={props.config}>
-        <NeedsSwitch feature="topicMeaning" />
-      </Show>
+      <NeedsSwitch feature="topicMeaning" />
     </>
   );
 }
-function JevEditor(props: KindProps<CustomJevQuestion | undefined>) {
+function JevEditor(props: KindProps<CustomJevQuestion>) {
   return (
     <>
       <JevQuestionField
-        value={props.config ?? null}
+        value={props.config}
         wording={JEV_WORDING}
         legendHidden
-        onChange={(q) => props.onChange(q ?? undefined)}
+        optional={false}
+        onChange={(q) => q && props.onChange(q)}
       />
-      <Show when={props.config}>
-        <NeedsSwitch feature="ruleQuestions" />
-      </Show>
+      <NeedsSwitch feature="ruleQuestions" />
     </>
   );
 }
