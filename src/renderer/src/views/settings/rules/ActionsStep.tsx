@@ -2,7 +2,7 @@
 import { coverageText } from '@/plugins/presentation';
 import { Index, Show, createSignal } from 'solid-js';
 import { ruleKinds } from '@shared/ruleKinds';
-import { actionInfo, recordedKind, type RuleAction, type RuleSpec } from '@shared/rules';
+import { actionInfo, actionsText, recordedKind, type RuleAction, type RuleSpec } from '@shared/rules';
 import { newRuleAction } from '@shared/ruleSpec';
 import { timedCoverText, type TimedTrigger } from '@shared/ruleTime';
 import { kindOffered } from '@/plugins/slots';
@@ -59,7 +59,7 @@ export function ActionsStep(props: {
   };
 
   return (
-    <Step title="Then">
+    <Step title="Then" summary={actionsText(props.spec.actions)}>
       {/* Position-based action rows preserve focus during edits. */}
       <Index each={props.spec.actions}>
         {(a, i) => (

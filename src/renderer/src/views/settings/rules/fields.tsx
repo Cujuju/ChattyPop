@@ -1,22 +1,73 @@
-import { For, Show, type JSX } from 'solid-js';
+import { For, Show, createSignal, createUniqueId, type JSX } from 'solid-js';
 import type { Rule } from '@shared/rules';
 import { ruleSwitchLocked } from '@/state/rules';
+import { Icon } from '@/ui/icons';
 import { Switch } from '@/ui/Switch';
 import styles from './Rules.module.css';
 
-/** A section of the rule page: a title (with an optional muted note), then its card(s). */
-export function Step(props: { title: string; note?: string; children: JSX.Element }) {
+/**
+ * A section of the rule page: a title that collapses it, then its card(s). `note` shows beside the title;
+ * `summary`, while collapsed, says what the section holds. Collapsed content stays mounted, keeping its state.
+ */
+export function Step(props: { title: string; note?: string; summary?: string; children: JSX.Element }) {
+  const [open, setOpen] = createSignal(true);
+  const bodyId = createUniqueId();
+  const note = (): string | undefined => (open() ? props.note : (props.summary ?? props.note));
   return (
-    <section class={styles.step} aria-label={props.title}>
+    <section class={styles.step} aria-label={props.title} data-open={open()}>
       <div class={styles.stepHead}>
-        <h3 class={styles.stepTitle}>{props.title}</h3>
-        <Show when={props.note}>
-          <span class={styles.stepSum}>{props.note}</span>
+        <h3 class={styles.stepTitle}>
+          <button type="button" class={styles.stepToggle} aria-expanded={open()} aria-controls={bodyId} onClick={() => setOpen(!open())}>
+            <span class="cp-chevron" aria-hidden="true" />
+            {props.title}
+          </button>
+        </h3>
+        <Show when={note()}>
+          <span class={styles.stepSum}>{note()}</span>
         </Show>
       </div>
-      {props.children}
+      <div id={bodyId} class={styles.stepBody} hidden={!open()}>
+        {props.children}
+      </div>
     </section>
   );
+}
+
+/** An option a step offers but doesn't show until added. */
+export interface AddOn {
+  label: string;
+  hint?: string;
+  onAdd: () => void;
+}
+
+/** A card's last band: a `+` button per option not added yet. Renders nothing when all are added. */
+export function AddOns(props: { items: AddOn[]; note?: JSX.Element }) {
+  return (
+    <Show when={props.items.length || props.note}>
+      <div class={styles.addOns}>
+        <For each={props.items}>
+          {(it) => (
+            <button type="button" class={styles.addChip} title={it.hint} onClick={() => it.onAdd()}>
+              + {it.label}
+            </button>
+          )}
+        </For>
+        <Show when={props.note}>
+          <span class={styles.meta}>{props.note}</span>
+        </Show>
+      </div>
+    </Show>
+  );
+}
+
+/** Options added but not filled in yet: shown though their value is still empty. Keys are a step's own names. */
+export function createAdded() {
+  const [keys, setKeys] = createSignal<ReadonlySet<string>>(new Set());
+  return {
+    has: (key: string): boolean => keys().has(key),
+    add: (key: string): void => void setKeys(new Set([...keys(), key])),
+    drop: (key: string): void => void setKeys(new Set([...keys()].filter((k) => k !== key))),
+  };
 }
 
 /** A rule's on/off switch; locked rules say why. */
@@ -33,8 +84,19 @@ export function RuleSwitch(props: { rule: Rule | null; checked: boolean; disable
   );
 }
 
-/** A labelled row in a step's card: the label column, then the controls and an optional hint under them. */
-export function Field(props: { label: JSX.Element; hint?: JSX.Element; for?: string; tone?: 'narrow'; children: JSX.Element }) {
+/**
+ * A labelled row in a step's card: the label column, then the controls and an optional hint under them.
+ * `onRemove` adds a remove button; `removeLabel` names it for assistive tech.
+ */
+export function Field(props: {
+  label: JSX.Element;
+  hint?: JSX.Element;
+  for?: string;
+  tone?: 'narrow';
+  onRemove?: () => void;
+  removeLabel?: string;
+  children: JSX.Element;
+}) {
   return (
     <div class={styles.field} data-tone={props.tone}>
       <Show when={props.for} fallback={<div class={styles.fieldLabel}>{props.label}</div>}>
@@ -48,6 +110,19 @@ export function Field(props: { label: JSX.Element; hint?: JSX.Element; for?: str
           <p class={styles.hint}>{props.hint}</p>
         </Show>
       </div>
+      <Show when={props.onRemove}>
+        {(remove) => (
+          <button
+            type="button"
+            class={styles.fieldRemove}
+            aria-label={props.removeLabel ?? 'Remove'}
+            title="Remove"
+            onClick={() => remove()()}
+          >
+            <Icon name="close" />
+          </button>
+        )}
+      </Show>
     </div>
   );
 }

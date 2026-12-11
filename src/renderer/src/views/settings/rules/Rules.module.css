@@ -275,6 +275,43 @@
   white-space: nowrap;
 }
 
+/* The title is the collapse control; it keeps the title's type. */
+.stepToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cp-space-3);
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.stepToggle:hover {
+  color: var(--cp-text-1);
+}
+
+.stepToggle > :global(.cp-chevron) {
+  transform: var(--cp-chevron-closed);
+}
+
+.step[data-open='true'] .stepToggle > :global(.cp-chevron) {
+  transform: var(--cp-chevron-open);
+}
+
+.stepBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-4);
+}
+
+.stepBody[hidden] {
+  display: none;
+}
+
 .card {
   border: var(--cp-border-w) solid var(--cp-border);
   border-radius: var(--cp-radius-md);
@@ -315,6 +352,50 @@
   flex-direction: column;
   gap: var(--cp-space-3);
   min-width: 0;
+}
+
+/* Clears an added option; always shown, since touch screens have no hover. */
+.fieldRemove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--cp-btn-h-sm);
+  height: var(--cp-btn-h-sm);
+  border: none;
+  border-radius: var(--cp-radius-sm);
+  background: none;
+  color: var(--cp-text-muted);
+  cursor: pointer;
+}
+
+.fieldRemove:hover {
+  background: var(--cp-surface-hover);
+  color: var(--cp-text-1);
+}
+
+.fieldRemove > svg {
+  width: var(--cp-icon-md);
+  height: var(--cp-icon-md);
+}
+
+/* A line in a card with no field to sit in, inset like the fields. */
+.cardNote {
+  padding: var(--cp-space-5) var(--cp-space-7) 0;
+}
+
+/* A card's last band of options to add, inset like its fields. */
+.addOns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cp-space-3);
+  padding: var(--cp-space-5) var(--cp-space-7);
+}
+
+.field + .addOns,
+.or + .addOns {
+  border-top: var(--cp-border-w) dashed var(--cp-border-subtle);
 }
 
 /* Marks a field Jev answers. */
@@ -387,20 +468,6 @@
   color: var(--cp-danger);
   font-size: var(--cp-text-xs);
   line-height: var(--cp-leading-relaxed);
-}
-
-.quietButton {
-  align-self: flex-start;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--cp-text-muted);
-  font-size: var(--cp-text-2xs);
-  cursor: pointer;
-}
-
-.quietButton:hover {
-  color: var(--cp-text-1);
 }
 
 /* ---- Chips and pickers ---- */
@@ -784,9 +851,17 @@
   }
 
   .field {
+    position: relative;
     flex-direction: column;
     align-items: stretch;
     gap: var(--cp-space-3);
+  }
+
+  /* Stacked, the label's row has room: the remove button sits at its end. */
+  .fieldRemove {
+    position: absolute;
+    top: var(--cp-space-4);
+    right: var(--cp-space-5);
   }
 }
 
