@@ -4,6 +4,7 @@ import { embedMediaReplacesLink } from '@shared/chatSettings';
 import { coverageText } from '@/plugins/presentation';
 import { discordChatSettings, spoilersShownIn } from '@/state/chatSettings';
 import { channelById } from '@/state/directory';
+import { DM_GUILD_ID } from '@shared/discord';
 import { messageLink } from '@/state/messageActions';
 import { pluginPresents } from '@/state/plugins';
 import { clockTime as time } from '@/ui/format';
@@ -58,7 +59,7 @@ export function MessageBody(props: { message: ArchiveMessage; editing: boolean }
             </span>
           </Show>
           <Show when={m().prunedAt}>{(at) => <p class={styles.deletedNote}>Text removed {time(at())} by text retention · {coverageText().covered}</p>}</Show>
-          <Show when={!props.editing} fallback={<MessageEditor />}>
+          <Show when={!props.editing} fallback={<MessageEditor guildId={channelById(m().channelId)?.guildId ?? DM_GUILD_ID} />}>
             <Show when={m().content && !textIsShownLink()}>
               <p class={styles.content}>
                 <Markdown text={m().content} mentions={m().mentions} jumbo={isEmojiOnly(m().content, MAX_JUMBO_EMOJI)} />
