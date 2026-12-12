@@ -40,7 +40,7 @@ export function ChatPanel() {
           </Show>
           {/* Off the server's screen (a remote desktop) there is no live client to switch to. */}
           <Show when={onServerScreen}>
-            <SegGroup class="cp-archive-switch" role="radiogroup" ariaLabel="Chat source" value={chatSource()} onChange={(v: ChatSource) => (v === 'archive' ? showArchive() : showLive())}>
+            <SegGroup role="radiogroup" ariaLabel="Chat source" value={chatSource()} onChange={(v: ChatSource) => (v === 'archive' ? showArchive() : showLive())}>
               <SegButton value="archive" label="Archive" size="sm" />
               <SegButton value="live" label="Live" size="sm" class={styles.live} />
             </SegGroup>

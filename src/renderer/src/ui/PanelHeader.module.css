@@ -20,19 +20,10 @@
     var(--cp-header-inset);
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--cp-section) var(--cp-section-wash-mix), var(--cp-header-band)),
+    color-mix(in srgb, var(--cp-section) var(--cp-header-wash-mix), var(--cp-header-band)),
     color-mix(in srgb, var(--cp-section) var(--cp-header-wash-end-mix), var(--cp-header-band)) var(--cp-section-wash-stop)
   );
-  box-shadow: inset 0 var(--cp-header-stripe-h) 0 var(--cp-section);
-}
-
-/* Desktop Archive headers keep the section hue in the glyph and a light wash. */
-:global(html:not([data-surface='companion'])) .header:is([data-section='channels'], [data-section='chat']) {
-  padding-top: var(--cp-space-2);
-  --cp-header-tile-mix: 0%;
-  --cp-header-icon-mix: 100%;
-  --cp-section-wash-mix: var(--cp-archive-wash);
-  box-shadow: inset 0 var(--cp-border-w) var(--cp-border-subtle), inset 0 calc(-1 * var(--cp-border-w)) var(--cp-border);
+  box-shadow: inset 0 var(--cp-header-stripe-h) 0 var(--cp-section), var(--cp-header-lines);
 }
 
 .header[data-section='chat']:has(.meta) {

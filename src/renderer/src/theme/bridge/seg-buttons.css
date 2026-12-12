@@ -16,6 +16,7 @@
   --seg-focus-ring-offset: var(--cp-focus-ring-offset-inset);
   --seg-radius: var(--cp-radius-sm);
   --cp-seg-track-w: var(--cp-border-w); /* the track's edge; a group wearing cp-stroke sets it to the stroke's */
+  --cp-seg-pad: var(--cp-space-1); /* the track's inner padding round its buttons */
 }
 
 /* Track: one bordered container; the package draws connected bordered buttons instead. The button heights below subtract
@@ -23,7 +24,7 @@
 .csb-group {
   align-items: center;
   gap: var(--cp-space-1);
-  padding: var(--cp-space-1);
+  padding: var(--cp-seg-pad);
   border: var(--cp-seg-track-w) solid var(--cp-border-subtle);
   border-radius: var(--cp-radius-md);
   background: var(--cp-surface-1);
@@ -54,36 +55,33 @@
 
 /* Size steps in tokens; the package hard-codes rem padding and 10px text. Heights exclude the track's padding and border, so the whole group matches the token. */
 :root .csb-btn-xs {
-  height: calc(var(--cp-chip-h) - 2 * var(--cp-space-1) - 2 * var(--cp-seg-track-w));
+  height: calc(var(--cp-chip-h) - 2 * var(--cp-seg-pad) - 2 * var(--cp-seg-track-w));
   padding-inline: var(--cp-space-3);
   font-size: var(--cp-control-text);
 }
 
 :root .csb-btn-sm {
-  height: calc(var(--cp-btn-h-sm) - 2 * var(--cp-space-1) - 2 * var(--cp-seg-track-w));
+  height: calc(var(--cp-btn-h-sm) - 2 * var(--cp-seg-pad) - 2 * var(--cp-seg-track-w));
   padding-inline: var(--cp-space-4);
   font-size: var(--cp-control-text);
 }
 
 :root .csb-btn-md {
-  height: calc(var(--cp-btn-h) - 2 * var(--cp-space-1) - 2 * var(--cp-seg-track-w));
+  height: calc(var(--cp-btn-h) - 2 * var(--cp-seg-pad) - 2 * var(--cp-seg-track-w));
   padding-inline: var(--cp-space-5);
   font-size: var(--cp-control-text);
 }
 
-/* Archive switches: the track border alone separates the two concentric corners. */
-:root:not([data-surface='companion']) .csb-group.cp-archive-switch {
+/* Desktop: a recessed track whose border alone separates the two concentric corners, and a lit selected segment.
+   A cp-stroke group keeps its stroke and padding. */
+:root:not([data-surface='companion']) .csb-group:not(.cp-stroke) {
   --cp-seg-track-w: calc(var(--cp-radius-md) - var(--seg-radius));
-  padding: 0;
-  background: var(--cp-archive-track);
-  box-shadow: var(--cp-archive-track-shadow);
+  --cp-seg-pad: 0px;
+  background: var(--cp-seg-track-bg);
+  box-shadow: var(--cp-seg-track-shadow);
 }
 
-:root:not([data-surface='companion']) .cp-archive-switch > .csb-btn-sm {
-  height: calc(var(--cp-btn-h-sm) - 2 * var(--cp-seg-track-w));
-}
-
-:root:not([data-surface='companion']) .cp-archive-switch > [aria-checked='true'] {
-  background: var(--cp-archive-segment);
-  box-shadow: var(--cp-archive-edge);
+:root:not([data-surface='companion']) .csb-group:not(.cp-stroke) .csb-btn:is([aria-checked='true'], [aria-pressed='true']) {
+  background: var(--cp-seg-selected-bg);
+  box-shadow: var(--cp-raised-edge);
 }

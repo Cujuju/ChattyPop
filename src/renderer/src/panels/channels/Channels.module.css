@@ -303,7 +303,7 @@
 
   .channel[aria-current='true'] {
     background: var(--cp-archive-selection);
-    box-shadow: var(--cp-archive-edge);
+    box-shadow: var(--cp-raised-edge);
   }
 
   .channel:is([aria-current='true'], :has(.count[data-new='true'])) .channelName {
