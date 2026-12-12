@@ -184,10 +184,13 @@ const ARGUMENTS = /\((?:[^()]|\([^()]*\))*\)/g;
 
 const MATCHES_ANY = /:(?:is|where)(\((?:[^()]|\([^()]*\))*\))/g;
 
-/** `compound` names a class, id or attribute of its own, or in every branch of an :is()/:where(); :not() and :has() don't count. */
+/** The last compound of a complex selector: what it matches. */
+const subjectOf = (complex: string): string => splitTopLevel(complex.trim(), (ch) => COMBINATOR.test(ch)).filter(Boolean).pop() ?? '';
+
+/** `compound` names a class, id or attribute of its own, or every :is()/:where() branch's subject does; :not() and :has() don't count. */
 const keyed = (compound: string): boolean =>
   KEYED.test(compound.replace(ARGUMENTS, '')) ||
-  [...compound.matchAll(MATCHES_ANY)].some((m) => splitTopLevel(m[1]!.slice(1, -1), (ch) => ch === ',').every((branch) => keyed(branch.trim())));
+  [...compound.matchAll(MATCHES_ANY)].some((m) => splitTopLevel(m[1]!.slice(1, -1), (ch) => ch === ',').every((branch) => keyed(subjectOf(branch))));
 
 /**
  * Selectors of `selector` (a declaration's, see `declarations`) with a :has() left of a subject keyed by no class, id or

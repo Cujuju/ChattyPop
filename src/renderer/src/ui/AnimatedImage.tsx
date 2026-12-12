@@ -59,6 +59,9 @@ export function AnimatedImage(props: AnimatedImageProps) {
   );
 }
 
+/** A `whenSeen` that asks for the picture at once: it still shows only once decoded. */
+export const atOnce: NonNullable<AnimatedImageProps['whenSeen']> = (_placeholder, start) => start();
+
 /** A custom emoji's picture shown first: its still, when animated. */
 export const emojiFirstUrl = (emoji: Pick<CustomEmoji, 'id'>): string => emojiUrl({ id: emoji.id, animated: false });
 

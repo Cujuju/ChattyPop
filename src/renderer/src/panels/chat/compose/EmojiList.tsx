@@ -9,7 +9,7 @@ import { directory } from '@/state/directory';
 import { contextMenu, inCompanion, openContextMenu, setContextMenu } from '@/state/ui';
 import { failureNotice } from '@/state/dialogs';
 import { expressionCatalog, favoriteEmojiOf, frequentEmoji, isFavorite, loadUnicodeEmojiData, loaded, recentEmoji, recordEmojiPick, setEmojiFavorite, unicodeEmoji } from '@/state/expressions';
-import { EmojiImage } from '@/ui/AnimatedImage';
+import { EmojiImage, atOnce } from '@/ui/AnimatedImage';
 import { errorText, tokenPx } from '@/ui/format';
 import { GuildIcon } from '@/ui/GuildIcon';
 import { createSeenLoading } from '@/ui/seenLoading';
@@ -231,8 +231,9 @@ export function EmojiList(props: { guildId: string; onPick: OnPick }) {
           <Show when={preview()} fallback={<span class={styles.hint}>Hover an emoji to preview</span>}>
             {(p) => <>
               <div class={styles.previewGlyph}>
-                <Show when={previewCustom()} fallback={<span>{previewUnicode()}</span>}>
-                  {(e) => <EmojiImage class={styles.previewImage} emoji={e()} alt={p().tag} />}
+                {/* Keyed: each emoji waits for its own picture, as the grid's do. */}
+                <Show when={previewCustom()} keyed fallback={<span>{previewUnicode()}</span>}>
+                  {(e) => <EmojiImage class={styles.previewImage} emoji={e} alt={p().tag} whenSeen={atOnce} />}
                 </Show>
               </div>
               <div class={styles.previewText}>

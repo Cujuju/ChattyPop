@@ -83,9 +83,10 @@ describe(':has() selectors stay cheap', () => {
       '.a:has(> .b) > :not(.b)',
       '.a:has(.b) *',
     ]);
-    expect(slowHasSelectors('@media (width > 1px) » .a:has(.b) > :is(img, video), .a:has(.b) > :is(.c, .d), .a:has(.b) > :is(.c, img)')).toEqual([
+    expect(slowHasSelectors('@media (width > 1px) » .a:has(.b) > :is(img, video), .a:has(.b) > :is(.c, .d), .a:has(.b) > :is(.c, img), .a:has(.b) > :is(.c, .d img)')).toEqual([
       '.a:has(.b) > :is(img, video)',
       '.a:has(.b) > :is(.c, img)',
+      '.a:has(.b) > :is(.c, .d img)',
     ]);
     expect(slowHasSelectors('.a[data-on="x > y"] > :not(.b)')).toEqual([]);
   });
