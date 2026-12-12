@@ -1,16 +1,16 @@
 import { onCleanup } from '@plugin-sdk/renderer/containment';
-import { Show, createSignal, onMount } from 'solid-js';
+import { Show, onMount } from 'solid-js';
 import { DM_GUILD_ID } from '@shared/discord';
 import { channelById } from '@/state/directory';
 import { loadExpressions } from '@/state/expressions';
 import { asReaction, closeReactionPicker, react, reactionPicker, type ReactionPickerState } from '@/state/reactions';
 import { inCompanion } from '@/state/ui';
 import { coverOf, setOverlayCover } from '@/state/windows';
-import { dismisses, pullDown } from '@/ui/dragDismiss';
 import { tokenPx } from '@/ui/format';
 import { listen, onPointerDownOutside } from '@/ui/listen';
 import { EmojiList } from './EmojiList';
 import type { EmojiPick } from './EmojiTab';
+import { createSheetDrag } from './sheetDrag';
 import styles from './ReactionPicker.module.css';
 
 const PICKER_COVER = 'reaction-picker';
@@ -53,23 +53,7 @@ function PickerAt(props: { state: ReactionPickerState }) {
     closeReactionPicker();
   });
 
-  // Phone: the handle drags the sheet down; let go far enough and it closes, else it eases back.
-  const [pull, setPull] = createSignal(0);
-  let dragFrom: number | null = null;
-  const onHandleDown = (e: PointerEvent): void => {
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    dragFrom = e.clientY;
-  };
-  const onHandleMove = (e: PointerEvent): void => {
-    if (dragFrom !== null) setPull(pullDown(e.clientY - dragFrom));
-  };
-  const onHandleUp = (e: PointerEvent): void => {
-    if (dragFrom === null) return;
-    dragFrom = null;
-    const pulled = pull();
-    setPull(0);
-    if (dismisses(pulled, e.type === 'pointerup')) closeReactionPicker();
-  };
+  const drag = createSheetDrag(closeReactionPicker);
 
   return (
     <div
@@ -77,11 +61,11 @@ function PickerAt(props: { state: ReactionPickerState }) {
       class={styles.root}
       role="dialog"
       aria-label="Add reaction"
-      data-dragging={pull() > 0}
-      style={pull() ? { translate: `0 ${pull()}px` } : undefined}
+      data-dragging={drag.pull() > 0}
+      style={drag.pull() ? { translate: `0 ${drag.pull()}px` } : undefined}
     >
       <Show when={inCompanion}>
-        <div class={styles.handle} aria-hidden="true" onPointerDown={onHandleDown} onPointerMove={onHandleMove} onPointerUp={onHandleUp} onPointerCancel={onHandleUp} />
+        <div class={styles.handle} aria-hidden="true" {...drag.handle} />
       </Show>
       <EmojiList guildId={guildId} onPick={onPick} />
     </div>

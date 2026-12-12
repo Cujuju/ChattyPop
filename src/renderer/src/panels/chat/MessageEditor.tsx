@@ -1,9 +1,14 @@
-import { Show, onMount } from 'solid-js';
-import type { CustomEmoji } from '@shared/emoji';
+import { Show, createSignal, onMount } from 'solid-js';
+import { customEmojiMarkup, type CustomEmoji } from '@shared/emoji';
 import { cancelEdit, editSession, editText, saveEdit, setEditText } from '@/state/ownMessages';
+import { inCompanion } from '@/state/ui';
+import { look } from '@/theme/look';
 import { createAction } from '@/ui/action';
 import { EmojiTextField, type DraftFieldHandle } from '@/ui/DraftField';
 import { enterSends, enterToSend } from '@/ui/enterToSend';
+import { SolidIcon } from '@/ui/solidIcons';
+import { EmojiPicker } from './compose/EmojiPicker';
+import type { EmojiPick } from './compose/EmojiTab';
 import styles from './MessageEditor.module.css';
 
 /** A sent message holds emoji as Discord markup, not picked :token:s. */
@@ -12,19 +17,30 @@ const NO_PICKED_EMOJI: ReadonlyMap<string, CustomEmoji> = new Map();
 /** The edit session the editor last took focus for. */
 let focusedSession: number | null = null;
 
-/** In-place owner-message editor: desktop Enter saves, Shift+Enter adds lines, Escape cancels; phone Enter adds lines. Stops row gestures to preserve native editing. */
-export function MessageEditor() {
+/**
+ * In-place owner-message editor in the composer's box, with an emoji button and Cancel/Save. Desktop Enter saves, Shift+Enter
+ * adds lines, Escape cancels; phone Enter adds lines. Stops row gestures to preserve native editing.
+ */
+export function MessageEditor(props: { guildId: string }) {
   const action = createAction();
   let input!: DraftFieldHandle;
+  let emojiButton!: HTMLButtonElement;
+  const [picking, setPicking] = createSignal(false);
   const save = (): void => {
     if (!action.busy()) void action.run(saveEdit);
   };
   const enter = enterToSend(save);
-  const onKeyDown = (e: KeyboardEvent): void => {
-    if (enter.onKeyDown(e) || e.key !== 'Escape') return;
+  // On the whole editor, so Escape still cancels with focus on the emoji button, Cancel or Save. An open picker takes its own Escape first.
+  const cancelOnEscape = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
     cancelEdit();
+  };
+  /** Inserts at the caret, replacing any selected text; a pick kept open leaves focus in the picker. */
+  const pick = (p: EmojiPick, keep: boolean): void => {
+    input.replaceText('custom' in p ? customEmojiMarkup(p.custom) : p.unicode, undefined, undefined, !keep);
+    if (!keep) setPicking(false);
   };
   // New edits focus at text end. Virtual-row restoration restores lost focus without scrolling/caret changes or stealing another field’s focus.
   onMount(() => {
@@ -37,31 +53,49 @@ export function MessageEditor() {
   });
 
   return (
-    <div class={styles.root} onContextMenu={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
-      <EmojiTextField
-        ref={(handle) => (input = handle)}
-        class={styles.input}
-        label="Edit message"
-        placeholder=""
-        textKey={String(editSession())}
-        text={editText}
-        setText={setEditText}
-        picked={() => NO_PICKED_EMOJI}
-        disabled={action.busy()}
-        enterkeyhint={enterSends ? 'done' : 'enter'}
-        onKeyDown={onKeyDown}
-        onBeforeInput={enter.onBeforeInput}
-      />
-      <p class={styles.hint}>
-        escape to{' '}
-        <button type="button" class={styles.link} onClick={cancelEdit}>
-          cancel
-        </button>{' '}
-        • {enterSends ? 'enter to ' : ''}
-        <button type="button" class={styles.link} disabled={action.busy()} onClick={save}>
-          save
+    <div class={styles.root} onKeyDown={cancelOnEscape} onContextMenu={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
+      <div class={`cp-stroke ${styles.box} ${look.messageBox}`}>
+        <EmojiTextField
+          ref={(handle) => (input = handle)}
+          class={`${styles.input} ${look.messageField}`}
+          label="Edit message"
+          placeholder=""
+          textKey={String(editSession())}
+          text={editText}
+          setText={setEditText}
+          picked={() => NO_PICKED_EMOJI}
+          disabled={action.busy()}
+          enterkeyhint={enterSends ? 'done' : 'enter'}
+          onKeyDown={enter.onKeyDown}
+          onBeforeInput={enter.onBeforeInput}
+        />
+        <button
+          ref={emojiButton}
+          type="button"
+          class={`${styles.iconButton} ${look.boxButton}`}
+          aria-label="Add emoji"
+          title="Add emoji"
+          aria-pressed={picking()}
+          disabled={action.busy()}
+          onClick={() => setPicking(!picking())}
+        >
+          <SolidIcon name="emoji" />
         </button>
-      </p>
+      </div>
+      <Show when={picking()}>
+        <EmojiPicker anchor={emojiButton} guildId={props.guildId} onPick={pick} onClose={() => setPicking(false)} />
+      </Show>
+      <div class={styles.actions}>
+        <Show when={!inCompanion}>
+          <p class={styles.hint}>escape to cancel • enter to save</p>
+        </Show>
+        <button type="button" class="cp-button" onClick={cancelEdit}>
+          Cancel
+        </button>
+        <button type="button" class="cp-primary" disabled={action.busy()} onClick={save}>
+          Save
+        </button>
+      </div>
       <Show when={action.error()}>
         <p class="cp-error" role="alert">
           {action.error()}
