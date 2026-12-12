@@ -1,5 +1,5 @@
 import { Show, createSignal, onMount } from 'solid-js';
-import type { CustomEmoji } from '@shared/emoji';
+import { customEmojiMarkup, type CustomEmoji } from '@shared/emoji';
 import { cancelEdit, editSession, editText, saveEdit, setEditText } from '@/state/ownMessages';
 import { inCompanion } from '@/state/ui';
 import { look } from '@/theme/look';
@@ -13,9 +13,6 @@ import styles from './MessageEditor.module.css';
 
 /** A sent message holds emoji as Discord markup, not picked :token:s. */
 const NO_PICKED_EMOJI: ReadonlyMap<string, CustomEmoji> = new Map();
-
-/** A picked custom emoji as the Discord markup a sent message holds (CUSTOM_EMOJI). */
-const emojiMarkup = (e: CustomEmoji): string => `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>`;
 
 /** The edit session the editor last took focus for. */
 let focusedSession: number | null = null;
@@ -33,15 +30,16 @@ export function MessageEditor(props: { guildId: string }) {
     if (!action.busy()) void action.run(saveEdit);
   };
   const enter = enterToSend(save);
-  const onKeyDown = (e: KeyboardEvent): void => {
-    if (enter.onKeyDown(e) || e.key !== 'Escape') return;
+  // On the whole editor, so Escape still cancels with focus on the emoji button, Cancel or Save. An open picker takes its own Escape first.
+  const cancelOnEscape = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
     cancelEdit();
   };
   /** Inserts at the caret, replacing any selected text; a pick kept open leaves focus in the picker. */
   const pick = (p: EmojiPick, keep: boolean): void => {
-    input.replaceText('custom' in p ? emojiMarkup(p.custom) : p.unicode, undefined, undefined, !keep);
+    input.replaceText('custom' in p ? customEmojiMarkup(p.custom) : p.unicode, undefined, undefined, !keep);
     if (!keep) setPicking(false);
   };
   // New edits focus at text end. Virtual-row restoration restores lost focus without scrolling/caret changes or stealing another field’s focus.
@@ -55,7 +53,7 @@ export function MessageEditor(props: { guildId: string }) {
   });
 
   return (
-    <div class={styles.root} onContextMenu={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
+    <div class={styles.root} onKeyDown={cancelOnEscape} onContextMenu={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
       <div class={`cp-stroke ${styles.box} ${look.messageBox}`}>
         <EmojiTextField
           ref={(handle) => (input = handle)}
@@ -68,7 +66,7 @@ export function MessageEditor(props: { guildId: string }) {
           picked={() => NO_PICKED_EMOJI}
           disabled={action.busy()}
           enterkeyhint={enterSends ? 'done' : 'enter'}
-          onKeyDown={onKeyDown}
+          onKeyDown={enter.onKeyDown}
           onBeforeInput={enter.onBeforeInput}
         />
         <button
@@ -89,7 +87,7 @@ export function MessageEditor(props: { guildId: string }) {
       </Show>
       <div class={styles.actions}>
         <Show when={!inCompanion}>
-          <p class={styles.hint}>escape to cancel{enterSends ? ' • enter to save' : ''}</p>
+          <p class={styles.hint}>escape to cancel • enter to save</p>
         </Show>
         <button type="button" class="cp-button" onClick={cancelEdit}>
           Cancel

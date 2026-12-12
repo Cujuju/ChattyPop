@@ -3,6 +3,7 @@ import { onCleanup } from '@plugin-sdk/renderer/containment';
 import { createUniqueId, onMount } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { loadExpressions } from '@/state/expressions';
+import { inCompanion } from '@/state/ui';
 import { coverOf, setOverlayCover } from '@/state/windows';
 import { tokenPx } from '@/ui/format';
 import { keepOnScreen } from '@/ui/keepOnScreen';
@@ -22,10 +23,13 @@ export function EmojiPicker(props: {
 }) {
   let root!: HTMLDivElement;
   const cover = `emoji-picker-${createUniqueId()}`;
+  // Desktop: anchored to its button. The phone's sheet is placed by its CSS (ReactionPicker.module.css).
   const place = (): void => {
-    const r = props.anchor.getBoundingClientRect();
-    const gap = tokenPx('--cp-space-4');
-    keepOnScreen(root, r.left, r.bottom + gap, { x: r.right, y: r.top - gap });
+    if (!inCompanion) {
+      const r = props.anchor.getBoundingClientRect();
+      const gap = tokenPx('--cp-space-4');
+      keepOnScreen(root, r.left, r.bottom + gap, { x: r.right, y: r.top - gap });
+    }
     setOverlayCover(cover, coverOf(root));
   };
   onMount(() => {

@@ -1,10 +1,10 @@
 import { For, Show, createMemo } from 'solid-js';
 import type { ArchiveMessage } from '@shared/contract';
 import { embedMediaReplacesLink } from '@shared/chatSettings';
+import { DM_GUILD_ID } from '@shared/discord';
 import { coverageText } from '@/plugins/presentation';
 import { discordChatSettings, spoilersShownIn } from '@/state/chatSettings';
 import { channelById } from '@/state/directory';
-import { DM_GUILD_ID } from '@shared/discord';
 import { messageLink } from '@/state/messageActions';
 import { pluginPresents } from '@/state/plugins';
 import { clockTime as time } from '@/ui/format';
