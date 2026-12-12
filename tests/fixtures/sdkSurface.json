@@ -1,5 +1,5 @@
 {
-  "version": "4.18.0",
+  "version": "4.19.0",
   "modules": {
     "@plugin-sdk/shared": [
       "ACCOUNT_AUTHS",
@@ -1047,6 +1047,8 @@
       "ArchiveChangeKind",
       "ArchiveChangeSet",
       "ArchiveDeps",
+      "ArchiveUnreadProps",
+      "ArchiveUnreadView",
       "AttachmentBarView",
       "AttachmentMenuView",
       "CallOptions",

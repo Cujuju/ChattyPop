@@ -1,4 +1,4 @@
-// The message slots (docs/plugin-architecture.md §3): the Archive view's footer and a hovered message's bar, placed
+// The message slots (docs/plugin-architecture.md §3): the Archive view's footer and unread banner, and a hovered message's bar, placed
 // independent of renderer startup.
 import type { Component } from 'solid-js';
 import { HOST_HOVER_ACTIONS, type HostChatFooterItemId, type HostHoverActionId, type HostHoverEmojiItemId } from '@shared/anchors';
@@ -24,6 +24,23 @@ export interface ChatFooterView {
   Component: Component<ChatFooterProps>;
 }
 
+/** What an unread-banner action opens for: the range the banner showed, frozen at the click (`untilTs`). Desktop only. */
+export interface ArchiveUnreadProps {
+  channelId: string;
+  firstId: string;
+  firstTs: number;
+  untilTs: number;
+  count: number;
+  /** Ends this instance; the host also ends it on a channel, identity or privacy change, or when its item goes. */
+  onClose(): void;
+}
+
+/** An action on the Archive's unread banner (`label`) and what it opens above the log. */
+export interface ArchiveUnreadView {
+  label: string;
+  Component: Component<ArchiveUnreadProps>;
+}
+
 /** Buttons in a hovered message's bar, for that message; drawn with the kit's HoverBarButton so they look alike. */
 export interface HoverBarView {
   Component: Component<{ message: ArchiveMessage }>;
@@ -40,6 +57,7 @@ export interface MessageContributions {
   hoverEmoji?: Readonly<Record<string, HoverBarView>>;
   hoverActions?: Readonly<Record<string, HoverBarView>>;
   attachmentActions?: Readonly<Record<string, AttachmentBarView>>;
+  archiveUnread?: Readonly<Record<string, ArchiveUnreadView>>;
 }
 
 /** The host's own items, fixed anchors whatever they render (an action hidden for a message renders nothing). */
@@ -64,5 +82,6 @@ export function messageSlots(entries: () => readonly MessageSlotEntry[], enabled
     chatFooter: (host: readonly SlotItem<ChatFooterView>[]) => place('chatFooter', host),
     hoverEmoji: (host: readonly SlotItem<HoverBarView>[]) => place('hoverEmoji', host),
     hoverActions: (host: readonly SlotItem<HoverBarView>[]) => place('hoverActions', host),
+    archiveUnread: () => place<ArchiveUnreadView>('archiveUnread', []),
   };
 }

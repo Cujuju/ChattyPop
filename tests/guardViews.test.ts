@@ -33,6 +33,7 @@ const policyFixture: Record<string, { fields: Fields; contained: string[] }> = {
   hoverEmoji: { fields: { Component: fn }, contained: ['Component'] },
   hoverActions: { fields: { Component: fn }, contained: ['Component'] },
   attachmentActions: { fields: { Component: fn }, contained: ['Component'] },
+  archiveUnread: { fields: { label: 'probe', Component: fn }, contained: ['Component'] },
   ruleTemplates: { fields: { title: 'probe', flow: fn, hint: fn, make: fn }, contained: [] },
 };
 const kind = { label: fn, managedOnly: true, windowHint: fn, Editor: fn, summary: fn };
@@ -108,7 +109,7 @@ it('panel contributions resolve their header identity and bodies use the assigne
     phoneSections: { probe: { section: 'chat', Component: fn } },
     phoneDrawer: { probe: { section: 'channels', Component: fn } },
     windows: { probe: { view: fn } }, settings: { probe: { body: fn } },
-    personTabs: { probe: { Component: fn } }, chatFooter: { probe: { Component: fn } },
+    personTabs: { probe: { Component: fn } }, chatFooter: { probe: { Component: fn } }, archiveUnread: { probe: { Component: fn } },
     rules: { actions: { probe: { Editor: fn } } },
   };
   const guarded = guard('Probe', input);
@@ -121,4 +122,5 @@ it('panel contributions resolve their header identity and bodies use the assigne
   expect(shows(guarded.personTabs.probe.Component)).toBe('block');
   expect(shows(guarded.rules.actions.probe.Editor)).toBe('block');
   expect(shows(guarded.chatFooter.probe.Component)).toBe('line');
+  expect(shows(guarded.archiveUnread.probe.Component)).toBe('block');
 });

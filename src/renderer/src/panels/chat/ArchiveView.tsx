@@ -7,6 +7,7 @@ import {
   focusMessageId, keepArchivePlace, loadNewer, loadOlder, openArchive, openRestoredArchive,
   openingPlace, readArchivePlaceWith,
 } from '@/state/archive';
+import { createArchiveUnread } from '@/state/archiveUnread';
 import { attachFiles } from '@/state/composer';
 import { clearTicks, selectThrough, selecting, stopSelecting, toggleSelected } from '@/state/messageSelection';
 import { preloadExpressions } from '@/state/expressions';
@@ -18,7 +19,7 @@ import { postingUnlocked } from '@/state/posting';
 import { archivedChannelById, archivedChannels, channelById } from '@/state/directory';
 import { isDmChannel, isReadOnlyDm, type DmChannel } from '@/state/dmRules';
 import { JumpToNewest } from '@/ui/JumpToNewest';
-import { UnreadBanner } from '@/ui/UnreadBanner';
+import { UnreadBanner, UnreadBannerAction } from '@/ui/UnreadBanner';
 import { onUserScroll, onUserScrollNewer } from '@/ui/scrollIntent';
 import { createShown, createWindowFocused } from '@/ui/seen';
 import { overlayOpen } from '@/state/overlay';
@@ -51,6 +52,7 @@ const CHAT_PANEL: PanelId = 'chat';
 /** ChattyPop's offline rendering of the archive for one channel. */
 export function ArchiveView() {
   const rows = createArchiveRows();
+  const unread = inCompanion ? undefined : createArchiveUnread();
   // Measures overlaid footer height to clear log content/overlays. Channel-keyed remounts re-observe it.
   const footer = createTallestBox();
   // A footer item's sheet in the keyboard's place: the view keeps the footer and the log's box above it (Archive.module.css).
@@ -268,6 +270,9 @@ export function ArchiveView() {
     >
       <Show when={channels().length > 0 || unarchivedDm()} fallback={<p class="cp-panel-empty">Opt in a channel to start the archive.</p>}>
         <Show when={dmIn('stopped')}>{(c) => <NotArchivingBar channel={c()} />}</Show>
+        <Show when={unread?.active()} keyed>
+          {(entry) => <entry.Component {...entry.props} />}
+        </Show>
         {/* The log's own box, so "Jump to newest" sits over the log, above the composer. */}
         <div style={{ position: 'relative', display: 'flex', 'flex-direction': 'column', flex: '1 1 0', 'min-height': 0 }}>
           <div
@@ -299,7 +304,15 @@ export function ArchiveView() {
             <SelectionBar />
           </Show>
           <Show when={!selecting() && unreadBanner()}>
-            {(mark) => <UnreadBanner count={mark().count} sinceTs={mark().firstTs} onJump={() => jumpToUnread(mark())} onDismiss={dismissBanner} />}
+            {(mark) => (
+              <UnreadBanner count={mark().count} sinceTs={mark().firstTs} onJump={() => jumpToUnread(mark())} onDismiss={dismissBanner}>
+                <Show when={unread && !unread.active()}>
+                  <For each={unread?.items()}>
+                    {(item) => <UnreadBannerAction label={item.label} onClick={() => unread?.open(item, mark())} />}
+                  </For>
+                </Show>
+              </UnreadBanner>
+            )}
           </Show>
           <Show when={!log.following()}>
             <JumpToNewest label="Jump to newest message" onClick={() => void jumpToNewest()} />

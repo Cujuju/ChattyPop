@@ -38,6 +38,10 @@ export function checkSlotViews(): void {
   defineRendererPlugin(person, { personTabs: { files: { label: 'Files' } } });
   // @ts-expect-error A Person tab view needs its own declaration.
   defineRendererPlugin(bare, { personTabs: { files: { label: 'Files', Component } } });
+  const unread = definePlugin({ manifest: { id: 'unread', name: 'Unread', version: '1', description: '' }, slots: { archiveUnread: [{ id: 'recap' }] } });
+  defineRendererPlugin(unread, { archiveUnread: { recap: { label: 'Recap', Component } } });
+  // @ts-expect-error An unread-banner action needs its label.
+  defineRendererPlugin(unread, { archiveUnread: { recap: { Component } } });
   // @ts-expect-error One placement direction per item.
   definePlugin({ manifest: { id: 'two', name: 'Two', version: '1', description: '' }, slots: { topBar: [{ id: 'x', after: 'layout', before: 'settings' }] } });
 }

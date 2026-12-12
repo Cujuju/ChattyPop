@@ -123,6 +123,7 @@
 }
 
 .unreadJump:focus-visible,
+.selectionAction:focus-visible,
 .unreadDismiss:focus-visible {
   outline-offset: var(--cp-focus-ring-offset-inset);
 }
