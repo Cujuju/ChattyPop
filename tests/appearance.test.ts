@@ -40,12 +40,33 @@ describe('appearance settings', () => {
     for (const kind of [DM_CHANNEL_TYPE, GROUP_DM_CHANNEL_TYPE]) expect(archiveRoom('archive', { ...room, kind })).toBeUndefined();
   });
 
-  it('insets Archive segments by the radius difference, with no extra track padding', () => {
+  it('insets every desktop segment by the radius difference, with no extra track padding', () => {
     const bridge = read('bridge/seg-buttons.css');
-    const track = bridge.match(/\.csb-group\.cp-archive-switch\s*\{([^}]+)\}/)?.[1];
-    expect(track).toContain('--cp-seg-track-w: calc(var(--cp-radius-md) - var(--seg-radius))');
-    expect(track).toContain('padding: 0;');
-    expect(bridge).toContain('height: calc(var(--cp-btn-h-sm) - 2 * var(--cp-seg-track-w))');
+    const desktop = bridge.match(/:root:not\(\[data-surface='companion'\]\)\s*\{([^}]+)\}/)?.[1];
+    expect(desktop).toContain('--cp-seg-track-w: calc(var(--cp-radius-md) - var(--seg-radius))');
+    expect(desktop).toContain('--cp-seg-pad: 0px;');
+    // Groups read the track from tokens, so a look class (expressionTabs) or a cp-stroke group can opt out.
+    expect(bridge).toMatch(/\.csb-group \{[^}]*background: var\(--cp-seg-track-bg\);[^}]*box-shadow: var\(--cp-seg-track-shadow\);/);
+    expect(read('look/controls.module.css')).toMatch(/\.expressionTabs \{[^}]*--cp-seg-track-shadow: none;[^}]*--cp-seg-selected-edge: none;/);
+    for (const size of ['--cp-chip-h', '--cp-btn-h-sm', '--cp-btn-h']) {
+      expect(bridge).toContain(`height: calc(var(${size}) - 2 * var(--cp-seg-pad) - 2 * var(--cp-seg-track-w))`);
+    }
+  });
+
+  it('styles every panel header from tokens: no section selectors, desktop stripe and tile off, the phone restoring both', () => {
+    const header = read('../ui/PanelHeader.module.css');
+    expect(header).not.toMatch(/\.header:is\(\[data-section=/);
+    expect(header).toContain('box-shadow: inset 0 var(--cp-header-stripe-h) 0 var(--cp-section), var(--cp-header-lines);');
+    expect(header).toContain('var(--cp-header-wash-mix)');
+    const tokens = read('tokens.css');
+    expect(tokens).toMatch(/--cp-header-stripe-h: 0px;/);
+    expect(tokens).toMatch(/--cp-header-tile-mix: 0%;/);
+    const phone = tokens.match(/\n\[data-surface='companion'\]\s*\{([^}]+)\}/)?.[1];
+    expect(phone).toContain('--cp-header-stripe-h: var(--cp-section-stripe-h);');
+    expect(phone).toContain('--cp-header-tile-mix: var(--cp-section-tile-mix);');
+    // The phone block must load before the themes, so a theme's own header tokens still win there.
+    const index = read('index.css');
+    expect(index.indexOf("@import './tokens.css';")).toBeLessThan(index.indexOf("@import './themes/"));
   });
 
   it('derives Send radius and inset from the same outside gap, accounting for the rendered stroke', () => {

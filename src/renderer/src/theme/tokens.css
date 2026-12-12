@@ -152,10 +152,10 @@
   --cp-section-rules: #a9d86e; /* lime: Topics' hue, which Rules took over */
   --cp-section-stats: #f2d45c; /* gold: counts and charts */
   --cp-section: var(--cp-text-muted); /* fallback when no data-section is set */
-  --cp-section-wash-mix: 13%; /* section colour share at the leading edge of a header band */
+  --cp-section-wash-mix: 13%; /* section colour share in a wash (look .wash) and the phone's header band */
   --cp-section-wash-stop: 65%; /* where that wash has faded to the plain band */
   --cp-section-tile-mix: 20%; /* section colour share in the icon tile */
-  --cp-section-stripe-h: 2px; /* coloured rule along a header's top edge */
+  --cp-section-stripe-h: 2px; /* coloured rule along a phone header's top edge */
   --cp-chart-bar-rest-mix: 30%; /* a part-filled chart bar's colour share past its filled part: faint, still its tone */
 
   /* File-type icons on attachment cards (FileIcon.module.css): one section hue per kind, so every theme tints them. */
@@ -183,11 +183,14 @@
   --cp-panel-shadow: var(--cp-shadow-none);
   --cp-header-h: var(--cp-panel-header-h);
   --cp-header-band: var(--cp-surface-2); /* header ground the section wash fades into */
-  --cp-header-wash-end-mix: 0%; /* section share at the wash's far end; equal to --cp-section-wash-mix: a flat tint */
-  --cp-header-stripe-h: var(--cp-section-stripe-h);
+  --cp-header-wash-mix: 7%; /* section share at a header band's leading edge: a light wash, as the section's only fill */
+  --cp-header-wash-end-mix: 0%; /* section share at the wash's far end; equal to --cp-header-wash-mix: a flat tint */
+  --cp-header-stripe-h: 0px; /* desktop headers name their section by icon and wash; the phone keeps the stripe */
+  --cp-header-lines: inset 0 var(--cp-border-w) var(--cp-border-subtle), inset 0 calc(-1 * var(--cp-border-w)) var(--cp-border); /* hairlines above and below a header band */
   --cp-header-inset: var(--cp-space-6); /* header content's leading inset, where its icon tile starts */
   --cp-header-tile: var(--cp-section-tile);
-  --cp-header-tile-mix: var(--cp-section-tile-mix); /* 100%: a filled tile */
+  --cp-header-tile-mix: 0%; /* desktop: the icon alone, in its section colour; 100%: a filled tile */
+  --cp-toolbar-tile-mix: var(--cp-section-tile-mix); /* a placed panel's tile in the top bar */
   --cp-header-icon: var(--cp-icon-md);
   --cp-header-grow: 0px; /* added to the header tile; the phone raises it (phone.css) */
   --cp-header-icon-grow: 0px; /* added to header icons, likewise */
@@ -334,6 +337,8 @@
   --cp-stroke-fill: var(--cp-surface-3); /* the fill inside the stroke; an element on another ground sets its own */
   /* The message box (Composer) besides: a shadow that lifts it off the glass, and a glow while focused. */
   --cp-composer-shadow: var(--cp-shadow-popover);
+  --cp-composer-lift: 0 5px 14px rgb(0 0 0 / 30%); /* the desktop message box's drop shadow */
+  --cp-gloss: var(--cp-text-1); /* the light a glossed button catches; light themes use white */
   --cp-composer-glow: 0 0 12px color-mix(in srgb, var(--cp-accent) 35%, transparent);
 
   /* Motion */
@@ -367,16 +372,23 @@
   --cp-z-top: 9999;
 }
 
-/* Desktop Archive surfaces. The highlight follows the foreground across light and dark themes. */
+/* Raised and recessed desktop surfaces. The highlight follows the foreground across light and dark themes. */
 :root {
-  --cp-archive-edge: inset 0 var(--cp-border-w) color-mix(in srgb, var(--cp-text-1) 13%, transparent),
+  --cp-raised-edge: inset 0 var(--cp-border-w) color-mix(in srgb, var(--cp-text-1) 13%, transparent),
     inset 0 0 0 var(--cp-border-w) color-mix(in srgb, var(--cp-text-1) 4%, transparent);
-  --cp-archive-wash: 7%;
   --cp-archive-selection: linear-gradient(175deg, color-mix(in srgb, var(--cp-accent) 29%, var(--cp-surface-0)),
     color-mix(in srgb, var(--cp-accent) 10%, var(--cp-surface-0)));
-  --cp-archive-track: color-mix(in srgb, var(--cp-ground) 85%, transparent);
-  --cp-archive-track-shadow: inset 0 1px 3px rgb(0 0 0 / 30%), 0 1px rgb(255 255 255 / 6%);
-  --cp-archive-segment: linear-gradient(to bottom, color-mix(in srgb, var(--cp-accent) 27%, var(--cp-surface-5)), var(--cp-surface-5));
+  --cp-recessed-track: color-mix(in srgb, var(--cp-ground) 85%, transparent);
+  --cp-recessed-shadow: inset 0 1px 3px rgb(0 0 0 / 30%), 0 1px rgb(255 255 255 / 6%);
+  --cp-raised-segment: linear-gradient(to bottom, color-mix(in srgb, var(--cp-accent) 27%, var(--cp-surface-5)), var(--cp-surface-5));
   --cp-archive-group-gap: 19px;
   --cp-archive-leading: 1.55;
+}
+
+/* The phone keeps the section stripe, tile and full wash. Equal specificity to the theme files, which load later and win. */
+[data-surface='companion'] {
+  --cp-header-wash-mix: var(--cp-section-wash-mix);
+  --cp-header-stripe-h: var(--cp-section-stripe-h);
+  --cp-header-lines: 0 0 transparent;
+  --cp-header-tile-mix: var(--cp-section-tile-mix);
 }

@@ -56,7 +56,9 @@
   --cp-header-h: 44px;
   --cp-header-band: transparent;
   --cp-section-wash-mix: 0%;
+  --cp-header-wash-mix: 0%;
   --cp-header-stripe-h: 0px;
+  --cp-header-lines: 0 0 transparent;
   --cp-header-tile: 26px;
   --cp-header-icon: var(--cp-icon-lg);
 }

@@ -74,17 +74,21 @@
   opacity: var(--cp-opacity-disabled);
 }
 
+/* Desktop: an accent-lit field, a lifted shadow and a glossed Send. */
+:global(html:not([data-surface='companion'])) .messageBox {
+  --cp-stroke-paint: linear-gradient(178deg, color-mix(in srgb, var(--cp-accent) 11%, var(--cp-stroke-fill)), var(--cp-stroke-fill) 85%);
+  --cp-composer-shadow: var(--cp-composer-lift), var(--cp-raised-edge);
+}
+
 :global(html:not([data-surface='companion']) [data-archive-density]) .messageBox {
   /* Match Chromium's border snapping before the plugin calculates its row padding. */
   --cp-stroke-w: var(--cp-archive-stroke, var(--cp-border-w));
   --cp-composer-send-inset: calc(var(--cp-composer-send-gap) - var(--cp-stroke-w));
-  --cp-stroke-paint: linear-gradient(178deg, color-mix(in srgb, var(--cp-accent) 11%, var(--cp-stroke-fill)), var(--cp-stroke-fill) 85%);
-  --cp-composer-shadow: 0 5px 14px rgb(0 0 0 / 30%), var(--cp-archive-edge);
 }
 
-:global(html:not([data-surface='companion']) [data-archive-density]) .sendButton:not(:hover) {
-  background: linear-gradient(175deg, color-mix(in srgb, var(--cp-text-1) 40%, var(--cp-accent)), var(--cp-accent) 80%);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 25%), inset 0 1px color-mix(in srgb, var(--cp-text-1) 82%, transparent), inset 0 -1px rgb(0 0 0 / 12%);
+:global(html:not([data-surface='companion'])) .sendButton:not(:hover) {
+  background: linear-gradient(175deg, color-mix(in srgb, var(--cp-gloss) 40%, var(--cp-accent)), var(--cp-accent) 80%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%), inset 0 1px color-mix(in srgb, var(--cp-gloss) 82%, transparent), inset 0 -1px rgb(0 0 0 / 12%);
 }
 
 /* The box's top band (a reply), inside its stroke: corners concentric with the box's outer edge. */

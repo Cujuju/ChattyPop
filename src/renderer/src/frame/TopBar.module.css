@@ -122,13 +122,17 @@
 }
 
 /* Only placed panels keep their tinted tile. */
+.panelButton[data-placed='true'] {
+  --cp-header-tile-mix: var(--cp-toolbar-tile-mix);
+}
+
 .panelButton[data-placed='false'] {
   --cp-header-tile-mix: 0%;
   --cp-header-icon-mix: 100%;
 }
 
 .panelButton[data-placed='true'] > span:first-child {
-  box-shadow: var(--cp-archive-edge);
+  box-shadow: var(--cp-raised-edge);
 }
 
 /* Icon button: muted at rest, lit on hover. */

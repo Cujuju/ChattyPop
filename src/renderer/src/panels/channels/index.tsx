@@ -91,7 +91,7 @@ export function ChannelsPanel() {
 function ModeSwitch() {
   return (
     <div class={styles.modeBand}>
-      <SegGroup role="radiogroup" ariaLabel="Sidebar lists" class={`cp-archive-switch ${styles.modeGroup}`} value={sidebarMode()} onChange={(v: SidebarMode) => setSidebarMode(v)}>
+      <SegGroup role="radiogroup" ariaLabel="Sidebar lists" class={styles.modeGroup} value={sidebarMode()} onChange={(v: SidebarMode) => setSidebarMode(v)}>
         <SegButton value="servers" label="Servers" size="sm" class={styles.modeSegment} />
         <SegButton value="dms" label="DMs" size="sm" class={styles.modeSegment} ariaLabel={unreadDms() ? `DMs, ${unreadDms()} unread` : 'DMs'}>
           DMs

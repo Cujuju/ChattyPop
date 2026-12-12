@@ -48,8 +48,10 @@
   --cp-panel-handle-hover: var(--cp-accent-wash-strong);
   --cp-panel-radius: 6px;
   --cp-section-wash-mix: 0%;
+  --cp-header-wash-mix: 0%;
   --cp-header-stripe-h: 0px;
   --cp-header-tile-mix: 0%;
+  --cp-toolbar-tile-mix: 0%;
 }
 
 /* Primary: lifted ground, section-tinted header with a filled icon and larger title, section ring. */
@@ -58,6 +60,7 @@
   --cp-surface-3: #1b1b1f;
   --cp-header-band: #1b1b1f;
   --cp-section-wash-mix: 15%;
+  --cp-header-wash-mix: 15%;
   --cp-header-wash-end-mix: 15%;
   --cp-panel-ring-mix: 50%;
   --cp-header-h: 40px;
