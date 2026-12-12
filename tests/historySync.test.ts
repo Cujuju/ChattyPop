@@ -107,6 +107,19 @@ describe('history asked for past the depth setting', () => {
     expect(h.archive.syncState(THREAD)).toMatchObject({ count: 2 * HISTORY_PAGE_SIZE });
   });
 
+  it('answers reached only after a sync runs, even when stored history already reaches the time', async () => {
+    const h = harness({ unit: 'days', amount: 3 });
+    h.messages.set(CHANNEL, daily(CHANNEL));
+    const since = NOW - 80 * MS_PER_DAY;
+    expect(await h.sync.historyTo([CHANNEL], since)).toEqual([{ channelId: CHANNEL, outcome: 'reached' }]);
+    h.set({ syncEnabled: false });
+    expect(await h.sync.historyTo([CHANNEL], since)).toEqual([{ channelId: CHANNEL, outcome: 'stopped' }]);
+    h.set({ syncEnabled: true });
+    const sent = h.requests.length;
+    expect(await h.sync.historyTo([CHANNEL], since)).toEqual([{ channelId: CHANNEL, outcome: 'reached' }]);
+    expect(h.requests.length).toBeGreaterThan(sent);
+  });
+
   it('answers stopped when sync is paused or dropped, and failed with the reason when a request fails', async () => {
     const h = harness({ unit: 'days', amount: 3 });
     h.messages.set(CHANNEL, daily(CHANNEL));

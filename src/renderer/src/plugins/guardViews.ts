@@ -37,6 +37,7 @@ const BY_ID: { readonly [K in ByIdKind]: FieldPolicies<ViewOf<K>> } = {
   hoverEmoji: { Component: 'nothing' },
   hoverActions: { Component: 'nothing' },
   attachmentActions: { Component: 'nothing' },
+  archiveUnread: { label: 'keep', Component: 'block' },
   ruleTemplates: { title: 'keep', flow: 'keep', hint: 'keep', make: 'keep' },
 };
 const RULES: FieldPolicies<NonNullable<LooseContributions['rules']>> = {

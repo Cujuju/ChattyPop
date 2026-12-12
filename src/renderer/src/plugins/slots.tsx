@@ -139,6 +139,8 @@ export const chatFooterItems = messages.chatFooter;
 export const hoverEmojiItems = messages.hoverEmoji;
 /** Host and active plugin actions in a hovered message's bar, before More, through shared placement. */
 export const hoverActionItems = messages.hoverActions;
+/** Active plugins' unread-banner actions in the Archive view (desktop), through shared placement. */
+export const archiveUnreadItems = messages.archiveUnread;
 
 const frame = frameSlots(() => rendererPlugins().map((p) => ({ plugin: p.plugin, contributions: contributions(p) })), pluginActive, slotAnchor, noticeAnchor);
 /** Host and active plugin top-bar items through shared placement. */

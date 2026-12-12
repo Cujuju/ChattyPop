@@ -52,7 +52,7 @@ type Entry = { plugin: PluginDescriptor; contributions: Record<string, Record<st
 type Placed = <T extends Item>(host: readonly T[]) => T[];
 type HoverItem = Item & { Component(p: { message: ArchiveMessage }): unknown };
 const { messageSlots, HOST_HOVER_ACTION_ANCHORS } = (await import(slotsPath)) as {
-  messageSlots(entries: () => readonly Entry[], enabled: (id: string) => boolean, anchorOf: unknown): { chatFooter: Placed; hoverEmoji: Placed; hoverActions: Placed };
+  messageSlots(entries: () => readonly Entry[], enabled: (id: string) => boolean, anchorOf: unknown): { chatFooter: Placed; hoverEmoji: Placed; hoverActions: Placed; archiveUnread(): Item[] };
   HOST_HOVER_ACTION_ANCHORS: readonly HoverItem[];
 };
 const { openMessageMenu } = (await import(actionsPath)) as { openMessageMenu(e: unknown, m: ArchiveMessage): void };
@@ -96,6 +96,19 @@ describe('message slots', () => {
     expect(ids(slots.hoverEmoji(host(HOST_HOVER_EMOJI_ITEMS)))).toEqual(['reactions']);
     expect(ids(slots.hoverActions(host(HOST_HOVER_ACTIONS)))).toEqual(['edit', 'reply', 'forward']);
     expect(slots.chatFooter([])).toEqual([]);
+  });
+
+  it("offer active plugins' unread-banner actions by their placement, the same item on every read; the host has none", () => {
+    let on = true;
+    const recap = { label: 'Catch up', ...view };
+    const first = entry('first', { archiveUnread: [{ id: 'recap' }] }, { archiveUnread: { recap } });
+    const second = entry('second', { archiveUnread: [{ id: 'digest', before: 'first.recap' }] }, { archiveUnread: { digest: recap } });
+    const slots = slotsOf([first, second], (id) => on || id === 'second');
+    expect(slotsOf([], () => true).archiveUnread()).toEqual([]);
+    expect(ids(slots.archiveUnread())).toEqual(['second.digest', 'first.recap']);
+    expect(slots.archiveUnread()[1]).toBe(slots.archiveUnread()[1]);
+    on = false;
+    expect(ids(slots.archiveUnread())).toEqual(['second.digest']);
   });
 });
 

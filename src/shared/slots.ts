@@ -36,6 +36,7 @@ export const HOST_SLOT_ITEMS = {
   personSections: [],
   personLinks: [],
   personTabs: HOST_PERSON_TABS,
+  archiveUnread: [],
 } as const satisfies Record<string, readonly string[]>;
 export type SlotKind = keyof typeof HOST_SLOT_ITEMS;
 export const SLOT_KINDS = Object.keys(HOST_SLOT_ITEMS) as readonly SlotKind[];

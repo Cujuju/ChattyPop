@@ -157,8 +157,8 @@ export class SyncService {
     const sinceMs = this.reaches.sinceMs(channelId);
     if (sinceMs === undefined || this.queue.includes(channelId)) return;
     if (typeof end === 'object') return this.reaches.done(channelId, 'failed', end.failure);
-    // A forum holds no messages of its own: its posts are the threads this wait covers, listed only by a sync that ran.
-    const reached = kind === FORUM_CHANNEL_TYPE ? end === 'synced' : !shortOf(state, sinceMs);
+    // Only a sync that ran reaches: stored history may predate a pause. A forum holds no messages; its posts are the threads this wait covers.
+    const reached = end === 'synced' && (kind === FORUM_CHANNEL_TYPE || !shortOf(state, sinceMs));
     this.reaches.done(channelId, reached ? 'reached' : 'stopped');
   }
 
