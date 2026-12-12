@@ -32,7 +32,7 @@ export function MessageEditor(props: { guildId: string }) {
   const enter = enterToSend(save);
   // On the whole editor, so Escape still cancels with focus on the emoji button, Cancel or Save. An open picker takes its own Escape first.
   const cancelOnEscape = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape' || e.isComposing) return;
+    if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
     cancelEdit();
