@@ -182,8 +182,12 @@ const COMBINATOR = /[\s>+~]/;
 const KEYED = /[.#[]/;
 const ARGUMENTS = /\((?:[^()]|\([^()]*\))*\)/g;
 
-/** `compound` names a class, id or attribute of its own, or only through :is()/:where(), not :not() or :has(). */
-const keyed = (compound: string): boolean => KEYED.test(compound.replace(ARGUMENTS, '')) || /:(?:is|where)\([^)]*[.#[]/.test(compound);
+const MATCHES_ANY = /:(?:is|where)(\((?:[^()]|\([^()]*\))*\))/g;
+
+/** `compound` names a class, id or attribute of its own, or in every branch of an :is()/:where(); :not() and :has() don't count. */
+const keyed = (compound: string): boolean =>
+  KEYED.test(compound.replace(ARGUMENTS, '')) ||
+  [...compound.matchAll(MATCHES_ANY)].some((m) => splitTopLevel(m[1]!.slice(1, -1), (ch) => ch === ',').every((branch) => keyed(branch.trim())));
 
 /**
  * Selectors of `selector` (a declaration's, see `declarations`) with a :has() left of a subject keyed by no class, id or

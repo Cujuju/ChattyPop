@@ -2,21 +2,22 @@
 
 /** Decoded pictures by address; holding each keeps it in the memory cache. Small pictures (emoji) only. */
 const pictures = new Map<string, HTMLImageElement>();
-const decoding = new Map<string, Promise<void>>();
+const decoding = new Map<string, Promise<boolean>>();
 
-/** `src` is decoded and held (none: nothing to wait for). */
-export const isDecoded = (src: string | undefined): boolean => !src || pictures.has(src);
+/** `src` is decoded and held. */
+export const isDecoded = (src: string | undefined): boolean => !!src && pictures.has(src);
 
-/** Resolves once `src` is decoded and held, or failed: a failure isn't held, so a later call tries again. */
-export function decodePicture(src: string | undefined): Promise<void> {
-  if (!src || pictures.has(src)) return Promise.resolve();
+/** Resolves whether `src` decoded (then held); a failure isn't held, so a later call tries again. */
+export function decodePicture(src: string | undefined): Promise<boolean> {
+  if (!src) return Promise.resolve(false);
+  if (pictures.has(src)) return Promise.resolve(true);
   let run = decoding.get(src);
   if (!run) {
     const picture = new Image();
     picture.src = src;
     run = picture
       .decode()
-      .then(() => void pictures.set(src, picture), () => undefined)
+      .then(() => !!pictures.set(src, picture), () => false)
       .finally(() => decoding.delete(src));
     decoding.set(src, run);
   }

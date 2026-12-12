@@ -44,8 +44,14 @@ export function AnimatedImage(props: AnimatedImageProps) {
     />
   );
   const [ready, setReady] = createSignal(!own.whenSeen || isDecoded(shown()));
-  // A failed picture shows too: its <img> then tells of the failure, as any other does.
-  const placeholder = (el: Element): void => own.whenSeen?.(el, () => void decodePicture(shown()).then(() => setReady(true)));
+  /** Shows the first picture that decodes, the still or the animation; neither: the empty box stays. */
+  const start = async (): Promise<void> => {
+    if (await decodePicture(shown())) return void setReady(true);
+    if (!own.still) return;
+    failed();
+    if (await decodePicture(shown())) setReady(true);
+  };
+  const placeholder = (el: Element): void => own.whenSeen?.(el, () => void start());
   return (
     <Show when={ready()} fallback={<span ref={placeholder} class={rest.class} aria-hidden="true" />}>
       {image()}
