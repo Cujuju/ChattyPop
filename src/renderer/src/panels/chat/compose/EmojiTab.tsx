@@ -1,7 +1,10 @@
-import { For, Show, createSignal, onMount } from 'solid-js';
+import { For, Show, createEffect, createSignal, onMount } from 'solid-js';
 import { canUseEmoji } from '@shared/compose';
+import { DM_GUILD_ID } from '@shared/discord';
 import type { GuildEmoji } from '@shared/emoji';
-import { EmojiImage } from '@/ui/AnimatedImage';
+import { directory } from '@/state/directory';
+import { EmojiImage, emojiFirstUrl } from '@/ui/AnimatedImage';
+import { decodeWhenIdle } from '@/ui/decodedPictures';
 import { expressionCatalog, frequentEmoji, loadUnicodeEmojiData, loaded, unicodeEmoji, type UnicodeGroup } from '@/state/expressions';
 import { errorText } from '@/ui/format';
 import type { SeenLoading } from '@/ui/seenLoading';
@@ -37,6 +40,31 @@ export function frequentPicks(): EmojiPick[] {
     if ('unicode' in f) return [f];
     const e = byId.get(f.custom.id);
     return e ? [{ custom: e }] : [];
+  });
+}
+
+/** Cells the emoji list opens on: a desktop picker at its default size shows about 285 (measured). */
+const OPENING_VIEW_CELLS = 300;
+
+/** The custom emoji the emoji list opens on, in its order: top (frequent in DMs), favorites, then servers in sidebar order. */
+export function openingEmoji(guildId: string): GuildEmoji[] {
+  const catalog = loaded(expressionCatalog);
+  if (!catalog) return [];
+  const byId = new Map(catalog.emojis.map((e) => [e.id, e]));
+  const favorites = catalog.emojiPicker?.favorites ?? [];
+  const top = guildId === DM_GUILD_ID
+    ? frequentPicks().flatMap((p) => ('custom' in p ? [p.custom] : []))
+    : (catalog.emojiPicker?.popular ?? []).flatMap((id) => byId.get(id) ?? []);
+  const byGuild = emojisByGuild('', new Set(favorites));
+  const servers = directory().flatMap((g) => (g.id === DM_GUILD_ID ? [] : (byGuild.get(g.id) ?? [])));
+  return [...top, ...favorites.flatMap((id) => byId.get(id) ?? []), ...servers].slice(0, OPENING_VIEW_CELLS);
+}
+
+/** Decodes, while idle, the pictures the emoji list opens on for `guildId`'s channels, so it opens with them drawn. Owner-scoped. */
+export function preloadEmojiPictures(guildId: () => string | undefined): void {
+  createEffect(() => {
+    const id = guildId();
+    if (id !== undefined) decodeWhenIdle(openingEmoji(id).map(emojiFirstUrl));
   });
 }
 

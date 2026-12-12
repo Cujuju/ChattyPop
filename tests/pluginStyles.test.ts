@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { declarations, isCustomProperty, isLook, lookCustomProperties, pluginViolation, where, type Declaration } from '@main/pluginBuild/cssRules';
+import { declarations, isCustomProperty, isLook, lookCustomProperties, pluginViolation, slowHasSelectors, slowHasViolations, where, type Declaration } from '@main/pluginBuild/cssRules';
 import { PLUGINS_DIR } from './rendererGraph';
 
 const ROOT = resolve(__dirname, '..');
@@ -70,5 +70,24 @@ describe('look vocabulary', () => {
       ...new Set([...readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]!)),
     ]);
     expect(roles.filter((r, i) => roles.indexOf(r) !== i)).toEqual([]);
+  });
+});
+
+describe(':has() selectors stay cheap', () => {
+  it('no stylesheet puts a :has() left of an unkeyed subject', () => {
+    expect(slowHasViolations(allDecls)).toEqual([]);
+  });
+
+  it('flags a :has() left of a subject without a class, id or attribute', () => {
+    expect(slowHasSelectors('.a:has(> .b) > :not(.b), .a:has(> .b) > .c:not(.b), .a:has(.b) *, .a:has(.b), .a:has(.b) > [data-x]')).toEqual([
+      '.a:has(> .b) > :not(.b)',
+      '.a:has(.b) *',
+    ]);
+    expect(slowHasSelectors('@media (width > 1px) » .a:has(.b) > :is(img, video), .a:has(.b) > :is(.c, .d), .a:has(.b) > :is(.c, img), .a:has(.b) > :is(.c, .d img)')).toEqual([
+      '.a:has(.b) > :is(img, video)',
+      '.a:has(.b) > :is(.c, img)',
+      '.a:has(.b) > :is(.c, .d img)',
+    ]);
+    expect(slowHasSelectors('.a[data-on="x > y"] > :not(.b)')).toEqual([]);
   });
 });

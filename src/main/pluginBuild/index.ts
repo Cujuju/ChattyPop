@@ -13,7 +13,7 @@ import {
   type InstalledManifest,
   type Platform,
 } from '../../shared/installedPlugins';
-import { declarations, lookCustomProperties, pluginViolation, where, type Declaration } from './cssRules';
+import { declarations, lookCustomProperties, pluginViolation, slowHasViolations, where, type Declaration } from './cssRules';
 import { SHARED_ENTRY, builtDescriptor, sourceDescriptor } from './descriptor';
 import { hostModulesPlugin } from './hostModules';
 import { PAGE_INPUT, reachableCss, readPage, writePage } from './page';
@@ -56,6 +56,8 @@ export function checkStyles(pluginDir: string, repoRoot: string | undefined): vo
     return why ? [`${where(d)}: ${why}`] : [];
   });
   if (bad.length) throw new Error(`A plugin's CSS holds structure only, with tokens (docs/plugin-architecture.md §14):\n${bad.join('\n')}`);
+  const slow = slowHasViolations(own);
+  if (slow.length) throw new Error(`A :has() left of a selector's subject needs a class, id or attribute on the subject, else every insertion restyles the page:\n${slow.join('\n')}`);
 }
 
 /** Runs one platform's build into its folder (INSTALLED_PLATFORM_DIRS) in `outDir` and returns its output. */
