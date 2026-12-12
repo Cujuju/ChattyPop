@@ -2,6 +2,7 @@
 // else its still (the first frame), which the host serves.
 import { Show, createEffect, createSignal, on, splitProps, type Accessor, type JSX } from 'solid-js';
 import { emojiUrl, type CustomEmoji } from '@shared/emoji';
+import { decodePicture, isDecoded } from './decodedPictures';
 import { createLooking } from './looking';
 
 export interface AnimatedImageProps extends Omit<JSX.ImgHTMLAttributes<HTMLImageElement>, 'src' | 'ref' | 'onError'> {
@@ -11,29 +12,26 @@ export interface AnimatedImageProps extends Omit<JSX.ImgHTMLAttributes<HTMLImage
   ref?: (el: HTMLImageElement) => void;
   /**
    * Holds the picture back until `start` is called (a long list's SeenLoading.whenSeen); none: it is asked for at once.
-   * Until decoded, an empty box of the image's class stands in.
+   * Until decoded, an empty box of the image's class stands in: an unloaded <img> paints a broken-image icon and builds
+   * 3 fallback elements (measured: hundreds per emoji picker open). A picture decoded before shows at once.
    */
   whenSeen?: (placeholder: Element, start: () => void) => void;
 }
 
-/**
- * Resolves once `src` is decoded (or failed), so an <img> then paints it whole. An unloaded <img> paints a broken-image
- * icon and builds 3 fallback elements (measured: hundreds per picker open).
- */
-const decoded = (src: string | undefined): Promise<void> => {
-  if (!src) return Promise.resolve();
-  const picture = new Image();
-  picture.src = src;
-  return picture.decode().catch(() => undefined);
-};
-
-/** An <img> that is animated only while the owner can look at it. A still that fails to load gives way to `src`. */
+/** An <img> animated only while the owner can look at it. A still or animation that fails to load gives way to the other. */
 export function AnimatedImage(props: AnimatedImageProps) {
   const [own, rest] = splitProps(props, ['src', 'still', 'ref', 'whenSeen']);
   const [looking, setLooking] = createSignal<Accessor<boolean>>(() => false);
   const [stillFailed, setStillFailed] = createSignal(false);
+  const [moveFailed, setMoveFailed] = createSignal(false);
   createEffect(on(() => own.still, () => setStillFailed(false), { defer: true }));
-  const shown = (): string | undefined => (own.still && !stillFailed() && !looking()() ? own.still : own.src);
+  createEffect(on(() => own.src, () => setMoveFailed(false), { defer: true }));
+  const shown = (): string | undefined => (own.still && !stillFailed() && (moveFailed() || !looking()()) ? own.still : own.src);
+  const failed = (): void => {
+    if (!own.still) return;
+    if (shown() === own.still) setStillFailed(true);
+    else setMoveFailed(true);
+  };
   const image = (): JSX.Element => (
     <img
       {...rest}
@@ -42,14 +40,12 @@ export function AnimatedImage(props: AnimatedImageProps) {
         own.ref?.(el);
       }}
       src={shown()}
-      onError={() => own.still && shown() === own.still && setStillFailed(true)}
+      onError={failed}
     />
   );
-  const whenSeen = own.whenSeen;
-  if (!whenSeen) return image();
-  const [ready, setReady] = createSignal(false);
+  const [ready, setReady] = createSignal(!own.whenSeen || isDecoded(shown()));
   // A failed picture shows too: its <img> then tells of the failure, as any other does.
-  const placeholder = (el: Element): void => whenSeen(el, () => void decoded(shown()).then(() => setReady(true)));
+  const placeholder = (el: Element): void => own.whenSeen?.(el, () => void decodePicture(shown()).then(() => setReady(true)));
   return (
     <Show when={ready()} fallback={<span ref={placeholder} class={rest.class} aria-hidden="true" />}>
       {image()}
@@ -57,8 +53,11 @@ export function AnimatedImage(props: AnimatedImageProps) {
   );
 }
 
+/** A custom emoji's picture shown first: its still, when animated. */
+export const emojiFirstUrl = (emoji: Pick<CustomEmoji, 'id'>): string => emojiUrl({ id: emoji.id, animated: false });
+
 /** A custom emoji, an animated one moving only while the owner can look. */
 export function EmojiImage(props: Omit<AnimatedImageProps, 'src' | 'still'> & { emoji: Pick<CustomEmoji, 'id' | 'animated'> }) {
   const [own, rest] = splitProps(props, ['emoji']);
-  return <AnimatedImage {...rest} src={emojiUrl(own.emoji)} still={own.emoji.animated ? emojiUrl({ id: own.emoji.id, animated: false }) : undefined} />;
+  return <AnimatedImage {...rest} src={emojiUrl(own.emoji)} still={own.emoji.animated ? emojiFirstUrl(own.emoji) : undefined} />;
 }

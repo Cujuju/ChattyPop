@@ -11,6 +11,7 @@ import { createArchiveUnread } from '@/state/archiveUnread';
 import { attachFiles } from '@/state/composer';
 import { clearTicks, selectThrough, selecting, stopSelecting, toggleSelected } from '@/state/messageSelection';
 import { preloadExpressions } from '@/state/expressions';
+import { preloadEmojiPictures } from './compose/EmojiTab';
 import { dismissUnreadBanner, unreadBanner, watchArchive } from '@/state/lastRead';
 import { firstUnreadAbove } from '@/state/lastReadRules';
 import { listen } from '@/ui/listen';
@@ -120,6 +121,7 @@ export function ArchiveView() {
   // Nothing selected yet: reopen the last channel shown, else the first archived one.
   createEffect(() => openRestoredArchive(channels()));
   preloadExpressions(() => current()?.guildId);
+  preloadEmojiPictures(() => current()?.guildId);
 
   // Hidden views retain their reading position; visible unfocused windows keep following.
   const [offScreen, setOffScreen] = createSignal(false);
