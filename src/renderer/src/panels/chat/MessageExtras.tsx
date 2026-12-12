@@ -123,9 +123,8 @@ export function Embeds(props: { embeds: ArchiveEmbed[]; mentions: Record<string,
             when={!isMediaOnly(e)}
             fallback={
               <Show when={!props.hideMedia && hasMedia(e)} fallback={<EmbedNotes embed={e} />}>
-                <MediaFigure>
+                <MediaFigure notes={embedNotes(e)}>
                   <EmbedMedia embed={e} />
-                  <MediaCaption notes={embedNotes(e)} />
                 </MediaFigure>
               </Show>
             }

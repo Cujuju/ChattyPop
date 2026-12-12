@@ -85,16 +85,17 @@
 
 /* With a caption, tile and caption are one card: the figure (or mosaic) draws the frame, so what it holds drops its own
    border and corners. The overlays (spoiler pill, marks) keep theirs. */
-:is(.figure, .mosaic):has(> .caption) {
+.figure[data-captioned='true'],
+.mosaic:has(> .caption) {
   overflow: hidden;
   border: var(--cp-border-w) solid var(--cp-border-subtle);
   border-radius: var(--cp-radius-md);
   background: var(--cp-surface-2);
 }
 
-.figure:has(> .caption) > :not(.caption),
-.figure:has(> .caption) > .tile > :not([data-spoiler-control], .removed, .storedMark),
-.figure:has(> .caption) > :not(.caption) :is(img, video),
+.figure[data-captioned='true'] > :not(.caption),
+.figure[data-captioned='true'] > .tile > :not([data-spoiler-control], .removed, .storedMark),
+.figure[data-captioned='true'] > :not(.caption) :is(img, video),
 .mosaic:has(> .caption) > .grid {
   border: 0;
   border-radius: 0;
@@ -105,8 +106,8 @@
 }
 
 /* Chromium's audio controls sit on the card instead of their own pill. */
-.figure:has(> .caption) .audio::-webkit-media-controls-enclosure,
-.figure:has(> .caption) .audio::-webkit-media-controls-panel {
+.figure[data-captioned='true'] .audio::-webkit-media-controls-enclosure,
+.figure[data-captioned='true'] .audio::-webkit-media-controls-panel {
   border-radius: 0;
   background: none;
 }

@@ -155,5 +155,58 @@ export function pluginViolation(d: Declaration, lookTokens: ReadonlySet<string>)
   return literalIn(d);
 }
 
+/** `text` cut where `cut(ch)` holds outside (), [] and quotes. */
+function splitTopLevel(text: string, cut: (ch: string) => boolean): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let part = '';
+  for (const ch of text) {
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    else if (depth === 0 && cut(ch)) {
+      parts.push(part);
+      part = '';
+      continue;
+    }
+    part += ch;
+  }
+  return [...parts, part];
+}
+
+const COMBINATOR = /[\s>+~]/;
+/** A class, id or attribute: what Chromium scopes a style invalidation by. */
+const KEYED = /[.#[]/;
+const ARGUMENTS = /\((?:[^()]|\([^()]*\))*\)/g;
+
+/** `compound` names a class, id or attribute of its own, or only through :is()/:where(), not :not() or :has(). */
+const keyed = (compound: string): boolean => KEYED.test(compound.replace(ARGUMENTS, '')) || /:(?:is|where)\([^)]*[.#[]/.test(compound);
+
+/**
+ * Selectors of `selector` (a declaration's, see `declarations`) with a :has() left of a subject keyed by no class, id or
+ * attribute (`.a:has(> .b) > :not(.b)`). Measured in Chromium: with any :has() whose argument has a pseudo-class or tag
+ * (`:has(input:disabled)`), every insertion anywhere then restyles the whole page (5,900 elements a cell, emoji picker).
+ */
+export function slowHasSelectors(selector: string): string[] {
+  return selector
+    .split(' » ')
+    .filter((prelude) => !prelude.startsWith('@'))
+    .flatMap((prelude) => splitTopLevel(prelude, (ch) => ch === ','))
+    .filter((complex) => {
+      const compounds = splitTopLevel(complex.trim(), (ch) => COMBINATOR.test(ch)).filter(Boolean);
+      const subject = compounds.pop() ?? '';
+      return compounds.some((c) => c.includes(':has(')) && !keyed(subject);
+    })
+    .map((complex) => complex.trim());
+}
+
+/** Every slow :has() selector in `decls`, once each, as `file selector`. */
+export const slowHasViolations = (decls: readonly Declaration[]): string[] => [
+  ...new Set(decls.flatMap((d) => slowHasSelectors(d.selector).map((s) => `${d.file} ${s}`))),
+];
+
 /** `file selector { property: value }`, for messages. */
 export const where = (d: Declaration): string => `${d.file} ${d.selector} { ${d.property}: ${d.value} }`;

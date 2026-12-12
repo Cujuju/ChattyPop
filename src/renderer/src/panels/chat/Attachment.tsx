@@ -49,7 +49,7 @@ export function Attachment(props: { attachment: ArchiveAttachment; messageLink: 
   const view = () => (unshowable() || !uploadShownInline(attachmentView(a()), discordChatSettings()) ? 'file' : attachmentView(a()));
   const asMedia = () => view() !== 'file' && view() !== 'text';
   return (
-    <MediaFigure>
+    <MediaFigure notes={presentedParts(a().notes, pluginPresents)} descriptions={asMedia() ? shownDescriptions([a()]) : []}>
       <AttachmentTile attachment={a()} stored={view() !== 'file' || a().status === 'stored'}>
         <Switch fallback={<AttachmentMedia attachment={a()} onUnplayable={() => setUnshowable(true)} />}>
           <Match when={view() === 'file'}>
@@ -60,14 +60,29 @@ export function Attachment(props: { attachment: ArchiveAttachment; messageLink: 
           </Match>
         </Switch>
       </AttachmentTile>
-      <MediaCaption notes={presentedParts(a().notes, pluginPresents)} descriptions={asMedia() ? shownDescriptions([a()]) : []} />
     </MediaFigure>
   );
 }
 
-/** An attachment's or embed's tile (its first child) and its caption, the tile's drawer: one card at the tile's width. */
-export function MediaFigure(props: { children: JSX.Element }) {
-  return <figure class={styles.figure}>{props.children}</figure>;
+/** A caption's content: notes, and image descriptions while shown. */
+interface CaptionParts {
+  notes: AttachmentNote[];
+  descriptions?: string[];
+}
+
+const captioned = (c: CaptionParts): boolean => c.notes.length > 0 || !!c.descriptions?.length;
+
+/**
+ * An attachment's or embed's tile (`children`) and its caption, the tile's drawer: one card at the tile's width.
+ * `data-captioned` states the caption shows, for CSS: a `:has()` there restyled the page on every insertion.
+ */
+export function MediaFigure(props: CaptionParts & { children: JSX.Element }) {
+  return (
+    <figure class={styles.figure} data-captioned={captioned(props)}>
+      {props.children}
+      <MediaCaption notes={props.notes} descriptions={props.descriptions} />
+    </figure>
+  );
 }
 
 /** Stored video plays inline to keep phone navigation. cell crops media into mosaic bounds instead of intrinsic sizing. */
@@ -153,9 +168,9 @@ const translationsLast = (notes: AttachmentNote[]): AttachmentNote[] =>
  * An attachment's or embed's drawer: image descriptions while shown, then plugins' notes; nothing when neither. Discord
  * names pasted media generically (image.png), so no filename. In an embed card (no figure): a div, placed by `class`.
  */
-export function MediaCaption(props: { notes: AttachmentNote[]; descriptions?: string[]; as?: 'div'; class?: string }) {
+export function MediaCaption(props: CaptionParts & { as?: 'div'; class?: string }) {
   return (
-    <Show when={props.notes.length || props.descriptions?.length}>
+    <Show when={captioned(props)}>
       <Dynamic component={props.as ?? 'figcaption'} class={`${styles.caption} ${props.class ?? ''}`}>
         <For each={props.descriptions ?? []}>
           {(d) => (
