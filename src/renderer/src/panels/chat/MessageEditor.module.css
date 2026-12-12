@@ -1,10 +1,12 @@
 /* Discord's in-place message editor (MessageEditor): the composer's message box in place of the text, with an emoji
-   button in it, then Cancel and Save at thumb size. Box and field look is the theme's (look/messageBox). */
+   button in it, then Cancel and Save. Box and field look is the theme's (look/messageBox). */
+/* The top margin is the message line's half-leading: the box's edge starts where the replaced text's glyphs did. */
 .root {
   display: flex;
   flex-direction: column;
   gap: var(--cp-space-3);
   align-self: stretch;
+  margin-top: calc((var(--cp-message-leading, var(--cp-leading-relaxed)) - 1) * 1em / 2);
 }
 
 /* The composer's row: buttons and the first text line centred in a one-line box (--cp-composer-h). */
@@ -61,12 +63,4 @@
   color: var(--cp-text-muted);
   font-family: var(--cp-font-sans);
   font-size: var(--cp-text-2xs);
-}
-
-/* Thumb-sized: the composer's button height (44pt on the phone). */
-.action {
-  justify-content: center;
-  height: var(--cp-composer-btn);
-  padding: 0 var(--cp-space-6);
-  font-size: var(--cp-text-md);
 }

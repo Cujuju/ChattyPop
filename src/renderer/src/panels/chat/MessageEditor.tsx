@@ -91,10 +91,10 @@ export function MessageEditor(props: { guildId: string }) {
         <Show when={!inCompanion}>
           <p class={styles.hint}>escape to cancel{enterSends ? ' • enter to save' : ''}</p>
         </Show>
-        <button type="button" class={`cp-button ${styles.action}`} onClick={cancelEdit}>
+        <button type="button" class="cp-button" onClick={cancelEdit}>
           Cancel
         </button>
-        <button type="button" class={`cp-primary ${styles.action}`} disabled={action.busy()} onClick={save}>
+        <button type="button" class="cp-primary" disabled={action.busy()} onClick={save}>
           Save
         </button>
       </div>
