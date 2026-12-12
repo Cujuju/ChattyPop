@@ -60,6 +60,8 @@
   --cp-section-tile-mix: 14%;
 
   --cp-shadow-popover: 0 6px 18px rgb(60 45 20 / 16%);
+  --cp-composer-lift: var(--cp-shadow-popover);
+  --cp-gloss: #ffffff;
   --cp-shadow-flyout: 0 8px 24px rgb(60 45 20 / 18%);
   --cp-shadow-dialog: 0 16px 48px rgb(60 45 20 / 24%);
   --cp-lightbox-backdrop: rgb(24 20 15 / 92%); /* dark behind images, whatever the theme */

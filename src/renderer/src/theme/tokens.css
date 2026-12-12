@@ -337,6 +337,8 @@
   --cp-stroke-fill: var(--cp-surface-3); /* the fill inside the stroke; an element on another ground sets its own */
   /* The message box (Composer) besides: a shadow that lifts it off the glass, and a glow while focused. */
   --cp-composer-shadow: var(--cp-shadow-popover);
+  --cp-composer-lift: 0 5px 14px rgb(0 0 0 / 30%); /* the desktop message box's drop shadow */
+  --cp-gloss: var(--cp-text-1); /* the light a glossed button catches; light themes use white */
   --cp-composer-glow: 0 0 12px color-mix(in srgb, var(--cp-accent) 35%, transparent);
 
   /* Motion */
@@ -376,9 +378,9 @@
     inset 0 0 0 var(--cp-border-w) color-mix(in srgb, var(--cp-text-1) 4%, transparent);
   --cp-archive-selection: linear-gradient(175deg, color-mix(in srgb, var(--cp-accent) 29%, var(--cp-surface-0)),
     color-mix(in srgb, var(--cp-accent) 10%, var(--cp-surface-0)));
-  --cp-seg-track-bg: color-mix(in srgb, var(--cp-ground) 85%, transparent);
-  --cp-seg-track-shadow: inset 0 1px 3px rgb(0 0 0 / 30%), 0 1px rgb(255 255 255 / 6%);
-  --cp-seg-selected-bg: linear-gradient(to bottom, color-mix(in srgb, var(--cp-accent) 27%, var(--cp-surface-5)), var(--cp-surface-5));
+  --cp-recessed-track: color-mix(in srgb, var(--cp-ground) 85%, transparent);
+  --cp-recessed-shadow: inset 0 1px 3px rgb(0 0 0 / 30%), 0 1px rgb(255 255 255 / 6%);
+  --cp-raised-segment: linear-gradient(to bottom, color-mix(in srgb, var(--cp-accent) 27%, var(--cp-surface-5)), var(--cp-surface-5));
   --cp-archive-group-gap: 19px;
   --cp-archive-leading: 1.55;
 }

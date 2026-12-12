@@ -17,6 +17,19 @@
   --seg-radius: var(--cp-radius-sm);
   --cp-seg-track-w: var(--cp-border-w); /* the track's edge; a group wearing cp-stroke sets it to the stroke's */
   --cp-seg-pad: var(--cp-space-1); /* the track's inner padding round its buttons */
+  --cp-seg-track-bg: var(--cp-surface-1);
+  --cp-seg-track-shadow: none;
+  --cp-seg-selected-edge: none;
+}
+
+/* Desktop: a recessed track whose border alone separates the two concentric corners, and a lit selected segment. */
+:root:not([data-surface='companion']) {
+  --seg-active-bg: var(--cp-raised-segment);
+  --cp-seg-track-w: calc(var(--cp-radius-md) - var(--seg-radius));
+  --cp-seg-pad: 0px;
+  --cp-seg-track-bg: var(--cp-recessed-track);
+  --cp-seg-track-shadow: var(--cp-recessed-shadow);
+  --cp-seg-selected-edge: var(--cp-raised-edge);
 }
 
 /* Track: one bordered container; the package draws connected bordered buttons instead. The button heights below subtract
@@ -27,13 +40,16 @@
   padding: var(--cp-seg-pad);
   border: var(--cp-seg-track-w) solid var(--cp-border-subtle);
   border-radius: var(--cp-radius-md);
-  background: var(--cp-surface-1);
+  background: var(--cp-seg-track-bg);
+  box-shadow: var(--cp-seg-track-shadow);
   font-family: var(--cp-font-sans);
 }
 
-/* A group with cp-stroke (the layout switcher): the message box's edge around the same recessed track. */
+/* A group with cp-stroke (the layout switcher): the message box's edge round a padded track. */
 .csb-group.cp-stroke {
   --cp-seg-track-w: var(--cp-stroke-w);
+  --cp-seg-pad: var(--cp-space-1);
+  --cp-seg-track-shadow: none;
   --cp-stroke-fill: var(--cp-surface-1);
 }
 
@@ -72,16 +88,6 @@
   font-size: var(--cp-control-text);
 }
 
-/* Desktop: a recessed track whose border alone separates the two concentric corners, and a lit selected segment.
-   A cp-stroke group keeps its stroke and padding. */
-:root:not([data-surface='companion']) .csb-group:not(.cp-stroke) {
-  --cp-seg-track-w: calc(var(--cp-radius-md) - var(--seg-radius));
-  --cp-seg-pad: 0px;
-  background: var(--cp-seg-track-bg);
-  box-shadow: var(--cp-seg-track-shadow);
-}
-
-:root:not([data-surface='companion']) .csb-group:not(.cp-stroke) .csb-btn:is([aria-checked='true'], [aria-pressed='true']) {
-  background: var(--cp-seg-selected-bg);
-  box-shadow: var(--cp-raised-edge);
+.csb-btn:is([aria-checked='true'], [aria-pressed='true']) {
+  box-shadow: var(--cp-seg-selected-edge);
 }

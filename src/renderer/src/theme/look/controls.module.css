@@ -217,7 +217,8 @@
 .segments {
   border: var(--cp-border-w) solid var(--cp-border-subtle);
   border-radius: var(--cp-radius-md);
-  background: var(--cp-surface-1);
+  background: var(--cp-seg-track-bg);
+  box-shadow: var(--cp-seg-track-shadow);
 }
 
 .segment {
@@ -236,7 +237,8 @@
 }
 
 .segment[aria-checked='true'] {
-  background: var(--cp-surface-5);
+  background: var(--seg-active-bg);
+  box-shadow: var(--cp-seg-selected-edge);
   color: var(--cp-text-1);
   font-weight: var(--cp-weight-medium);
 }
@@ -249,6 +251,10 @@
 :root .expressionTabs {
   border: 0;
   background: transparent;
+  --cp-seg-track-w: var(--cp-border-w);
+  --cp-seg-pad: var(--cp-space-1);
+  --cp-seg-track-shadow: none;
+  --cp-seg-selected-edge: none;
   --seg-active-bg: transparent;
   --seg-active-border: transparent;
   --seg-inactive-bg: transparent;

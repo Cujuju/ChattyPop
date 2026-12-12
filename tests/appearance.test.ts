@@ -42,9 +42,12 @@ describe('appearance settings', () => {
 
   it('insets every desktop segment by the radius difference, with no extra track padding', () => {
     const bridge = read('bridge/seg-buttons.css');
-    const track = bridge.match(/:root:not\(\[data-surface='companion'\]\) \.csb-group:not\(\.cp-stroke\)\s*\{([^}]+)\}/)?.[1];
-    expect(track).toContain('--cp-seg-track-w: calc(var(--cp-radius-md) - var(--seg-radius))');
-    expect(track).toContain('--cp-seg-pad: 0px;');
+    const desktop = bridge.match(/:root:not\(\[data-surface='companion'\]\)\s*\{([^}]+)\}/)?.[1];
+    expect(desktop).toContain('--cp-seg-track-w: calc(var(--cp-radius-md) - var(--seg-radius))');
+    expect(desktop).toContain('--cp-seg-pad: 0px;');
+    // Groups read the track from tokens, so a look class (expressionTabs) or a cp-stroke group can opt out.
+    expect(bridge).toMatch(/\.csb-group \{[^}]*background: var\(--cp-seg-track-bg\);[^}]*box-shadow: var\(--cp-seg-track-shadow\);/);
+    expect(read('look/controls.module.css')).toMatch(/\.expressionTabs \{[^}]*--cp-seg-track-shadow: none;[^}]*--cp-seg-selected-edge: none;/);
     for (const size of ['--cp-chip-h', '--cp-btn-h-sm', '--cp-btn-h']) {
       expect(bridge).toContain(`height: calc(var(${size}) - 2 * var(--cp-seg-pad) - 2 * var(--cp-seg-track-w))`);
     }
