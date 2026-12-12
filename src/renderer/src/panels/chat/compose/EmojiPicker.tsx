@@ -1,6 +1,6 @@
 // The shared emoji list in an anchored picker, for choosing emoji outside a message box.
 import { onCleanup } from '@plugin-sdk/renderer/containment';
-import { createUniqueId, onMount } from 'solid-js';
+import { Show, createUniqueId, onMount } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { loadExpressions } from '@/state/expressions';
 import { inCompanion } from '@/state/ui';
@@ -10,9 +10,10 @@ import { keepOnScreen } from '@/ui/keepOnScreen';
 import { listen } from '@/ui/listen';
 import type { OnPick } from './EmojiTab';
 import { EmojiList } from './EmojiList';
+import { createSheetDrag } from './sheetDrag';
 import styles from './ReactionPicker.module.css';
 
-/** Emoji section rail and preview, anchored to a button and kept clear of clipping panels and native Discord. */
+/** Emoji section rail and preview, anchored to a button and kept clear of clipping panels and native Discord; a draggable sheet on the phone. */
 export function EmojiPicker(props: {
   anchor: HTMLElement;
   guildId: string;
@@ -52,9 +53,21 @@ export function EmojiPicker(props: {
     props.onClose();
   }, true);
 
+  const drag = createSheetDrag(() => props.onClose());
+
   return (
     <Portal mount={props.mount}>
-      <div ref={root} class={styles.root} role="dialog" aria-label="Emoji picker">
+      <div
+        ref={root}
+        class={styles.root}
+        role="dialog"
+        aria-label="Emoji picker"
+        data-dragging={drag.pull() > 0}
+        style={drag.pull() ? { translate: `0 ${drag.pull()}px` } : undefined}
+      >
+        <Show when={inCompanion}>
+          <div class={styles.handle} aria-hidden="true" {...drag.handle} />
+        </Show>
         <EmojiList guildId={props.guildId} onPick={props.onPick} />
       </div>
     </Portal>
