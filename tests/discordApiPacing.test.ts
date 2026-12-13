@@ -141,6 +141,66 @@ describe('Discord request pacing', () => {
     await backfill;
     expect(order).toEqual(['prompt-done', 'paced-done']);
   });
+
+  it('keeps same-route writes in FIFO order across retries so a retry cannot overwrite a newer edit', async () => {
+    const applied: string[] = [];
+    let first429 = true;
+    const page = {
+      isDestroyed: () => false,
+      evaluate: async (script: string) => {
+        const req = JSON.parse(/const q = (\{.*\});/.exec(script)![1]!) as { body?: { text?: string } };
+        const content = (JSON.parse(req.body?.text ?? '{}') as { content?: string }).content ?? '';
+        if (content === 'edit-1' && first429) {
+          first429 = false;
+          return { status: 429, headers: { 'retry-after': '2' }, body: '{"retry_after":2}' };
+        }
+        applied.push(content);
+        return { status: 200, headers: {}, body: '{}' };
+      },
+    };
+    const capture = { current: { authorization: 'token', extra: {} }, sessionGeneration: 1, invalidate: () => undefined, own: () => () => undefined };
+    const ordered = new DiscordApi(() => discordPage(page.evaluate) as never, capture as never, async () => ({ apiMs: 0, mediaMs: 0, jitter: 0 }));
+    const first = ordered.prompt.patch('channels/1/messages/100', { content: 'edit-1' });
+    const second = ordered.prompt.patch('channels/1/messages/100', { content: 'edit-2' });
+    await vi.advanceTimersByTimeAsync(5000);
+    await Promise.all([first, second]);
+    expect(applied).toEqual(['edit-1', 'edit-2']);
+  });
+
+  it('yields paced retries while a prompt request is active and waits a full pace after it finishes', async () => {
+    let getAttempts = 0;
+    let releaseProfile!: () => void;
+    const events: string[] = [];
+    const page = {
+      isDestroyed: () => false,
+      evaluate: async (script: string) => {
+        const path = /fetch\("https:\/\/discord\.com\/api\/v9\/([^"?]+)/.exec(script)![1]!;
+        if (path === 'channels/2/messages') {
+          if (++getAttempts === 1) return { status: 429, headers: { 'retry-after': '1' }, body: '{"retry_after":1}' };
+          events.push('paced-retry');
+          return { status: 200, headers: {}, body: '[]' };
+        }
+        events.push('profile-start');
+        await new Promise<void>((r) => { releaseProfile = r; });
+        events.push('profile-end');
+        return { status: 200, headers: {}, body: '{}' };
+      },
+    };
+    const capture = { current: { authorization: 'token', extra: {} }, sessionGeneration: 1, invalidate: () => undefined, own: () => () => undefined };
+    const yielding = new DiscordApi(() => discordPage(page.evaluate) as never, capture as never, async () => ({ apiMs: PACE_MS, mediaMs: 0, jitter: 0 }));
+    const backfill = yielding.get('channels/2/messages');
+    await vi.advanceTimersByTimeAsync(0); // Attempt 1 hits 429 (1s wait)
+    const profile = yielding.prompt.get('users/9/profile');
+    await vi.advanceTimersByTimeAsync(5000); // Well past 1s retry-after while profile is still in flight
+    expect(events).toEqual(['profile-start']);
+    releaseProfile();
+    await vi.advanceTimersByTimeAsync(PACE_MS - 1);
+    await profile;
+    expect(events).toEqual(['profile-start', 'profile-end']);
+    await vi.advanceTimersByTimeAsync(1);
+    await backfill;
+    expect(events).toEqual(['profile-start', 'profile-end', 'paced-retry']);
+  });
 });
 
 describe('owner writes', () => {

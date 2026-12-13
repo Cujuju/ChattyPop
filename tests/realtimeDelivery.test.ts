@@ -117,6 +117,15 @@ describe('immediate own-write ingestion idempotency', () => {
       handlers.applyGatewayEvent('MESSAGE_DELETE', { id: MSG, channel_id: CHANNEL });
       expect(changes).toHaveLength(3);
 
+      // 4. Late applyOwnSend after gateway MESSAGE_CREATE + MESSAGE_REACTION_ADD preserves recorded reactions.
+      const LATE_ID = '1420000000000000099';
+      const late = { ...rawMessage('late send'), id: LATE_ID };
+      handlers.applyGatewayEvent('MESSAGE_CREATE', { ...late, guild_id: GUILD });
+      handlers.applyGatewayEvent('MESSAGE_REACTION_ADD', { channel_id: CHANNEL, message_id: LATE_ID, user_id: OWNER, emoji: { id: null, name: '👍' } });
+      expect(handlers.messageById(LATE_ID)?.reactions).toHaveLength(1);
+      handlers.applyOwnSend(late);
+      expect(handlers.messageById(LATE_ID)?.reactions).toHaveLength(1);
+
       db.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

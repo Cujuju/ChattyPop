@@ -205,7 +205,10 @@ export function archiveHandlers(o: {
       if (putGuildOrder(o.ready().db, guildIds)) o.noteChanged(wholeChannel(''), ['channels']);
     },
     applyOwnSend: (m) => {
-      const a = archive();
+      const { db, archive: a } = o.ready();
+      a.reportChangesWith(o.noteChanged);
+      // Gateway MESSAGE_CREATE beat the POST response: keep the stored row so omitted keys (reactions) aren't cleared.
+      if (db.prepare('SELECT 1 FROM messages WHERE id = ?').get(m.id)) return;
       if (a.channelInfo(m.channel_id)?.guildId === DM_GUILD_ID) {
         const touch = a.touchChannel(m.channel_id, m.id);
         if (touch.rose) gatewayDeps.dmActivity(m.channel_id, m.id);

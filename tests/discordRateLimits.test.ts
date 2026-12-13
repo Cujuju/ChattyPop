@@ -82,4 +82,26 @@ describe('Discord API rate limits and paths', () => {
     }
     expect(sent).toEqual([]);
   });
+
+  it('rechecks global rate limits after a route cooldown wait before dispatching', async () => {
+    let ack429 = true;
+    answer = (path): { status: number; headers: Record<string, string>; body: string } => {
+      if (path === `users/${USER}/profile` && sent.length === 1) return { status: 200, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset-after': '2' }, body: '{}' };
+      if (path.endsWith('/ack') && ack429) {
+        ack429 = false;
+        return { status: 429, headers: { 'x-ratelimit-global': 'true', 'retry-after': '10' }, body: '{"global":true,"retry_after":10}' };
+      }
+      return { status: 200, headers: {}, body: '{}' };
+    };
+    await client.prompt.get(`users/${USER}/profile`);
+    const cooled = client.prompt.get(`users/${USER}/profile`);
+    await vi.advanceTimersByTimeAsync(1000);
+    // Concurrent ack triggers a 10s global 429 while profile is sleeping out its 2s route cooldown.
+    const ack = client.prompt.post(`channels/${CHANNEL}/messages/${MESSAGE}/ack`, { token: null });
+    await vi.advanceTimersByTimeAsync(1000); // Original 2s route timer expires, but global limit runs until t=11s.
+    expect(sent.filter((p) => p === `users/${USER}/profile`)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(9000);
+    await Promise.all([cooled, ack]);
+    expect(sent.filter((p) => p === `users/${USER}/profile`)).toHaveLength(2);
+  });
 });

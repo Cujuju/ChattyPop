@@ -72,11 +72,12 @@ export function createArchiveGate(
     const isLive = liveDelay !== undefined && (match.liveChannelIds?.length ?? 0) > 0;
     if (isLive) {
       pendingLive = true;
+      // Supersede any slower bulk timer even while a read is in flight so live work runs as soon as the read settles.
+      if (!timerIsLive) clearTimer();
       if (!shown() || busy) return;
       const wait = lastLiveFlushAt + liveDelay - now();
       if (wait <= 0) flush();
       else if (!timerIsLive) {
-        clearTimer();
         timerIsLive = true;
         timer = setTimeout(flush, wait);
       }
