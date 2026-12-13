@@ -309,9 +309,11 @@ export class DiscordApi implements DiscordClient {
     const dispatchAttempt = async (attempt: number) => {
       // Recheck Discord limits and prompt activity after every wait and async guard immediately before dispatch.
       // Because dispatchAttempt runs inside inRoute(route), paced requests exclude `route` to avoid same-route deadlocks.
+      let seqSeen = this.promptActivitySeq;
       for (;;) {
-        if (paced && this.hasPromptExcept(route)) {
+        if (paced && (this.promptActivitySeq !== seqSeen || this.hasPromptExcept(route))) {
           await this.waitForPacedTurn(route, route);
+          seqSeen = this.promptActivitySeq;
           continue;
         }
         const limited = this.limits.until(route) - Date.now();
@@ -319,13 +321,9 @@ export class DiscordApi implements DiscordClient {
           await sleep(limited);
           continue;
         }
-        const seqBefore = this.promptActivitySeq;
         await guard?.();
+        if (paced && (this.promptActivitySeq !== seqSeen || this.hasPromptExcept(route))) continue;
         if (this.limits.until(route) > Date.now()) continue;
-        if (paced && (this.promptActivitySeq !== seqBefore || this.hasPromptExcept(route))) {
-          await this.waitForPacedTurn(route, route);
-          continue;
-        }
         break;
       }
       verify?.();

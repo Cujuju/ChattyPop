@@ -326,6 +326,44 @@ describe('Discord request pacing', () => {
     await backfill;
     expect(retryAt - profileAt).toBeGreaterThanOrEqual(1000);
   });
+
+  it('keeps the full pace gap even when a prompt triggers a short global 429 during a paced retry async guard', async () => {
+    let getAttempts = 0;
+    let releaseGuard!: () => void;
+    let retryAt = 0;
+    let promptDoneAt = 0;
+    const page = {
+      isDestroyed: () => false,
+      evaluate: async (script: string) => {
+        const path = /fetch\("https:\/\/discord\.com\/api\/v9\/([^"?]+)/.exec(script)![1]!;
+        if (path === 'channels/2/messages') {
+          if (++getAttempts === 1) return { status: 429, headers: { 'retry-after': '1' }, body: '{"retry_after":1}' };
+          retryAt = Date.now();
+          return { status: 200, headers: {}, body: '[]' };
+        }
+        return { status: 429, headers: { 'x-ratelimit-global': 'true', 'retry-after': '0.05' }, body: '{"global":true,"retry_after":0.05}' };
+      },
+    };
+    const capture = { current: { authorization: 'token', extra: {} }, sessionGeneration: 1, invalidate: () => undefined, own: () => () => undefined };
+    const guarded = new DiscordApi(() => discordPage(page.evaluate) as never, capture as never, async () => ({ apiMs: 1000, mediaMs: 0, jitter: 0 }));
+    let guardCalls = 0;
+    const backfill = guarded.get('channels/2/messages', {}, {
+      guard: async () => {
+        if (++guardCalls === 2) await new Promise<void>((r) => { releaseGuard = r; });
+      },
+    });
+    await vi.advanceTimersByTimeAsync(1000); // Attempt 1 hits 429; attempt 2 enters async guard
+    // Prompt exhausts retries with a 50ms global 429 while attempt 2's guard is pending.
+    const promptFail = guarded.prompt.get('users/9/profile').catch(() => { promptDoneAt = Date.now(); });
+    await vi.advanceTimersByTimeAsync(200);
+    await promptFail;
+    releaseGuard();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(retryAt).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await backfill;
+    expect(retryAt - promptDoneAt).toBeGreaterThanOrEqual(1000);
+  });
 });
 
 describe('owner writes', () => {
