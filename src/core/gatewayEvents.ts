@@ -80,9 +80,8 @@ export function applyGatewayEvent(a: Archive, t: ArchivedGatewayEvent, d: unknow
     }
     case 'MESSAGE_DELETE': {
       const { id, channel_id } = d as { id: string; channel_id: string };
-      if (a.isOptedIn(channel_id)) {
-        a.markDeleted(channel_id, id, Date.now());
-        deps.changed(changedMessages(channel_id, [id]), ['deletes'], { day: utcDay(messageTs(id)) });
+      if (a.markDeleted(channel_id, id, Date.now())) {
+        deps.changed(changedMessages(channel_id, [id]), ['deletes'], { day: utcDay(messageTs(id)), live: true });
       }
       return;
     }
@@ -91,13 +90,13 @@ export function applyGatewayEvent(a: Archive, t: ArchivedGatewayEvent, d: unknow
     case 'MESSAGE_REACTION_REMOVE_ALL':
     case 'MESSAGE_REACTION_REMOVE_EMOJI': {
       const r = d as Parameters<Archive['applyReaction']>[1];
-      if (a.applyReaction(t, r, deps.selfId())) deps.changed(changedMessages(r.channel_id, [r.message_id]), ['reactions'], { day: utcDay(messageTs(r.message_id)) });
+      if (a.applyReaction(t, r, deps.selfId())) deps.changed(changedMessages(r.channel_id, [r.message_id]), ['reactions'], { day: utcDay(messageTs(r.message_id)), live: true });
       return;
     }
     case 'MESSAGE_POLL_VOTE_ADD':
     case 'MESSAGE_POLL_VOTE_REMOVE': {
       const v = d as PollVoteEvent;
-      if (a.applyPollVote(t, v, deps.selfId())) deps.changed(changedMessages(v.channel_id, [v.message_id]), ['polls'], { day: utcDay(messageTs(v.message_id)) });
+      if (a.applyPollVote(t, v, deps.selfId())) deps.changed(changedMessages(v.channel_id, [v.message_id]), ['polls'], { day: utcDay(messageTs(v.message_id)), live: true });
       return;
     }
     case 'THREAD_CREATE':
@@ -149,8 +148,8 @@ export function applyGatewayEvent(a: Archive, t: ArchivedGatewayEvent, d: unknow
       const { ids, channel_id } = d as { ids: string[]; channel_id: string };
       if (a.isOptedIn(channel_id)) {
         const now = Date.now();
-        ids.forEach((id) => a.markDeleted(channel_id, id, now));
-        ids.forEach((id) => deps.changed(changedMessages(channel_id, [id]), ['deletes'], { day: utcDay(messageTs(id)) }));
+        const deleted = ids.filter((id) => a.markDeleted(channel_id, id, now));
+        deleted.forEach((id) => deps.changed(changedMessages(channel_id, [id]), ['deletes'], { day: utcDay(messageTs(id)), live: true }));
       }
       return;
     }

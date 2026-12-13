@@ -84,7 +84,9 @@ const applyReadStates =
     return guilds.map((g) => (g.channels.some((c) => byId.has(c.id)) ? { ...g, channels: g.channels.map(apply) } : g));
   };
 
-onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'names', 'channels'] }, () => refetchDirectory());
+/** Live unread/activity updates refresh the sidebar on the leading edge, coalescing bursts within this cooldown. */
+const LIVE_DIRECTORY_REFRESH_COALESCE_MS = 150;
+onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'names', 'channels'], liveDelayMs: LIVE_DIRECTORY_REFRESH_COALESCE_MS }, () => refetchDirectory());
 // A read mark moved, here or on another surface: new and notable counts change.
 onAppEvent('channel-read', () => void refetchDirectory());
 onAppEvent('setting-changed', (e) => {

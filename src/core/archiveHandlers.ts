@@ -1,6 +1,7 @@
 // Core methods over the archive itself: directory, channels, ingest and sync, message pages.
-import { wholeChannel, type NoteArchiveChange } from '@shared/archiveChanges';
-import { noteMessageChanges } from './archiveChangeSource';
+import { changedMessages, wholeChannel, type NoteArchiveChange } from '@shared/archiveChanges';
+import { noteMessageChanges, utcDay } from './archiveChangeSource';
+import { DM_GUILD_ID, snowflakeToMs } from '@shared/discord';
 import type { AppEvent, CoreMethods } from '@shared/contract';
 import type { Archive } from './archive';
 import type { Db } from './db';
@@ -59,6 +60,9 @@ type Handlers = Pick<
   | 'messageWindow'
   | 'messageById'
   | 'messagesByIds'
+  | 'applyOwnSend'
+  | 'applyOwnEdit'
+  | 'applyOwnDelete'
   | 'applyOwnReaction'
   | 'applyOwnPollVote'
   | 'ingestSyncPage'
@@ -200,14 +204,37 @@ export function archiveHandlers(o: {
     putGuildOrder: (guildIds) => {
       if (putGuildOrder(o.ready().db, guildIds)) o.noteChanged(wholeChannel(''), ['channels']);
     },
+    applyOwnSend: (m) => {
+      const { db, archive: a } = o.ready();
+      a.reportChangesWith(o.noteChanged);
+      // Gateway MESSAGE_CREATE beat the POST response: keep the stored row so omitted keys (reactions) aren't cleared.
+      if (db.prepare('SELECT 1 FROM messages WHERE id = ?').get(m.id)) return;
+      if (a.channelInfo(m.channel_id)?.guildId === DM_GUILD_ID) {
+        const touch = a.touchChannel(m.channel_id, m.id);
+        if (touch.rose) gatewayDeps.dmActivity(m.channel_id, m.id);
+        if (touch.reopened) o.noteChanged(wholeChannel(''), ['channels']);
+        const since = gatewayDeps.autoArchiveSinceMs();
+        if (since !== null && snowflakeToMs(m.id) > since && a.autoArchive(m.channel_id, gatewayDeps.selfId())) gatewayDeps.optedIn(m.channel_id);
+      }
+      a.ingestMessages([m], ARRIVAL.gateway);
+    },
+    applyOwnEdit: (u) => {
+      const a = archive();
+      if (a.isOptedIn(u.channel_id)) a.applyUpdate(u);
+    },
+    applyOwnDelete: (r) => {
+      if (archive().markDeleted(r.channelId, r.messageId, Date.now())) {
+        o.noteChanged(changedMessages(r.channelId, [r.messageId]), ['deletes'], { day: utcDay(snowflakeToMs(r.messageId)), live: true });
+      }
+    },
     applyOwnReaction: (r) => {
       const self = o.selfId();
       const event = { channel_id: r.channelId, message_id: r.messageId, emoji: r.emoji, user_id: self ?? undefined };
       // Unknown self: the gateway's copy applies it alone.
-      if (self && archive().applyReaction(r.add ? 'MESSAGE_REACTION_ADD' : 'MESSAGE_REACTION_REMOVE', event, self)) noteMessageChanges(o.ready().db, o.noteChanged, r.channelId, ['reactions'], [r.messageId]);
+      if (self && archive().applyReaction(r.add ? 'MESSAGE_REACTION_ADD' : 'MESSAGE_REACTION_REMOVE', event, self)) noteMessageChanges(o.ready().db, o.noteChanged, r.channelId, ['reactions'], [r.messageId], true);
     },
     applyOwnPollVote: (v) => {
-      if (archive().applyOwnPollVote(v)) noteMessageChanges(o.ready().db, o.noteChanged, v.channelId, ['polls'], [v.messageId]);
+      if (archive().applyOwnPollVote(v)) noteMessageChanges(o.ready().db, o.noteChanged, v.channelId, ['polls'], [v.messageId], true);
     },
     syncState: (channelId) => syncStateAsync(o.ready().db, channelId),
     reconcileDeletes: (channelId, seenIds, fromId, throughId) => {

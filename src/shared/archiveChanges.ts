@@ -6,6 +6,8 @@ export interface ArchiveChangeOptions {
   day?: string;
   pluginId?: string;
   nameGuildIds?: readonly string[];
+  /** Live gateway or owner-initiated mutation (bypass backfill debounce). */
+  live?: boolean;
 }
 
 /**
@@ -29,6 +31,8 @@ export class ArchiveChanges {
   private readonly channels = new Map<string, Set<ArchiveChangeKind>>();
   private readonly refresh = new Set<string>();
   private readonly plugins = new Set<string>();
+  /** Channels touched by live gateway or owner writes in this batch. */
+  private readonly live = new Set<string>();
   /** Per channel, the messages its changes named; null once one couldn't name them. */
   private readonly rows = new Map<string, Set<string> | null>();
   private names: Set<string> | null = new Set();
@@ -56,6 +60,7 @@ export class ArchiveChanges {
       this.touched.set(channelId, days);
     }
     if (opts.pluginId) this.plugins.add(opts.pluginId);
+    if (opts.live && channelId) this.live.add(channelId);
     if (kinds.includes('names')) {
       if (!opts.nameGuildIds) this.names = null;
       else opts.nameGuildIds.forEach((id) => this.names?.add(id));
@@ -75,9 +80,14 @@ export class ArchiveChanges {
   }
 
   merge(change: ArchiveChange): void {
+    const liveIds = change.liveChannelIds ? new Set(change.liveChannelIds) : null;
     for (const [id, kinds] of Object.entries(change.changes)) {
       const named = change.messageIds?.[id];
-      this.add(named ? changedMessages(id, named) : wholeChannel(id), kinds, { insertOnly: change.insertOnlyChannelIds.includes(id), nameGuildIds: change.nameGuildIds });
+      this.add(named ? changedMessages(id, named) : wholeChannel(id), kinds, {
+        insertOnly: change.insertOnlyChannelIds.includes(id),
+        nameGuildIds: change.nameGuildIds,
+        ...(liveIds?.has(id) ? { live: true } : {}),
+      });
     }
     change.pluginIds?.forEach((id) => this.plugins.add(id));
     if (change.inserted) this.inserted = {
@@ -96,10 +106,12 @@ export class ArchiveChanges {
       ...(this.plugins.size ? { pluginIds: [...this.plugins] } : {}),
       ...(this.names?.size ? { nameGuildIds: [...this.names] } : {}),
       ...(named.length ? { messageIds: Object.fromEntries(named) } : {}),
+      ...(this.live.size ? { liveChannelIds: [...this.live] } : {}),
     };
     this.channels.clear();
     this.refresh.clear();
     this.plugins.clear();
+    this.live.clear();
     this.rows.clear();
     this.names = new Set();
     this.inserted = undefined;

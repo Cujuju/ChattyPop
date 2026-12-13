@@ -161,10 +161,10 @@ void app.whenReady().then(() => {
   removeLegacyCaches(media);
   removeAbandonedPartials(media);
   const mediaSessions = { discord: discordSession, web: session.fromPartition(WEB_MEDIA_PARTITION) };
-  const posterOf = (a: PendingAttachment): PosterSource => ({ stored: a.url, fresh: () => freshAttachmentUrl(discordApi, a), size: mediaSize(a) });
+  const posterOf = (a: PendingAttachment, api: Pick<DiscordApi, 'get'>): PosterSource => ({ stored: a.url, fresh: () => freshAttachmentUrl(api, a), size: mediaSize(a) });
   const posterSource = async (id: string): Promise<PosterSource | null> => {
     const a = await core.call('attachmentSource', id);
-    return a ? posterOf(a) : null;
+    return a ? posterOf(a, discordApi.prompt) : null;
   };
   const pageAssets = { fontUrl: (family: string) => discordFontUrl(discordRef, family), load: (url: string, family?: string) => pageAsset(discordRef, url, family) };
   const serveMedia = mediaHandler(media, mediaSessions, pageAssets, posterSource);
@@ -183,7 +183,7 @@ void app.whenReady().then(() => {
     core,
     currentPace,
     async () => !archiveMoving && (await pace.syncEnabled()),
-    { kept: (id) => posterKept(media.previews, id), keep: (a) => attachmentPoster(mediaSessions, media.previews, a.id, async () => posterOf(a)) },
+    { kept: (id) => posterKept(media.previews, id), keep: (a) => attachmentPoster(mediaSessions, media.previews, a.id, async () => posterOf(a, discordApi)) },
     (name) => keepAttachmentThumb(media.attachments, media.previews, name),
   );
 
@@ -218,7 +218,7 @@ void app.whenReady().then(() => {
   const readStates = new ReadStates(
     discord.tap,
     ownerSession,
-    discordApi,
+    discordApi.prompt,
     (counts, scope) => core.tell('putReadStates', counts, scope),
     diag,
   );
@@ -351,8 +351,12 @@ void app.whenReady().then(() => {
   registerMarketplaceHandlers({ build: buildFromSource });
   ipcMain.handle(PLUGINS_OPEN_FOLDER_CHANNEL, async () => void (await shell.openPath(pluginsDir)));
   handleMain(APP_RESTART_CHANNEL, () => restartApp(win));
-  // Posting calls ask core's plugin list each time: a plugin declaring unlocks.posting must be on.
-  const posting = postingGate(() => core.call('plugins'));
+  // Posting calls read core's plugin list, cached until core announces a plugins-changed event.
+  const posting = postingGate(
+    () => core.call('plugins'),
+    undefined,
+    (invalidate) => void core.on('event', (e) => { if (e.type === 'plugins-changed') invalidate(); }),
+  );
   discordCalls = registerDiscordHandlers({ attachments: downloader, win, core, sync, owner: discordApi.prompt, capture, session: ownerSession, discord, emojiIndex, readStates, posting, discordSession, chatSettings, directory, emit: toRenderer });
   const pages = rendererPages(RENDERER_DIR, process.env['ELECTRON_RENDERER_URL'] ?? null, installed);
   for (const { id, error } of failedMain) diag('installed-plugin-load-failed', { pluginId: id, message: error });

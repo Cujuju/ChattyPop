@@ -7,7 +7,7 @@ const ISO_DAY_LENGTH = 10;
 export const utcDay = (ts: number): string => new Date(ts).toISOString().slice(0, ISO_DAY_LENGTH);
 
 /** Existing-row mutations name their rows and retain their actual UTC partitions for subsequent rollup invalidation. */
-export function noteMessageChanges(db: Db, changed: NoteArchiveChange, channelId: string, kinds: readonly ArchiveChangeKind[], ids: readonly string[]): void {
+export function noteMessageChanges(db: Db, changed: NoteArchiveChange, channelId: string, kinds: readonly ArchiveChangeKind[], ids: readonly string[], live = false): void {
   const rows = db.prepare('SELECT id, ts FROM messages WHERE channel_id = ? AND id IN (SELECT value FROM json_each(?))')
     .all(channelId, JSON.stringify(ids)) as { id: string; ts: number }[];
   const byDay = new Map<string, string[]>();
@@ -15,7 +15,7 @@ export function noteMessageChanges(db: Db, changed: NoteArchiveChange, channelId
     const day = utcDay(row.ts);
     byDay.set(day, [...(byDay.get(day) ?? []), row.id]);
   }
-  for (const [day, dayIds] of byDay) changed(changedMessages(channelId, dayIds), kinds, { day });
+  for (const [day, dayIds] of byDay) changed(changedMessages(channelId, dayIds), kinds, { day, ...(live ? { live: true } : {}) });
 }
 
 /** Download and stored-file changes invalidate the attachment's message and its UTC partition. */

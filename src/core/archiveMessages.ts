@@ -121,7 +121,8 @@ export class ArchiveMessages {
         });
         if (payloadChanged) {
           const kinds = messageChangeKinds(before, m, derived.kinds);
-          changes.push([changedMessages(m.channel_id, [m.id]), kinds, { insertOnly: appendOnly && derived.insertOnly, seq: inserted?.seq, day: utcDay(seenAt) }]);
+          const live = via === ARRIVAL.gateway;
+          changes.push([changedMessages(m.channel_id, [m.id]), kinds, { insertOnly: appendOnly && derived.insertOnly, seq: inserted?.seq, day: utcDay(seenAt), ...(live ? { live: true } : {}) }]);
           if (kinds.includes('links')) derived.relatedLinks.forEach(({ channelId, day, messageIds }) => changes.push([changedMessages(channelId, messageIds), ['links'], { day }]));
         }
         // Before matching: image text still to come is pending when rules look.
@@ -174,7 +175,7 @@ export class ArchiveMessages {
     if (kinds) {
       const before = parseRawJson<object>(row.raw_json) ?? {};
       const changed = messageChangeKinds(before, { ...before, ...u }, kinds.kinds);
-      if (changed.length) this.onChange(changedMessages(u.channel_id, [u.id]), changed, { day: utcDay(snowflakeToMs(u.id)) });
+      if (changed.length) this.onChange(changedMessages(u.channel_id, [u.id]), changed, { day: utcDay(snowflakeToMs(u.id)), live: true });
       if (changed.includes('links')) kinds.relatedLinks.forEach(({ channelId, day, messageIds }) => this.onChange(changedMessages(channelId, messageIds), ['links'], { day }));
     }
   }

@@ -7,29 +7,43 @@ export interface ArchiveGate {
   dispose(): void;
 }
 
-/** One debounce, one flight, and one pending merged rerun; hidden views retain invalidations without executing reads. */
+/** One debounce, one flight, and one pending merged rerun; live-enabled views flush live changes on the leading edge. */
 export function createArchiveGate(
   deps: ArchiveDeps,
   run: (change: ArchiveChangeSet, signal: AbortSignal) => unknown,
   guildOf: (channelId: string) => string | undefined,
   delay: number,
   report: (error: unknown) => void,
+  now: () => number = Date.now,
 ): ArchiveGate {
   const pending = new ArchiveChanges();
+  const liveDelay = deps.liveDelayMs;
+  const bulkDelay = deps.delayMs ?? delay;
   let dirty = false;
   let live = true;
   let busy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timerIsLive = false;
+  let pendingLive = false;
+  let lastLiveFlushAt = Number.NEGATIVE_INFINITY;
   let controller: AbortController | undefined;
   let running: ArchiveChange | undefined;
   const shown = (): boolean => deps.shown?.() ?? true;
-  const flush = (): void => {
+  const clearTimer = (): void => {
+    clearTimeout(timer);
     timer = undefined;
+    timerIsLive = false;
+  };
+  const flush = (): void => {
+    clearTimer();
     if (!live || !dirty || busy || !shown()) return;
     dirty = false;
+    const wasLive = pendingLive;
+    pendingLive = false;
     busy = true;
     const change = matchingChange(pending.take(), deps, guildOf);
     if (!Object.keys(change.changes).length) { busy = false; return; }
+    if (wasLive) lastLiveFlushAt = now();
     running = change;
     const mine = new AbortController();
     controller = mine;
@@ -39,7 +53,14 @@ export function createArchiveGate(
       busy = false;
       controller = undefined;
       running = undefined;
-      if (live && dirty && timer === undefined) flush();
+      if (!live || !dirty || !shown() || timer !== undefined) return;
+      if (pendingLive && liveDelay !== undefined) {
+        const wait = lastLiveFlushAt + liveDelay - now();
+        if (wait <= 0) flush();
+        else { timerIsLive = true; timer = setTimeout(flush, wait); }
+      } else {
+        flush();
+      }
     });
   };
   const accept = (change: ArchiveChange): void => {
@@ -48,27 +69,40 @@ export function createArchiveGate(
     if (!Object.keys(match.changes).length) return;
     pending.merge(match);
     dirty = true;
+    const isLive = liveDelay !== undefined && (match.liveChannelIds?.length ?? 0) > 0;
+    if (isLive) {
+      pendingLive = true;
+      // Supersede any slower bulk timer even while a read is in flight so live work runs as soon as the read settles.
+      if (!timerIsLive) clearTimer();
+      if (!shown() || busy) return;
+      const wait = lastLiveFlushAt + liveDelay - now();
+      if (wait <= 0) flush();
+      else if (!timerIsLive) {
+        timerIsLive = true;
+        timer = setTimeout(flush, wait);
+      }
+      return;
+    }
+    if (timerIsLive || pendingLive) return;
     // An aborted read might not have answered its changes; its replacement must answer them as well.
     if (running) pending.merge(running);
     controller?.abort();
-    clearTimeout(timer);
-    timer = shown() ? setTimeout(flush, delay) : undefined;
+    clearTimer();
+    timer = shown() ? setTimeout(flush, bulkDelay) : undefined;
   };
   const visibilityChanged = (): void => {
     if (!live) return;
     if (!shown()) {
-      clearTimeout(timer);
-      timer = undefined;
+      clearTimer();
       if (running) { pending.merge(running); dirty = true; controller?.abort(); }
     } else if (dirty) {
-      clearTimeout(timer);
-      timer = undefined;
+      clearTimer();
       flush();
     }
   };
   return { accept, visibilityChanged, dispose: () => {
     live = false;
-    clearTimeout(timer);
+    clearTimer();
     controller?.abort();
   } };
 }

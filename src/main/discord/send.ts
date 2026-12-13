@@ -194,9 +194,9 @@ export function checkOwnerForward(v: unknown): OwnerForward {
 }
 
 /** Forwards a message as the web client does. The sender's nonce makes a retry safe: Discord dedupes it for a few minutes. */
-export async function forwardAsOwner(api: DiscordWriter, v: unknown): Promise<void> {
+export async function forwardAsOwner(api: DiscordWriter, v: unknown): Promise<SentMessage> {
   const f = checkOwnerForward(v);
-  await sendMessage(api, f.channelId, { content: '', allowedMentions: typedMentions(false), forwardOf: f.source, nonce: f.nonce });
+  return sendMessage(api, f.channelId, { content: '', allowedMentions: typedMentions(false), forwardOf: f.source, nonce: f.nonce });
 }
 
 /** `v` checked as an OwnerMessageRef (it comes from the renderer); throws the reason it isn't one. */
@@ -238,18 +238,19 @@ const keptBody = (a: KeptAttachment): Record<string, unknown> =>
  * Saves the owner's edit as the web client does: only what it names changes (the text, the kept attachments' list).
  * Discord refuses someone else's message.
  */
-export async function editOwnerMessage(api: DiscordWriter, v: unknown): Promise<void> {
+export async function editOwnerMessage(api: DiscordWriter, v: unknown): Promise<RawMessage | undefined> {
   const e = checkOwnerEdit(v);
-  await api.patch(`channels/${e.channelId}/messages/${e.messageId}`, {
+  return api.patch<RawMessage>(`channels/${e.channelId}/messages/${e.messageId}`, {
     ...(e.text !== undefined ? { content: e.text } : {}),
     ...(e.attachments ? { attachments: e.attachments.map(keptBody) } : {}),
   });
 }
 
 /** Deletes one of the owner's messages. Discord refuses someone else's (without Manage Messages). */
-export async function deleteOwnerMessage(api: DiscordWriter, v: unknown): Promise<void> {
+export async function deleteOwnerMessage(api: DiscordWriter, v: unknown): Promise<OwnerMessageRef> {
   const r = checkMessageRef(v);
   await api.delete(`channels/${r.channelId}/messages/${r.messageId}`);
+  return r;
 }
 
 /** `v` checked as an OwnerReaction (it comes from the renderer); throws the reason it isn't one. */
@@ -282,11 +283,11 @@ export async function createThread(api: DiscordWriter, v: unknown): Promise<void
 }
 
 /** Sends a direct message (Discord's /msg): the DM with that person through the DM service (`dmWith`, dms.ts), then the post. */
-export async function sendDirect(api: DiscordWriter, dmWith: (userId: string) => Promise<string>, v: unknown): Promise<void> {
+export async function sendDirect(api: DiscordWriter, dmWith: (userId: string) => Promise<string>, v: unknown): Promise<SentMessage> {
   const d = v as Partial<DirectMessage> | null;
   if (!d || typeof d.message !== 'string') throw new Error('Not a message to send.');
   const userId = snowflakeArg(d.userId, 'user');
   if (!d.message.trim()) throw new Error('Write a message first.');
   if (d.message.length > DISCORD_TEXT_MAX) throw new Error(`Discord allows ${DISCORD_TEXT_MAX} characters.`);
-  await sendMessage(api, await dmWith(userId), { content: d.message, allowedMentions: typedMentions(false) });
+  return sendMessage(api, await dmWith(userId), { content: d.message, allowedMentions: typedMentions(false) });
 }

@@ -30,12 +30,12 @@ export interface WriteOptions extends RequestOptions {
 export const contextProperties = (c: RequestContext): string =>
   Buffer.from(JSON.stringify(c.location === undefined ? {} : { location: c.location })).toString('base64');
 
-/** Reads, relative to /api/v9/; one at a time with every other request, and paced unless this is DiscordApi.prompt. */
+/** Reads, relative to /api/v9/; serialized per route, and single-flight + paced unless this is DiscordApi.prompt. */
 export interface DiscordReader {
   get<T>(path: string, query?: DiscordQuery, opts?: RequestOptions): Promise<T>;
 }
 
-/** Writes, relative to /api/v9/ (upload excepted); in the same queue as the reads. */
+/** Writes, relative to /api/v9/ (upload excepted); serialized per route and honoring Discord rate limits. */
 export interface DiscordWriter {
   /** Retries 429/5xx, so a body that must not apply twice carries a nonce Discord enforces. `json` undefined sends no body. */
   post<T>(path: string, json: unknown, opts?: WriteOptions): Promise<T>;

@@ -106,4 +106,70 @@ describe('SDK archive refresh gate over a fake event source', () => {
     send('c', ['links']); await flush(); expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it('flushes live changes on the leading edge without starvation while coalescing rapid floods', async () => {
+    const read = vi.fn();
+    disposers.push(onArchiveChange({ kinds: ['messages'], scope: () => ({ channelIds: ['c'] }), liveDelayMs: 50, delayMs: 500 }, read));
+    const liveSend = () => source.send!({ type: 'archive-changed', ...archiveChange('c', ['messages'], true), liveChannelIds: ['c'] });
+    // First live message flushes immediately (0ms).
+    liveSend();
+    expect(read).toHaveBeenCalledTimes(1);
+    // Rapid flood within cooldown coalesces into one trailing flush without resetting past 50ms.
+    await vi.advanceTimersByTimeAsync(10);
+    liveSend();
+    await vi.advanceTimersByTimeAsync(10);
+    liveSend();
+    expect(read).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(30);
+    expect(read).toHaveBeenCalledTimes(2);
+    // Subsequent conversational message after cooldown flushes immediately again.
+    await vi.advanceTimersByTimeAsync(60);
+    liveSend();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not abort an in-flight read on live updates and runs one merged follow-up after completion', async () => {
+    let finish!: () => void;
+    const read = vi.fn().mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    disposers.push(onArchiveChange({ kinds: ['messages'], scope: () => ({ channelIds: ['c'] }), liveDelayMs: 50 }, read));
+    const liveSend = () => source.send!({ type: 'archive-changed', ...archiveChange('c', ['messages'], true), liveChannelIds: ['c'] });
+    liveSend();
+    expect(read).toHaveBeenCalledTimes(1);
+    const signal = read.mock.calls[0]![1] as AbortSignal;
+    liveSend();
+    expect(signal.aborted).toBe(false);
+    finish();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a live arrival supersede a bulk timer armed while a read is in flight', async () => {
+    let finish!: () => void;
+    const read = vi.fn().mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    disposers.push(onArchiveChange({ kinds: ['messages'], liveDelayMs: 50 }, read));
+    const liveSend = () => source.send!({ type: 'archive-changed', ...archiveChange('c', ['messages'], true), liveChannelIds: ['c'] });
+    liveSend();
+    expect(read).toHaveBeenCalledTimes(1);
+    // Backfill arrives during flight (arms 2000ms bulk timer), then a live arrival arrives before flight settles.
+    send('c', ['messages'], true);
+    liveSend();
+    finish();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('prevents backfill arriving after a pending live update during flight from arming a bulk timer', async () => {
+    let finish!: () => void;
+    const read = vi.fn().mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    disposers.push(onArchiveChange({ kinds: ['messages'], liveDelayMs: 50 }, read));
+    const liveSend = () => source.send!({ type: 'archive-changed', ...archiveChange('c', ['messages'], true), liveChannelIds: ['c'] });
+    liveSend();
+    expect(read).toHaveBeenCalledTimes(1);
+    // Live arrives during flight, THEN backfill arrives before flight settles.
+    liveSend();
+    send('c', ['messages'], true);
+    finish();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
 });

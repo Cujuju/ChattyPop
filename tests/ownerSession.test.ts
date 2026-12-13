@@ -114,8 +114,8 @@ describe('a write asked as one account', () => {
   it('is not sent as another that signs in while it waits behind a request in flight', async () => {
     const h = harness();
     h.signIn(A);
-    const release = h.hold('/guilds/1');
-    const inFlight = h.api.prompt.get('guilds/1');
+    const release = h.hold(`/channels/${CHANNEL}/messages`);
+    const inFlight = h.api.prompt.post(`channels/${CHANNEL}/messages`, { content: 'first' });
     const pending = sendOwnerMessage(postingClient(h.api.prompt, unlocked), message());
     await settle();
     h.signIn(B);

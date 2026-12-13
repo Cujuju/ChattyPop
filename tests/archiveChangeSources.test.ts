@@ -41,7 +41,7 @@ describe('archive mutation notifications', () => {
     const message = rawMessage(CHANNEL, NOW, 'plain', { guild_id: 'g1' });
     handlers.ingestMessages([message]); changes.take();
     handlers.applyGatewayEvent('MESSAGE_REACTION_ADD', { channel_id: CHANNEL, message_id: message.id, user_id: 'owner', emoji: { name: 'ok', id: null } });
-    expect(changes.take()).toEqual({ changes: { [CHANNEL]: ['reactions'] }, insertOnlyChannelIds: [], messageIds: { [CHANNEL]: [message.id] } });
+    expect(changes.take()).toEqual({ changes: { [CHANNEL]: ['reactions'] }, insertOnlyChannelIds: [], messageIds: { [CHANNEL]: [message.id] }, liveChannelIds: [CHANNEL] });
     archive.ingestMessages([{ ...message, reactions: [] }], ARRIVAL.sync);
     expect(changes.take().changes).toEqual({ [CHANNEL]: ['reactions'] });
   });
