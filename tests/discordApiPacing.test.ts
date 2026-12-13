@@ -76,24 +76,70 @@ describe('Discord request pacing', () => {
     expect(sent.slice(2)).toEqual(['channels/2/messages', 'channels/3/messages']);
   });
 
-  it('never has two requests in flight', async () => {
-    let inFlight = 0;
-    let most = 0;
+  it('keeps paced work single-flight and same-route prompt requests serialized while letting unrelated prompt routes run concurrently', async () => {
+    let pacedInFlight = 0, maxPaced = 0;
+    let sameRouteInFlight = 0, maxSameRoute = 0;
+    let distinctPromptInFlight = 0, maxDistinctPrompt = 0;
     const page = {
       isDestroyed: () => false,
-      evaluate: async () => {
-        most = Math.max(most, ++inFlight);
-        await new Promise((r) => setTimeout(r, 10));
-        inFlight--;
+      evaluate: async (script: string) => {
+        const path = /fetch\("https:\/\/discord\.com\/api\/v9\/([^"?]+)/.exec(script)![1]!;
+        if (path.startsWith('paced/')) maxPaced = Math.max(maxPaced, ++pacedInFlight);
+        else if (path === 'channels/1/messages') maxSameRoute = Math.max(maxSameRoute, ++sameRouteInFlight);
+        else maxDistinctPrompt = Math.max(maxDistinctPrompt, ++distinctPromptInFlight);
+        await new Promise((r) => setTimeout(r, 20));
+        if (path.startsWith('paced/')) pacedInFlight--;
+        else if (path === 'channels/1/messages') sameRouteInFlight--;
+        else distinctPromptInFlight--;
         return { status: 200, headers: {}, body: '{}' };
       },
     };
-    const capture = { current: { authorization: 'token', extra: {} }, invalidate: () => undefined, own: () => () => undefined };
+    const capture = { current: { authorization: 'token', extra: {} }, sessionGeneration: 1, invalidate: () => undefined, own: () => () => undefined };
     const slow = new DiscordApi(() => discordPage(page.evaluate) as never, capture as never, async () => ({ apiMs: 0, mediaMs: 0, jitter: 0 }));
-    const all = Promise.all([slow.get('a'), slow.prompt.get('b'), slow.prompt.get('c'), slow.get('d')]);
+    const all = Promise.all([
+      slow.get('paced/a'),
+      slow.get('paced/b'),
+      slow.prompt.post('channels/1/messages', { content: '1' }),
+      slow.prompt.post('channels/1/messages', { content: '2' }),
+      slow.prompt.postOnce('channels/1/typing', undefined),
+      slow.prompt.get('users/2/profile'),
+    ]);
     await vi.advanceTimersByTimeAsync(10_000);
     await all;
-    expect(most).toBe(1);
+    expect(maxPaced).toBe(1);
+    expect(maxSameRoute).toBe(1);
+    expect(maxDistinctPrompt).toBe(2);
+  });
+
+  it('does not block a prompt send behind an in-flight paced request or its 429 retry wait', async () => {
+    let getAttempts = 0;
+    const order: string[] = [];
+    const page = {
+      isDestroyed: () => false,
+      evaluate: async (script: string) => {
+        const path = /fetch\("https:\/\/discord\.com\/api\/v9\/([^"?]+)/.exec(script)![1]!;
+        if (path === 'channels/2/messages') {
+          await new Promise((r) => setTimeout(r, 50));
+          if (++getAttempts === 1) return { status: 429, headers: { 'retry-after': '10' }, body: '{"retry_after":10}' };
+          order.push('paced-done');
+          return { status: 200, headers: {}, body: '[]' };
+        }
+        await new Promise((r) => setTimeout(r, 20));
+        order.push('prompt-done');
+        return { status: 200, headers: {}, body: '{"id":"1"}' };
+      },
+    };
+    const capture = { current: { authorization: 'token', extra: {} }, sessionGeneration: 1, invalidate: () => undefined, own: () => () => undefined };
+    const concurrent = new DiscordApi(() => discordPage(page.evaluate) as never, capture as never, async () => ({ apiMs: 1000, mediaMs: 0, jitter: 0 }));
+    const backfill = concurrent.get('channels/2/messages');
+    await vi.advanceTimersByTimeAsync(60); // paced GET received 429 and is waiting 10s
+    const send = concurrent.prompt.post('channels/1/messages', { content: 'hi' });
+    await vi.advanceTimersByTimeAsync(25);
+    await send;
+    expect(order).toEqual(['prompt-done']);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await backfill;
+    expect(order).toEqual(['prompt-done', 'paced-done']);
   });
 });
 

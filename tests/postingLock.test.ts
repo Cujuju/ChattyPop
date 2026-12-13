@@ -132,6 +132,25 @@ describe('the host posting calls', () => {
     await expect(invoke('edit', { ...ref, text: 'fixed' })).rejects.toBeInstanceOf(PostingLocked);
     expect(api.sent).toEqual([]);
   });
+
+  it('caches the unlocked check when given an invalidator and re-reads immediately after invalidation', async () => {
+    let list = UNLOCKED;
+    let loads = 0;
+    let invalidate!: () => void;
+    const gate = postingGate(
+      async () => { loads++; return list; },
+      undefined,
+      (fn) => { invalidate = fn; },
+    );
+    expect(await gate.unlocked()).toBe(true);
+    expect(await gate.unlocked()).toBe(true);
+    expect(await gate.unlocked()).toBe(true);
+    expect(loads).toBe(1);
+    list = LOCKED;
+    invalidate();
+    expect(await gate.unlocked()).toBe(false);
+    expect(loads).toBe(2);
+  });
 });
 
 describe('plugins’ ctx.discord writes', () => {

@@ -10,10 +10,35 @@ export interface PostingGate {
   unlocked(): Promise<boolean>;
 }
 
-/** The gate over `descriptors` (this build's and the installed ones), each on or off as core's list `load` says. */
-export const postingGate = (load: () => Promise<readonly PluginInfo[]>, descriptors: readonly PluginDescriptor[] = BUNDLED_PLUGINS): PostingGate => ({
-  unlocked: async () => postingUnlockedIn(descriptors, await load()),
-});
+/** The gate over `descriptors` (this build's and the installed ones); caches until `onInvalidated` fires when supplied. */
+export const postingGate = (
+  load: () => Promise<readonly PluginInfo[]>,
+  descriptors: readonly PluginDescriptor[] = BUNDLED_PLUGINS,
+  onInvalidated?: (invalidate: () => void) => void,
+): PostingGate => {
+  if (!onInvalidated) return { unlocked: async () => postingUnlockedIn(descriptors, await load()) };
+  let cached: Promise<boolean> | null = null;
+  let version = 0;
+  onInvalidated(() => {
+    version++;
+    cached = null;
+  });
+  return {
+    unlocked: () => {
+      if (cached) return cached;
+      const mine = version;
+      const pending = load().then(
+        (list) => postingUnlockedIn(descriptors, list),
+        (err) => {
+          if (cached === pending) cached = null;
+          throw err;
+        },
+      );
+      if (mine === version) cached = pending;
+      return pending;
+    },
+  };
+};
 
 /** Throws PostingLocked unless `gate` is unlocked now. */
 async function assertUnlocked(gate: PostingGate): Promise<void> {

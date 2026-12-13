@@ -65,7 +65,7 @@ describe("a request's guard", () => {
     const capture = { current: { authorization: 'token', extra: {} }, invalidate: () => undefined, own: () => () => undefined };
     const api = new DiscordApi(() => discordPage(page.evaluate) as never, capture as never, async () => ({ apiMs: 0, mediaMs: 0, jitter: 0 }));
     let switched = false;
-    const first = api.prompt.post('channels/1/messages', { content: 'hi' });
+    const first = api.prompt.patch('channels/2', { name: 'a' });
     const guard = (): void => {
       if (switched) throw new Error('Another account');
     };
