@@ -8,6 +8,10 @@ export interface ArchiveDeps {
   scope?: () => { channelIds?: readonly string[]; guildIds?: readonly string[] } | 'all';
   shown?: Accessor<boolean>;
   pluginIds?: readonly string[];
+  /** Leading-edge live refresh cooldown (ms) for real-time views; omitted uses the default backfill debounce. */
+  liveDelayMs?: number;
+  /** Non-live (backfill/bulk) coalescing window (ms); defaults to ARCHIVE_REFRESH_DEBOUNCE_MS. */
+  delayMs?: number;
 }
 export interface ArchiveChangeSet {
   kinds: ReadonlySet<ArchiveChangeKind>;
@@ -39,8 +43,9 @@ export function matchingChange(change: ArchiveChange, deps: ArchiveDeps, guildOf
     if (selected.length) changes[id] = selected;
   }
   const named = change.messageIds && Object.entries(change.messageIds).filter(([id]) => id in changes);
-  const { messageIds: _all, ...rest } = change;
-  return { ...rest, changes, ...(named?.length ? { messageIds: Object.fromEntries(named) } : {}) };
+  const live = change.liveChannelIds?.filter((id) => id in changes);
+  const { messageIds: _all, liveChannelIds: _live, ...rest } = change;
+  return { ...rest, changes, ...(named?.length ? { messageIds: Object.fromEntries(named) } : {}), ...(live?.length ? { liveChannelIds: live } : {}) };
 }
 
 export function changeSet(change: ArchiveChange): ArchiveChangeSet {

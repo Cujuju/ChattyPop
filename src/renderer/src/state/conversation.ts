@@ -108,7 +108,14 @@ const archiveDeps: ArchiveDeps = {
   },
 };
 onAppEvent('archive-changed', (event) => {
-  if (conversationFor() && Object.keys(matchingChange(event, archiveDeps, archiveGuild).changes).length) scheduleRefresh();
+  if (!conversationFor()) return;
+  const match = matchingChange(event, archiveDeps, archiveGuild);
+  if (!Object.keys(match.changes).length) return;
+  if (match.liveChannelIds?.length) {
+    clearTimeout(refreshTimer);
+    refreshTimer = undefined;
+    void conversation.refetch();
+  } else scheduleRefresh();
 });
 
 onMessagePartsChanged((ids) => {

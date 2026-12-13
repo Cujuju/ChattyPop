@@ -24,6 +24,10 @@ export const [archiveDensity, setArchiveDensity] = createSetting<ArchiveDensity>
 const PAGE_SIZE = 100;
 /** Pages a catch-up reads at most in one go (100 pages: 10,000 messages); past it the window detaches and the view pages on. */
 const MAX_CATCH_UP_PAGES = 100;
+/** Live chat changes flush immediately on the leading edge and coalesce floods within this cooldown. */
+const LIVE_CHAT_REFRESH_COALESCE_MS = 50;
+/** Backfill updates to the open channel coalesce over a shorter window than background analytics panels. */
+const BACKFILL_CHAT_REFRESH_MS = 500;
 
 export const [archiveChannelId, setArchiveChannelId] = createSignal<string | null>(null);
 /** The channel last opened in the Archive, restored on start. The phone keeps its own, unstored. */
@@ -197,7 +201,7 @@ async function inTurn(channelId: string, read: () => Promise<void>): Promise<voi
 }
 
 /** Open-channel changes: a window at the newest catches up on arrivals; other changes (and name/role changes) re-read loaded rows in place. */
-onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'reactions', 'polls', 'attachments', 'links', 'names', 'plugin'], shown: () => panelShown('chat')() || panelShown('archive')(), scope: () => ({ channelIds: archiveChannelId() ? [archiveChannelId()!] : [] }) }, async (e) => {
+onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'reactions', 'polls', 'attachments', 'links', 'names', 'plugin'], shown: () => panelShown('chat')() || panelShown('archive')(), scope: () => ({ channelIds: archiveChannelId() ? [archiveChannelId()!] : [] }), liveDelayMs: LIVE_CHAT_REFRESH_COALESCE_MS, delayMs: BACKFILL_CHAT_REFRESH_MS }, async (e) => {
   const channelId = archiveChannelId();
   const changed = channelId !== null && e.channelIds.has(channelId);
   if (!channelId || (!changed && !e.kinds.has('names'))) return;
