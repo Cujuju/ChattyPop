@@ -275,10 +275,10 @@ export class Archive {
     return gone.length;
   }
 
-  /** Soft delete: the original stays readable and is shown as deleted. */
-  markDeleted(channelId: string, messageId: string, at: number): void {
-    if (!this.optedIn.has(channelId)) return;
-    this.db.prepare('UPDATE messages SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, messageId);
+  /** Soft delete: the original stays readable and is shown as deleted; true when the row wasn't already deleted. */
+  markDeleted(channelId: string, messageId: string, at: number): boolean {
+    if (!this.optedIn.has(channelId)) return false;
+    return this.db.prepare('UPDATE messages SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, messageId).changes > 0;
   }
 
   syncState(channelId: string): SyncState {

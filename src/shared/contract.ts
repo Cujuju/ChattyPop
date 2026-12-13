@@ -6,9 +6,9 @@ export * from './types/attachmentStore';
 import type { SavedMessage, SavedTarget, SavedVisible, SavedChannelAccess } from './savedMessages';
 import type { Audience } from './pluginChannels';
 import type { UsedCommand } from './commands';
-import type { OwnerReaction, UsedEmoji } from './compose';
+import type { OwnerMessageRef, OwnerReaction, UsedEmoji } from './compose';
 import type { OwnerPollVote } from './polls';
-import type { RawChannel, RawGuild, RawMessage, RawPrivateChannel, RawRole, RawThread, RawUser } from './discord';
+import type { RawChannel, RawGuild, RawMessage, RawMessageUpdate, RawPrivateChannel, RawRole, RawThread, RawUser } from './discord';
 import type { PrivateChannelFacts } from './dms';
 import type { ContentKind } from './messageContent';
 import type { OpenRouterKeyBalance, OpenRouterKeyEntry, OpenRouterKeyInfo } from './openrouter';
@@ -186,6 +186,12 @@ export interface CoreMethods {
   putGuildOrder(guildIds: string[]): void;
   /** Discord's unread mention counts as main keeps them, landing as `scope` says. */
   putReadStates(counts: ReadStateCount[], scope: ReadStateScope): void;
+  /** Main posted the owner's message on Discord: stored before the gateway echo (which then merges cleanly). */
+  applyOwnSend(m: RawMessage): void;
+  /** Main edited the owner's message on Discord: applied before the gateway echo (which then changes nothing). */
+  applyOwnEdit(m: RawMessageUpdate): void;
+  /** Main deleted the owner's message on Discord: soft-deleted before the gateway echo. */
+  applyOwnDelete(r: OwnerMessageRef): void;
   /** Main added or removed the owner's reaction on Discord: the archive shows it before the gateway echo (which then changes nothing). */
   applyOwnReaction(r: OwnerReaction): void;
   /** The owner's poll vote, applied to the archive before the call resolves. */

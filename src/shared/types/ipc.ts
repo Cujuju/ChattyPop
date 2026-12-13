@@ -26,6 +26,8 @@ export interface ArchiveChange {
   pluginIds?: string[];
   /** Per channel, the only messages its changes touched; a channel absent here may have changed in any row. */
   messageIds?: Record<string, string[]>;
+  /** Channels whose changes came from live gateway traffic or owner writes (not background sync/backfill). */
+  liveChannelIds?: string[];
 }
 export type ArchiveChangedEvent = { type: 'archive-changed' } & ArchiveChange;
 

@@ -133,19 +133,28 @@ export function registerDiscordHandlers(d: DiscordDeps): DiscordCalls {
   // The outbox may send it after a reload or reconnect: only as the account it was written as.
   const send = async (m: unknown): ReturnType<typeof sendOwnerMessage> => {
     writtenAs(m);
-    return sendOwnerMessage(poster, m, uploads);
+    const posted = await sendOwnerMessage(poster, m, uploads);
+    // Feed the accepted message into core immediately (non-blocking) so other windows, edits and reactions don't wait for the gateway echo.
+    if (posted.message?.id && posted.message?.channel_id) d.core.tell?.('applyOwnSend', posted.message);
+    return posted;
   };
   const uploadLimit = (channelId: unknown): Promise<number> => limitFor(snowflakeArg(channelId, 'channel'));
   const prepareUploads = (channelId: unknown, files: unknown, accountId: unknown) => uploads.prepare(poster, channelId, files, accountId);
   const uploadChunk = (token: unknown, offset: unknown, bytes: unknown): Promise<void> => uploads.chunk(token, offset, bytes);
   const finishUpload = (token: unknown): Promise<void> => uploads.finish(token);
   const gifs = (query: unknown): ReturnType<typeof searchGifs> => searchGifs(d.owner, d.capture, query);
-  const edit = (e: unknown): Promise<void> => editOwnerMessage(poster, e);
-  const deleteMessage = (m: unknown): Promise<void> => deleteOwnerMessage(poster, m);
+  const edit = async (e: unknown): Promise<void> => {
+    const updated = await editOwnerMessage(poster, e);
+    if (updated?.id && updated?.channel_id) await d.core.call('applyOwnEdit', updated);
+  };
+  const deleteMessage = async (m: unknown): Promise<void> => {
+    await d.core.call('applyOwnDelete', await deleteOwnerMessage(poster, m));
+  };
   // A forward's note goes as its own send: both steps go only as the account the forward was started as.
   const forward = async (f: unknown): Promise<void> => {
     writtenAs(f);
-    return forwardAsOwner(poster, f);
+    const sent = await forwardAsOwner(poster, f);
+    if (sent.message?.id && sent.message?.channel_id) d.core.tell?.('applyOwnSend', sent.message);
   };
   // The archive takes the reaction before this resolves, so the renderer's refresh shows it.
   const react = async (r: unknown): Promise<void> => d.core.call('applyOwnReaction', await reactAsOwner(d.owner, r));
@@ -200,7 +209,10 @@ export function registerDiscordHandlers(d: DiscordDeps): DiscordCalls {
   // Friends from the client's gateway: the profile's Friends Since, and who a group may hold.
   const friends = new FriendIndex(d.discord.tap);
   const dms = registerDmHandlers({ core: d.core, owner: poster, account: session, session, friends, readStates: d.readStates, posting: d.posting });
-  const direct = (m: unknown): Promise<void> => sendDirect(poster, (userId) => dms.dmWith(userId), m);
+  const direct = async (m: unknown): Promise<void> => {
+    const sent = await sendDirect(poster, (userId) => dms.dmWith(userId), m);
+    if (sent.message?.id && sent.message?.channel_id) d.core.tell?.('applyOwnSend', sent.message);
+  };
   // Only this server's text channels that aren't archived; samples go straight to Jev and are dropped.
   handleMain(channels.suggestChannels, async (guildId: unknown) => {
     const id = snowflakeArg(guildId, 'server');

@@ -1,6 +1,7 @@
 import { measureCoreCall } from './callStalls';
 // Electron utility process owning SQLite, AI and core plugins.
-import { ArchiveChanges, wholeChannel, type NoteArchiveChange } from '@shared/archiveChanges';
+import { wholeChannel, type NoteArchiveChange } from '@shared/archiveChanges';
+import { ChangeBatcher } from './changeBatcher';
 import { noteRollupChange } from './rollups/service';
 import { noteAttachmentChange } from './archiveChangeSource';
 import { join } from 'node:path';
@@ -72,9 +73,6 @@ import { storeLinkImages } from './messageImages';
 import { watchNameWrites, type NameChange } from './nameWrites';
 import { forgetMentionPools } from './queries/mentions';
 
-/** Coalesces bursts of archive writes into one UI refresh. */
-const CHANGE_EVENT_DEBOUNCE_MS = 250;
-
 /** Writes a line to main's diagnostics log. */
 const coreDiag = (event: string, detail: Record<string, unknown>): void =>
   process.parentPort.postMessage({ kind: 'diag', event, detail } satisfies import('@shared/contract').CoreDiagnosticMessage);
@@ -128,22 +126,17 @@ function emit(event: AppEvent): void {
   process.parentPort.postMessage({ kind: 'event', event } satisfies CoreEventMessage);
 }
 
-const changed = new ArchiveChanges();
-let changeTimer: NodeJS.Timeout | undefined;
+const changeBatcher = new ChangeBatcher((changes, touched) => {
+  if (db) for (const part of touched) noteRollupChange(db, part.channelId, changes.changes[part.channelId] ?? [], { day: part.utcDay });
+  emit({ type: 'archive-changed', ...changes });
+  plugins?.archiveChanged(changes);
+});
 const noteChanged: NoteArchiveChange = (rows, kinds, opts) => {
   if (!kinds.length) return;
   const { channelId } = rows;
-  changed.add(rows, kinds, opts);
   if (db) noteRollupChange(db, channelId, kinds, opts);
   if (kinds.some((k) => ['messages', 'edits', 'deletes', 'names'].includes(k))) forgetMentionPools(channelId);
-  changeTimer ??= setTimeout(() => {
-    changeTimer = undefined;
-    const changes = changed.take();
-    const touched = changed.takeTouched();
-    if (db) for (const part of touched) noteRollupChange(db, part.channelId, changes.changes[part.channelId] ?? [], { day: part.utcDay });
-    emit({ type: 'archive-changed', ...changes });
-    plugins?.archiveChanged(changes);
-  }, CHANGE_EVENT_DEBOUNCE_MS);
+  changeBatcher.add(rows, kinds, opts);
 };
 
 /** What name data a request changed (nameWrites.ts); set once the archive is open. */
