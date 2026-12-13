@@ -67,6 +67,8 @@ interface Job {
 export class DiscordApi implements DiscordClient {
   private lastRequestAt = 0;
   private promptActive = 0;
+  /** Route currently held by a paced write across retries, so a same-route prompt write doesn't deadlock it. */
+  private pacedHeldRoute: string | null = null;
   private readonly pacedQueue: Job[] = [];
   private readonly routeQueues = new Map<string, Promise<void>>();
   private pumpingPaced = false;
@@ -169,7 +171,7 @@ export class DiscordApi implements DiscordClient {
   }
 
   private enqueue<T>(lane: Lane, route: string, request: () => Promise<T>): Promise<T> {
-    if (lane === 'prompt') return this.runPrompt(request);
+    if (lane === 'prompt') return this.runPrompt(route, request);
     return new Promise<T>((resolve, reject) => {
       this.pacedQueue.push({ route, run: () => request().then(resolve, reject), fail: reject });
       this.wake?.();
@@ -177,7 +179,13 @@ export class DiscordApi implements DiscordClient {
     });
   }
 
-  private async runPrompt<T>(request: () => Promise<T>): Promise<T> {
+  private async runPrompt<T>(route: string, request: () => Promise<T>): Promise<T> {
+    // If a paced write already holds this exact route, wait for it before counting as active to avoid deadlock.
+    while (this.pacedHeldRoute === route) {
+      const held = this.routeQueues.get(route);
+      if (!held) break;
+      await held;
+    }
     this.promptActive++;
     this.pacedDueAt = null;
     this.wake?.();
@@ -294,8 +302,12 @@ export class DiscordApi implements DiscordClient {
     const route = routeKey(method, url);
     const holdRoute = method !== 'GET';
     const dispatchAttempt = async (attempt: number) => {
-      // Recheck Discord's route and global limits after every sleep and async guard immediately before dispatch.
+      // Recheck Discord's route/global limits and prompt activity after every wait and async guard before dispatch.
       for (;;) {
+        if (paced && this.promptActive > 0) {
+          await this.waitForPacedTurn(route);
+          continue;
+        }
         const limited = this.limits.until(route) - Date.now();
         if (limited > 0) {
           await sleep(limited);
@@ -303,6 +315,7 @@ export class DiscordApi implements DiscordClient {
         }
         await guard?.();
         if (this.limits.until(route) > Date.now()) continue;
+        if (paced && this.promptActive > 0) continue;
         break;
       }
       verify?.();
@@ -327,31 +340,36 @@ export class DiscordApi implements DiscordClient {
     };
 
     const run = async (): Promise<T> => {
-      for (let attempt = 1; ; attempt++) {
-        if (paced && attempt > 1) await this.waitForPacedTurn(route);
-        const res = holdRoute ? await dispatchAttempt(attempt) : await this.inRoute(route, () => dispatchAttempt(attempt));
-        const redactedPath = redactIds(url.pathname);
+      if (paced && holdRoute) this.pacedHeldRoute = route;
+      try {
+        for (let attempt = 1; ; attempt++) {
+          if (paced && attempt > 1) await this.waitForPacedTurn(route);
+          const res = holdRoute ? await dispatchAttempt(attempt) : await this.inRoute(route, () => dispatchAttempt(attempt));
+          const redactedPath = redactIds(url.pathname);
 
-        if (res.status === 401) {
-          diag('api-401', { path: redactedPath });
-          this.capture.invalidate();
-          throw new DiscordAuthError('Discord session expired; waiting for the client to re-authenticate.');
-        }
-        if ((res.status === 429 || (retryServerErrors && res.status >= 500)) && attempt < MAX_ATTEMPTS) {
-          diag('api-retry', { path: redactedPath, status: res.status });
-          // A stated wait is kept in limits and waited out before the next attempt; without one, back off.
-          if (this.limits.until(route) <= Date.now()) await sleep(2 ** attempt * MS_PER_S);
-          continue;
-        }
-        if (res.status < 200 || res.status >= 300) {
-          const reason = discordReason(res.body);
-          let code: number | undefined;
-          try { const value = JSON.parse(res.body).code; if (Number.isSafeInteger(value)) code = value; } catch { /* Not every error is JSON. */ }
-          throw new DiscordHttpError(`Discord ${res.status} on ${redactedPath}${reason ? `: ${reason}` : ''}`, res.status, code);
-        }
+          if (res.status === 401) {
+            diag('api-401', { path: redactedPath });
+            this.capture.invalidate();
+            throw new DiscordAuthError('Discord session expired; waiting for the client to re-authenticate.');
+          }
+          if ((res.status === 429 || (retryServerErrors && res.status >= 500)) && attempt < MAX_ATTEMPTS) {
+            diag('api-retry', { path: redactedPath, status: res.status });
+            // A stated wait is kept in limits and waited out before the next attempt; without one, back off.
+            if (this.limits.until(route) <= Date.now()) await sleep(2 ** attempt * MS_PER_S);
+            continue;
+          }
+          if (res.status < 200 || res.status >= 300) {
+            const reason = discordReason(res.body);
+            let code: number | undefined;
+            try { const value = JSON.parse(res.body).code; if (Number.isSafeInteger(value)) code = value; } catch { /* Not every error is JSON. */ }
+            throw new DiscordHttpError(`Discord ${res.status} on ${redactedPath}${reason ? `: ${reason}` : ''}`, res.status, code);
+          }
 
-        // 204 No Content (a reaction PUT, for one) has no body to parse.
-        return (res.body ? JSON.parse(res.body) : undefined) as T;
+          // 204 No Content (a reaction PUT, for one) has no body to parse.
+          return (res.body ? JSON.parse(res.body) : undefined) as T;
+        }
+      } finally {
+        if (paced && holdRoute && this.pacedHeldRoute === route) this.pacedHeldRoute = null;
       }
     };
     return holdRoute ? this.inRoute(route, run) : run();

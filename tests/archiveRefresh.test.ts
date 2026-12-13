@@ -157,4 +157,19 @@ describe('SDK archive refresh gate over a fake event source', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it('prevents backfill arriving after a pending live update during flight from arming a bulk timer', async () => {
+    let finish!: () => void;
+    const read = vi.fn().mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    disposers.push(onArchiveChange({ kinds: ['messages'], liveDelayMs: 50 }, read));
+    const liveSend = () => source.send!({ type: 'archive-changed', ...archiveChange('c', ['messages'], true), liveChannelIds: ['c'] });
+    liveSend();
+    expect(read).toHaveBeenCalledTimes(1);
+    // Live arrives during flight, THEN backfill arrives before flight settles.
+    liveSend();
+    send('c', ['messages'], true);
+    finish();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
 });

@@ -83,10 +83,10 @@ export function createArchiveGate(
       }
       return;
     }
+    if (timerIsLive || pendingLive) return;
     // An aborted read might not have answered its changes; its replacement must answer them as well.
     if (running) pending.merge(running);
     controller?.abort();
-    if (timerIsLive) return;
     clearTimer();
     timer = shown() ? setTimeout(flush, bulkDelay) : undefined;
   };
