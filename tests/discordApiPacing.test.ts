@@ -268,6 +268,64 @@ describe('Discord request pacing', () => {
     await Promise.all([profile, backfill]);
     expect(events).toEqual(['profile-start', 'profile-end', 'paced-retry']);
   });
+
+  it('does not deadlock on same-route read when prompt GET queues while paced GET is in its async guard', async () => {
+    let releaseGuard!: () => void;
+    const order: string[] = [];
+    const page = {
+      isDestroyed: () => false,
+      evaluate: async () => {
+        order.push('fetch');
+        return { status: 200, headers: {}, body: '[]' };
+      },
+    };
+    const capture = { current: { authorization: 'token', extra: {} }, sessionGeneration: 1, invalidate: () => undefined, own: () => () => undefined };
+    const apiSame = new DiscordApi(() => discordPage(page.evaluate) as never, capture as never, async () => ({ apiMs: 1000, mediaMs: 0, jitter: 0 }));
+    const paced = apiSame.get('channels/2/messages', {}, { guard: () => new Promise<void>((r) => { releaseGuard = r; }) });
+    await vi.advanceTimersByTimeAsync(0); // paced GET now holds route inside async guard
+    const prompt = apiSame.prompt.get('channels/2/messages');
+    releaseGuard();
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.all([paced, prompt]);
+    expect(order).toHaveLength(2);
+  });
+
+  it('enforces the full pace gap when a prompt starts and finishes during a paced retry async guard', async () => {
+    let getAttempts = 0;
+    let releaseGuard!: () => void;
+    let retryAt = 0;
+    let profileAt = 0;
+    const page = {
+      isDestroyed: () => false,
+      evaluate: async (script: string) => {
+        const path = /fetch\("https:\/\/discord\.com\/api\/v9\/([^"?]+)/.exec(script)![1]!;
+        if (path === 'channels/2/messages') {
+          if (++getAttempts === 1) return { status: 429, headers: { 'retry-after': '1' }, body: '{"retry_after":1}' };
+          retryAt = Date.now();
+          return { status: 200, headers: {}, body: '[]' };
+        }
+        profileAt = Date.now();
+        return { status: 200, headers: {}, body: '{}' };
+      },
+    };
+    const capture = { current: { authorization: 'token', extra: {} }, sessionGeneration: 1, invalidate: () => undefined, own: () => () => undefined };
+    const guarded = new DiscordApi(() => discordPage(page.evaluate) as never, capture as never, async () => ({ apiMs: 1000, mediaMs: 0, jitter: 0 }));
+    let guardCalls = 0;
+    const backfill = guarded.get('channels/2/messages', {}, {
+      guard: async () => {
+        if (++guardCalls === 2) await new Promise<void>((r) => { releaseGuard = r; });
+      },
+    });
+    await vi.advanceTimersByTimeAsync(1000); // Attempt 1 hits 429; attempt 2 enters async guard
+    // Prompt starts AND finishes while attempt 2's guard is still pending.
+    await guarded.prompt.get('users/9/profile');
+    releaseGuard();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(retryAt).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await backfill;
+    expect(retryAt - profileAt).toBeGreaterThanOrEqual(1000);
+  });
 });
 
 describe('owner writes', () => {
