@@ -3,6 +3,11 @@
 @import './sizes.css';
 @import './themes/spotlight.css';
 @import './themes/tide.css';
+@import './themes/cinnabar.css';
+@import './themes/abyssal.css';
+@import './themes/verdigris.css';
+@import './themes/byzantium.css';
+@import './themes/monolith.css';
 @import './themes/paper.css';
 @import './themes/daylight.css';
 

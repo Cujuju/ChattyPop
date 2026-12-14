@@ -1,0 +1,69 @@
+/* Byzantium uses velvet aubergine-plum, imperial gold, Tyrian magenta and IBM Plex with jewel-box header washes. */
+
+[data-theme='byzantium'] {
+  --cp-ground: #0a0610;
+  --cp-surface-0: #0f0917;
+  --cp-surface-1: #140d1f;
+  --cp-surface-2: #1a1129;
+  --cp-surface-3: #201532;
+  --cp-surface-4: #291b40;
+  --cp-surface-5: #352452;
+  --cp-surface-cited: #261a3d;
+
+  --cp-border: #31214a;
+  --cp-border-subtle: #251838;
+  --cp-border-faint: #1c122b;
+  --cp-border-strong: #4d3573;
+
+  --cp-text-1: #f2ecf9;
+  --cp-text-2: #cec2dc;
+  --cp-text-muted: #a696b8;
+  --cp-text-on-accent: #0f0618;
+
+  --cp-accent: #f5bd1f;
+  --cp-accent-hover: #ffce47;
+  --cp-accent-2: #f752a6;
+  --cp-info: #42aaff;
+  --cp-link-hover: #75c1ff;
+  --cp-cite-bg: #12213d;
+  --cp-cite-border: #284678;
+
+  --cp-danger: #ff5470;
+  --cp-danger-bg: #3d1322;
+  --cp-danger-border: #632238;
+  --cp-success: #1fd96a;
+  --cp-success-bg: #103624;
+  --cp-warning: #ff9526;
+
+  --cp-platform-youtube: #ff5470;
+  --cp-platform-reddit: #ff8229;
+  --cp-platform-instagram: #f752a6;
+  --cp-platform-tiktok: #14cfd4;
+  --cp-platform-twitch: #c47aff;
+
+  --cp-section-summary: #c47aff;
+  --cp-section-provider: #14cfd4;
+  --cp-section-alerts: #ff5470;
+  --cp-section-links: #42aaff;
+  --cp-section-chat: #879cff;
+  --cp-section-plans: #f5bd1f;
+  --cp-section-tags: #f752a6;
+  --cp-section-rules: #1fd96a;
+  --cp-section-stats: #ff9526;
+
+  --cp-font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+
+  --cp-radius-sm: 4px;
+  --cp-radius-md: 6px;
+  --cp-radius-lg: 8px;
+
+  --cp-layout-pad: 6px;
+  --cp-panel-gap: 6px;
+  --cp-panel-radius: 8px;
+  --cp-panel-ring-mix: 14%;
+  --cp-panel-shadow: 0 4px 16px rgb(6 2 12 / 42%);
+  --cp-header-wash-mix: 12%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 38%, transparent);
+}

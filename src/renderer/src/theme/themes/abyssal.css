@@ -1,0 +1,67 @@
+/* Abyssal uses pelagic trench blue-black, bioluminescent cyan and sea-emerald with ringed instrument panels and deep shadows. */
+
+[data-theme='abyssal'] {
+  --cp-ground: #04090e;
+  --cp-surface-0: #070f17;
+  --cp-surface-1: #0a1520;
+  --cp-surface-2: #0e1b29;
+  --cp-surface-3: #122233;
+  --cp-surface-4: #182d42;
+  --cp-surface-5: #213b54;
+  --cp-surface-cited: #142a40;
+
+  --cp-border: #1c334a;
+  --cp-border-subtle: #142638;
+  --cp-border-faint: #0e1c2b;
+  --cp-border-strong: #2e5070;
+
+  --cp-text-1: #e6f3f9;
+  --cp-text-2: #b9d1df;
+  --cp-text-muted: #8eafc4;
+  --cp-text-on-accent: #030b10;
+
+  --cp-accent: #00d6e3;
+  --cp-accent-hover: #3de5ef;
+  --cp-accent-2: #20db7d;
+  --cp-info: #2ea8ff;
+  --cp-link-hover: #66c0ff;
+  --cp-cite-bg: #0b2238;
+  --cp-cite-border: #1e4b73;
+
+  --cp-danger: #ff596a;
+  --cp-danger-bg: #3b131d;
+  --cp-danger-border: #612232;
+  --cp-success: #20db7d;
+  --cp-success-bg: #0b3626;
+  --cp-warning: #f7b019;
+
+  --cp-platform-youtube: #ff596a;
+  --cp-platform-reddit: #ff852e;
+  --cp-platform-instagram: #ff57c2;
+  --cp-platform-tiktok: #00d6e3;
+  --cp-platform-twitch: #b57aff;
+
+  --cp-section-summary: #b57aff;
+  --cp-section-provider: #00d6e3;
+  --cp-section-alerts: #ff596a;
+  --cp-section-links: #2ea8ff;
+  --cp-section-chat: #75aaff;
+  --cp-section-plans: #f7b519;
+  --cp-section-tags: #ff57c2;
+  --cp-section-rules: #20db7d;
+  --cp-section-stats: #c8e322;
+
+  --cp-radius-sm: 4px;
+  --cp-radius-md: 6px;
+  --cp-radius-lg: 8px;
+
+  --cp-layout-pad: 6px;
+  --cp-panel-gap: 6px;
+  --cp-panel-radius: 8px;
+  --cp-panel-ring-mix: 18%;
+  --cp-panel-shadow: 0 4px 16px rgb(0 4 10 / 40%);
+  --cp-header-wash-mix: 10%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 16px color-mix(in srgb, var(--cp-accent) 42%, transparent);
+}

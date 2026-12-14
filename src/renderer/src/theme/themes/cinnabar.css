@@ -1,0 +1,69 @@
+/* Cinnabar uses warm lacquer-black, molten vermilion, burnished gold and IBM Plex with crisp lacquer-box corners and a 2px header stripe. */
+
+[data-theme='cinnabar'] {
+  --cp-ground: #090606;
+  --cp-surface-0: #0d0909;
+  --cp-surface-1: #120d0c;
+  --cp-surface-2: #17100f;
+  --cp-surface-3: #1c1413;
+  --cp-surface-4: #251a19;
+  --cp-surface-5: #312321;
+  --cp-surface-cited: #231718;
+
+  --cp-border: #2e211f;
+  --cp-border-subtle: #241a18;
+  --cp-border-faint: #1b1312;
+  --cp-border-strong: #4a3633;
+
+  --cp-text-1: #f2ebe6;
+  --cp-text-2: #cfc3bc;
+  --cp-text-muted: #a6968d;
+  --cp-text-on-accent: #0d0605;
+
+  --cp-accent: #ff5a36;
+  --cp-accent-hover: #ff7657;
+  --cp-accent-2: #f0b829;
+  --cp-info: #38a6ff;
+  --cp-link-hover: #6ec0ff;
+  --cp-cite-bg: #10202e;
+  --cp-cite-border: #264866;
+
+  --cp-danger: #ff5952;
+  --cp-danger-bg: #3d1414;
+  --cp-danger-border: #612422;
+  --cp-success: #1fd178;
+  --cp-success-bg: #0d3320;
+  --cp-warning: #f59e1d;
+
+  --cp-platform-youtube: #ff5447;
+  --cp-platform-reddit: #ff7b29;
+  --cp-platform-instagram: #f752a6;
+  --cp-platform-tiktok: #14d4c4;
+  --cp-platform-twitch: #bf6bff;
+
+  --cp-section-summary: #bf6bff;
+  --cp-section-provider: #14c986;
+  --cp-section-alerts: #ff5447;
+  --cp-section-links: #38a6ff;
+  --cp-section-chat: #d1b596;
+  --cp-section-plans: #f5a01e;
+  --cp-section-tags: #f752a6;
+  --cp-section-rules: #9cd624;
+  --cp-section-stats: #f0c419;
+
+  --cp-font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --cp-font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+
+  --cp-radius-sm: 2px;
+  --cp-radius-md: 3px;
+  --cp-radius-lg: 5px;
+
+  --cp-layout-pad: 4px;
+  --cp-panel-gap: 4px;
+  --cp-panel-radius: 3px;
+  --cp-header-wash-mix: 10%;
+  --cp-header-stripe-h: 2px;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 40%, transparent);
+}
