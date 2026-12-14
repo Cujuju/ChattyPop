@@ -1,6 +1,7 @@
 // The owner's own messages: editing one in place in the Archive (Discord's Edit: which message, its draft, saving it) and deleting one.
+import { containedRoot } from '@plugin-sdk/renderer/containment';
 import { api } from '@/api';
-import { createEffect, createSignal, on } from 'solid-js';
+import { createEffect, createSelector, createSignal, on } from 'solid-js';
 import type { ArchiveMessage } from '@shared/contract';
 import { archiveChannelId, archiveState, openArchive } from './archive';
 import { chatSource } from './chat';
@@ -28,6 +29,8 @@ let sessions = 0;
 
 /** The message being edited, or null. */
 export const editingId = (): string | null => draft()?.message.id ?? null;
+/** O(1) edit matcher for archive rows; notifies only the row entering or leaving edit mode. */
+export const isEditingMessage = containedRoot(() => createSelector<string | null, string>(editingId));
 export const editText = (): string => draft()?.text ?? '';
 /** The open edit's session, or null. */
 export const editSession = (): number | null => draft()?.session ?? null;

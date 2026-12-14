@@ -6,7 +6,7 @@ import { newNonce } from '@shared/discord';
 import type { PollDraft } from '@shared/polls';
 import { convertEmoticons } from '@shared/emoticons';
 import { discordChatSettings } from './chatSettings';
-import { takeDraft, type SavedDraft } from './drafts';
+import { clearTypingThrottle, takeDraft, type SavedDraft } from './drafts';
 import { enqueue } from './outbox';
 import { selfId } from './ownMessages';
 import { cancelReply, replyPing, replyTarget } from './reply';
@@ -61,6 +61,7 @@ export function sendDraft(channelId: string, stickerId: string | null = null): v
 
 /** Queues a GIF on its own, as the live client sends it (its page URL as the text); the typed draft stays. */
 export function sendGif(channelId: string, gif: Gif, query: string): void {
+  clearTypingThrottle(channelId);
   const replyTo = replyIn(channelId);
   if (replyTo) cancelReply();
   enqueue({
@@ -75,6 +76,7 @@ export function sendGif(channelId: string, gif: Gif, query: string): void {
 
 /** Queues a poll on its own, as Discord's poll creator posts it; the typed draft stays. main checks it as Discord would. */
 export function sendPoll(channelId: string, poll: PollDraft): void {
+  clearTypingThrottle(channelId);
   const replyTo = replyIn(channelId);
   if (replyTo) cancelReply();
   enqueue({

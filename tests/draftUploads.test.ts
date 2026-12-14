@@ -7,14 +7,15 @@ import { acceptedMessage } from './postedMessageFixture';
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
 const env = vi.hoisted(() => ({
   unlocked: true, account: 'owner', count: 0,
+  uploadLimit: vi.fn(async () => 10000),
   prepareUploads: vi.fn(), uploadChunk: vi.fn(), finishUpload: vi.fn(), send: vi.fn(),
   prepare: vi.fn(),
 }));
 vi.mock('@/api', () => ({ api: { discord: {
-  uploadLimit: async () => 10000,
+  uploadLimit: env.uploadLimit,
   prepareUploads: env.prepareUploads, uploadChunk: env.uploadChunk, finishUpload: env.finishUpload, send: env.send,
 } } }));
-vi.mock('@/ui/idbStore', () => ({ idbEntries: async () => [], idbSet: () => undefined, whenWritten: async () => undefined }));
+vi.mock('@/ui/idbStore', () => ({ idbEntries: async () => [], idbSet: () => undefined, onFlush: () => undefined, whenWritten: async () => undefined }));
 vi.mock('@/ui/format', () => ({ errorText: String }));
 vi.mock('../src/renderer/src/state/ownMessages', () => ({ selfId: () => env.account }));
 vi.mock('../src/renderer/src/state/posting', () => ({ postingUnlocked: () => env.unlocked }));
@@ -43,6 +44,8 @@ const drafts = await import(draftsPath) as {
 const box = await import(outboxPath) as {
   enqueue(job: import('../src/renderer/src/state/outboxQueue').OutboxJob<unknown>): void;
   outgoing(channelId: string): { phase: string | null; progress: number | null; status: string }[];
+  uploadFiles(channelId: string, accountId: string | null, files: SavedDraftFile[], progress: (p: number) => void): Promise<string[]>;
+  pieceTimeoutMs(concurrency: number): number;
 };
 let channel = 0;
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -65,6 +68,7 @@ beforeEach(() => {
   env.unlocked = true;
   env.account = 'owner';
   env.count = 0;
+  env.uploadLimit.mockResolvedValue(10000);
   env.prepare.mockImplementation(async (files: File[]) => files);
   env.prepareUploads.mockImplementation(async (_c, files) => files.map(() => ({ token: `t${++env.count}` })));
   env.uploadChunk.mockResolvedValue(undefined);
@@ -200,4 +204,145 @@ it('abandons an upload removed while preparation is pending', async () => {
   gate.resolve();
   await settle();
   expect(env.prepareUploads).not.toHaveBeenCalled();
+});
+
+it('batches multi-file attach into one prepare + one prepareUploads and uploads concurrently in slot order', async () => {
+  const id = `channel-${channel++}`;
+  let inFlight = 0;
+  let peak = 0;
+  const gates = new Map<string, ReturnType<typeof deferred>>();
+  env.uploadChunk.mockImplementation(async (token: string) => {
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    const g = deferred();
+    gates.set(token, g);
+    await g.promise;
+    inFlight--;
+  });
+  const files = Array.from({ length: 6 }, (_, i) => new File([`body-${i}`], `f${i}.txt`));
+  drafts.attachFiles(id, files);
+  await settle();
+  // One prepare (one uploadLimit) and one prepareUploads for the whole 6-file batch.
+  expect(env.prepare).toHaveBeenCalledTimes(1);
+  expect(env.prepareUploads).toHaveBeenCalledTimes(1);
+  expect(env.prepareUploads.mock.calls[0]![1]).toHaveLength(6);
+  // Bounded concurrency: 4 files upload concurrently, 2 wait until slots free.
+  expect(peak).toBe(4);
+  expect(gates.size).toBe(4);
+  // Finish out of order (t4, t3, t2, t1) to verify slot order is preserved.
+  gates.get('t4')!.resolve();
+  gates.get('t3')!.resolve();
+  await settle();
+  expect(gates.size).toBe(6);
+  expect(peak).toBe(4);
+  for (const g of gates.values()) g.resolve();
+  await settle();
+  send(id);
+  await settle();
+  expect(env.prepareUploads).toHaveBeenCalledTimes(1);
+  expect(env.send.mock.calls[0]![0].uploads).toEqual(['t1', 't2', 't3', 't4', 't5', 't6']);
+});
+
+it('excludes a file removed mid-prepare from the batched upload while still uploading the rest', async () => {
+  const gate = deferred();
+  env.prepare.mockImplementationOnce(async (files: File[]) => { await gate.promise; return files; });
+  const id = `channel-${channel++}`;
+  drafts.attachFiles(id, [new File(['a'], 'a.txt'), new File(['b'], 'b.txt'), new File(['c'], 'c.txt')]);
+  const middle = drafts.draftFiles(id)[1]!;
+  drafts.removeFile(id, middle.id);
+  gate.resolve();
+  await settle();
+  expect(env.prepareUploads).toHaveBeenCalledTimes(1);
+  expect(env.prepareUploads.mock.calls[0]![1].map((f: { name: string }) => f.name)).toEqual(['a.txt', 'c.txt']);
+  send(id);
+  await settle();
+  expect(env.send.mock.calls[0]![0].uploads).toEqual(['t1', 't2']);
+});
+
+it('uploads images immediately without waiting for a video to encode, and isolates video prep failure', async () => {
+  const videoGate = deferred();
+  env.prepare.mockImplementation(async (files: File[]) => {
+    if (files.some((f) => f.name.endsWith('.mp4'))) {
+      await videoGate.promise;
+      throw new Error('video too big');
+    }
+    return files;
+  });
+  const id = `channel-${channel++}`;
+  drafts.attachFiles(id, [
+    new File(['img1'], 'a.png', { type: 'image/png' }),
+    new File(['img2'], 'b.png', { type: 'image/png' }),
+    new File(['vid'], 'clip.mp4', { type: 'video/mp4' }),
+  ]);
+  await settle();
+  // Images uploaded in 1 batch while video is still preparing; draftUploads made only 1 uploadLimit call (plus attachFiles's refreshLimit).
+  expect(env.prepareUploads).toHaveBeenCalledTimes(1);
+  expect(env.prepareUploads.mock.calls[0]![1].map((f: { name: string }) => f.name)).toEqual(['a.png', 'b.png']);
+  expect(env.finishUpload).toHaveBeenCalledWith('t1');
+  expect(env.finishUpload).toHaveBeenCalledWith('t2');
+  expect(env.uploadLimit).toHaveBeenCalledTimes(2);
+  // Video prep failure does not discard the images' finished early uploads.
+  videoGate.resolve();
+  await settle();
+  env.prepare.mockImplementation(async (files: File[]) => files);
+  send(id);
+  await settle();
+  expect(env.prepareUploads).toHaveBeenCalledTimes(2);
+  expect(env.prepareUploads.mock.calls[1]![1].map((f: { name: string }) => f.name)).toEqual(['clip.mp4']);
+  expect(env.send.mock.calls[0]![0].uploads).toEqual(['t1', 't2', 't3']);
+});
+
+it('scales piece timeout with concurrency and aborts sibling chunk loops on first error', async () => {
+  expect(box.pieceTimeoutMs(4)).toBeGreaterThan(box.pieceTimeoutMs(1) * 2);
+  const id = `channel-${channel++}`;
+  const chunkGates = new Map<string, ReturnType<typeof deferred>>();
+  env.uploadChunk.mockImplementation(async (token: string) => {
+    if (token === 't1') throw new Error('boom');
+    const g = deferred();
+    chunkGates.set(token, g);
+    await g.promise;
+  });
+  const files: SavedDraftFile[] = Array.from({ length: 4 }, (_, i) => ({
+    file: new File([new Uint8Array(10)], `f${i}.bin`),
+    description: '',
+    spoiler: false,
+  }));
+  await expect(box.uploadFiles(id, 'owner', files, () => undefined)).rejects.toThrow('boom');
+  // Sibling uploads must not proceed to finishUpload even if their in-flight chunk later resolves.
+  for (const g of chunkGates.values()) g.resolve();
+  await settle();
+  expect(env.finishUpload).not.toHaveBeenCalled();
+});
+
+it('caps total in-flight uploads page-wide across overlapping image and video batches', async () => {
+  const id = `channel-${channel++}`;
+  let inFlight = 0;
+  let peak = 0;
+  const gates: ReturnType<typeof deferred>[] = [];
+  env.uploadChunk.mockImplementation(async () => {
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    const g = deferred();
+    gates.push(g);
+    await g.promise;
+    inFlight--;
+  });
+  drafts.attachFiles(id, [
+    new File(['a'], 'a.png', { type: 'image/png' }),
+    new File(['b'], 'b.png', { type: 'image/png' }),
+    new File(['c'], 'c.png', { type: 'image/png' }),
+    new File(['d'], 'd.png', { type: 'image/png' }),
+    new File(['v1'], 'v1.mp4', { type: 'video/mp4' }),
+    new File(['v2'], 'v2.mp4', { type: 'video/mp4' }),
+  ]);
+  await settle();
+  expect(peak).toBe(4);
+  expect(gates).toHaveLength(4);
+  for (const g of gates.splice(0)) g.resolve();
+  await settle();
+  expect(peak).toBe(4);
+  expect(gates).toHaveLength(2);
+  for (const g of gates.splice(0)) g.resolve();
+  await settle();
+  expect(env.finishUpload).toHaveBeenCalledTimes(6);
 });

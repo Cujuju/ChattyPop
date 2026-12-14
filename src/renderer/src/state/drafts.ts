@@ -5,11 +5,12 @@ import type { ArchiveMessage, MentionCandidate } from '@shared/contract';
 import { DISCORD_FILES_PER_MESSAGE_MAX, DISCORD_TEXT_MAX } from '@shared/discord';
 import type { CustomEmoji } from '@shared/emoji';
 import { mediaKind } from '@shared/media';
+import { TYPING_IPC_COALESCE_MS } from '@shared/typing';
 import { BYTES_PER_MB } from '@shared/units';
 import { api } from '@/api';
-import { idbEntries, idbSet } from '@/ui/idbStore';
+import { idbEntries, idbSet, onFlush } from '@/ui/idbStore';
 import { savedDraftFile, type DraftFileInput, type SavedDraftFile } from './draftFiles';
-import { abandonDraftUpload, copyDraftUpload, startDraftUpload } from './draftUploads';
+import { abandonDraftUpload, copyDraftUpload, startDraftUploads } from './draftUploads';
 import { restoreReply } from './reply';
 export type { DraftFileInput, SavedDraftFile } from './draftFiles';
 
@@ -81,13 +82,57 @@ const emojiEntries = (channelId: string): [string, CustomEmoji][] => [...pickedI
 /** Read selected IDs for the editing surface; callers cannot mutate the draft's token map. */
 export const customEmojiEntries = emojiEntries;
 const mentionEntries = (channelId: string): [string, MentionPick][] => [...mentionedIn(channelId)];
+/** Coalesces rapid typing into one IDB write per pause; flushed on send, restore, unload and whenWritten() (residual: <=250 ms on sudden renderer crash). */
+export const DRAFT_SAVE_DEBOUNCE_MS = 250;
 /** Channels whose text or files were saved this session: what loadSaved read is older than them, even an emptied draft. */
 const textSaved = new Set<string>();
 const filesSaved = new Set<string>();
-const saveText = (channelId: string): void => {
+const textSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Per-channel timestamp of the last typing IPC sent from this renderer. */
+const typingSentAt = new Map<string, number>();
+
+const saveTextNow = (channelId: string): void => {
+  const timer = textSaveTimers.get(channelId);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    textSaveTimers.delete(channelId);
+  }
   textSaved.add(channelId);
   idbSet(TEXT_KEY + channelId, draftText(channelId) ? ({ text: draftText(channelId), emoji: emojiEntries(channelId), mentions: mentionEntries(channelId) } satisfies SavedText) : undefined);
 };
+const scheduleSaveText = (channelId: string): void => {
+  // Mark immediately so an in-flight startup scan cannot clobber freshly typed text before the debounce fires.
+  textSaved.add(channelId);
+  const prev = textSaveTimers.get(channelId);
+  if (prev !== undefined) clearTimeout(prev);
+  textSaveTimers.set(
+    channelId,
+    setTimeout(() => {
+      textSaveTimers.delete(channelId);
+      saveTextNow(channelId);
+    }, DRAFT_SAVE_DEBOUNCE_MS),
+  );
+};
+/** Flushes every pending debounced draft text write immediately (page hide / unload). */
+export function flushDraftSaves(): void {
+  for (const channelId of [...textSaveTimers.keys()]) saveTextNow(channelId);
+}
+onFlush(flushDraftSaves);
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pagehide', flushDraftSaves);
+  window.addEventListener('beforeunload', flushDraftSaves);
+}
+/** Resets the typing coalesce window after an own message is sent in `channelId`. */
+export function clearTypingThrottle(channelId: string): void {
+  typingSentAt.delete(channelId);
+}
+function notifyTyping(channelId: string): void {
+  const now = Date.now();
+  const last = typingSentAt.get(channelId);
+  if (last !== undefined && now - last < TYPING_IPC_COALESCE_MS) return;
+  typingSentAt.set(channelId, now);
+  void api.discord.typing(channelId).catch(() => undefined);
+}
 const saveFiles = (channelId: string): void => {
   filesSaved.add(channelId);
   const files = draftFiles(channelId).map(savedDraftFile);
@@ -97,9 +142,9 @@ const saveFiles = (channelId: string): void => {
 export function setDraftText(channelId: string, text: string): void {
   ensure(channelId);
   setDrafts(channelId, 'text', text);
-  saveText(channelId);
-  // Others see the owner typing; main renews it no oftener than the client does. Locked posting refuses it.
-  if (text) void api.discord.typing(channelId).catch(() => undefined);
+  scheduleSaveText(channelId);
+  // Others see the owner typing; throttle IPC to match main's renewal window. Locked posting refuses it.
+  if (text) notifyTyping(channelId);
 }
 
 /** The `:token:` to insert for a picked custom emoji; sending turns it into Discord's markup. */
@@ -137,7 +182,7 @@ export function attachFiles(channelId: string, files: DraftFileInput[]): void {
   const room = DISCORD_FILES_PER_MESSAGE_MAX - draftFiles(channelId).length;
   const fitting = files.map(savedDraftFile).filter((f) => uploadable(f.file, limit));
   const added = fitting.slice(0, Math.max(0, room)).map(toDraftFile);
-  added.forEach((file) => startDraftUpload(channelId, file));
+  if (added.length) startDraftUploads(channelId, added);
   setDrafts(channelId, 'files', (fs) => [...fs, ...added]);
   setDrafts(
     channelId,
@@ -198,10 +243,11 @@ export function takeDraft(channelId: string, reply: ArchiveMessage | null, sendi
     if (!sending) abandonDraftUpload(file);
     revoke(file);
   });
+  if (sending) clearTypingThrottle(channelId);
   setDrafts(channelId, { text: '', files: [], error: null });
   picked.delete(channelId);
   mentioned.delete(channelId);
-  saveText(channelId);
+  saveTextNow(channelId);
   saveFiles(channelId);
   return taken;
 }
@@ -218,7 +264,7 @@ export function restoreDraft(channelId: string, d: SavedDraft): boolean {
   mentioned.set(channelId, new Map(d.mentions));
   setDrafts(channelId, { text: d.text, files: d.files.map(toDraftFile), error: null });
   if (d.reply) restoreReply(d.reply);
-  saveText(channelId);
+  saveTextNow(channelId);
   saveFiles(channelId);
   return true;
 }

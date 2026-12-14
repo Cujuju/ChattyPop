@@ -1,5 +1,5 @@
 import { For, Match, Show, Switch, createSignal } from 'solid-js';
-import { openChannel, shownChannelId } from '@/state/shownChannel';
+import { isShownChannel, openChannel } from '@/state/shownChannel';
 import { channelMenu } from '@/state/channelPolicy';
 import { syncProgress } from '@/state/directory';
 import { dismissDmFailure, dmFailure, dmMenu } from '@/state/dmActions';
@@ -143,7 +143,7 @@ function DmRow(props: { channel: DmChannel }) {
       class={styles.row}
       data-dm-nav
       data-dm-row={c().id}
-      aria-current={shownChannelId() === c().id}
+      aria-current={isShownChannel(c().id)}
       data-unread={dmUnread(c())}
       data-muted={dmMuted(c())}
       data-archived={c().dm.archived}

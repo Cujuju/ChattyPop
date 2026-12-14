@@ -2,7 +2,7 @@ import { For, Show, createEffect, createSignal, onMount } from 'solid-js';
 import { canUseEmoji } from '@shared/compose';
 import { DM_GUILD_ID } from '@shared/discord';
 import type { GuildEmoji } from '@shared/emoji';
-import { directory } from '@/state/directory';
+import { serverGuildIds } from '@/state/directory';
 import { EmojiImage, emojiFirstUrl } from '@/ui/AnimatedImage';
 import { decodeWhenIdle } from '@/ui/decodedPictures';
 import { expressionCatalog, frequentEmoji, loadUnicodeEmojiData, loaded, unicodeEmoji, type UnicodeGroup } from '@/state/expressions';
@@ -56,7 +56,7 @@ export function openingEmoji(guildId: string): GuildEmoji[] {
     ? frequentPicks().flatMap((p) => ('custom' in p ? [p.custom] : []))
     : (catalog.emojiPicker?.popular ?? []).flatMap((id) => byId.get(id) ?? []);
   const byGuild = emojisByGuild('', new Set(favorites));
-  const servers = directory().flatMap((g) => (g.id === DM_GUILD_ID ? [] : (byGuild.get(g.id) ?? [])));
+  const servers = serverGuildIds().flatMap((id) => byGuild.get(id) ?? []);
   return [...top, ...favorites.flatMap((id) => byId.get(id) ?? []), ...servers].slice(0, OPENING_VIEW_CELLS);
 }
 

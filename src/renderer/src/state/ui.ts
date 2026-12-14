@@ -3,7 +3,8 @@ import { api } from '@/api';
 import type { MenuGroup } from '../ui/menuTypes';
 export type { MenuItem, MenuGroup, MenuRun } from '../ui/menuTypes';
 export type { IconName } from '../ui/iconNames';
-import { createSignal } from 'solid-js';
+import { containedRoot } from '@plugin-sdk/renderer/containment';
+import { createSelector, createSignal } from 'solid-js';
 import type { ArchiveMessage } from '@shared/contract';
 import type { LayoutPanelId } from '@/layout/types';
 import { bundledPanels } from '@shared/bundledPlugins';
@@ -90,6 +91,8 @@ export interface ContextMenuState {
 }
 /** The open right-click menu, at viewport coordinates. */
 export const [contextMenu, setContextMenu] = createSignal<ContextMenuState | null>(null);
+/** O(1) context-menu matcher for message rows; notifies only the row whose menu opens or closes. */
+export const isContextMenuMessage = containedRoot(() => createSelector<string | null, string>(() => contextMenu()?.messageId ?? null));
 
 /** Opens `groups` as the right-click menu at the pointer, in place of the browser's; empty groups are dropped, and nothing opens when all are. */
 export function openContextMenu(e: MouseEvent, groups: MenuGroup[], opts: Pick<ContextMenuState, 'reactTo' | 'messageId' | 'mount'> = {}): void {

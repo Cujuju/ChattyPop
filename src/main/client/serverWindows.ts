@@ -8,6 +8,7 @@ import { BrowserWindow, session, type Session, type WebContents } from 'electron
 import { APP_EVENT_CHANNEL, type AppEvent } from '@shared/contract';
 import { SHELL_ORIGIN_ARG } from '@shared/desktopShell';
 import { hourCycleArgs } from '@shared/hourCycle';
+import { systemVersionArgs } from '@shared/systemVersion';
 import { guardNavigation } from '../externalLinks';
 import { forwardSpellingSuggestions } from '../spellingSuggestions';
 import { guardUnsavedChanges, holdCloseIfUnsaved } from '../unsavedChanges';
@@ -98,7 +99,7 @@ export class ServerWindows {
         session: ses,
         preload: PRELOAD,
         // The only origin its preload gives the shell to.
-        additionalArguments: [`${SHELL_ORIGIN_ARG}${origin}`, ...hourCycleArgs(), ...(customChrome ? windowChromeArgs() : [])],
+        additionalArguments: [`${SHELL_ORIGIN_ARG}${origin}`, ...hourCycleArgs(), ...systemVersionArgs(process.getSystemVersion?.()), ...(customChrome ? windowChromeArgs() : [])],
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,

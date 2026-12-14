@@ -1,6 +1,7 @@
-import { containedRoot, createStore, reportFailure } from '@plugin-sdk/renderer/containment';
+import { batchWrites, containedRoot, createStore, reportFailure } from '@plugin-sdk/renderer/containment';
+import { sameIds } from '@plugin-sdk/renderer/settings';
 import { api } from '@/api';
-import { createMemo, createResource, createSignal, untrack } from 'solid-js';
+import { createComputed, createMemo, createResource, createSignal, untrack } from 'solid-js';
 import type { AppEvent, DirectoryChannel, DirectoryGuild, ReadStateCount } from '@shared/contract';
 import { DM_CHANNEL_TYPES, DM_GUILD_ID, THREAD_CHANNEL_TYPES, byDmActivity, compareSnowflakes } from '@shared/discord';
 import { PRIVATE_THREAD_TYPE } from '@shared/permissions';
@@ -115,18 +116,56 @@ export const channelSigil = (c: DirectoryChannel): string => (DM_CHANNEL_TYPES.h
 /** An archived channel with its server's name. */
 export type ArchivedChannel = DirectoryChannel & { guildName: string };
 
+const EMPTY_CHANNELS: readonly DirectoryChannel[] = [];
+/** Per-channel guild id keyed independently so DM reorders and unrelated channel churn never wake message rows. */
+const [guildByChannel, setGuildByChannel] = createStore<Record<string, string | undefined>>({});
+const knownChannelGuilds = new Map<string, string>();
+
 /** Lookups derive once per directory change: hot readers (a composer per keystroke) must not rescan every channel. */
 const derived = containedRoot(() => {
+  createComputed(() => {
+    const next = new Map<string, string>();
+    for (const g of directory()) {
+      for (const c of g.channels) next.set(c.id, c.guildId);
+    }
+    batchWrites(() => {
+      for (const [id, guildId] of next) {
+        if (knownChannelGuilds.get(id) !== guildId) {
+          knownChannelGuilds.set(id, guildId);
+          setGuildByChannel(id, guildId);
+        }
+      }
+      for (const id of [...knownChannelGuilds.keys()]) {
+        if (!next.has(id)) {
+          knownChannelGuilds.delete(id);
+          setGuildByChannel(id, undefined);
+        }
+      }
+    });
+  });
   const listOf = (threads: boolean, hostedAi: boolean) => createMemo((): readonly ArchivedChannel[] =>
     directory().flatMap((g) =>
       g.channels.filter((c) => c.optedIn && (threads || !isThread(c)) && !(hostedAi && c.localAiOnly)).map((c) => ({ ...c, guildName: g.name })),
     ));
   const lists = { ff: listOf(false, false), tf: listOf(true, false), fh: listOf(false, true), th: listOf(true, true) };
-  return {
-    lists,
-    byId: createMemo(() => new Map(directory().flatMap((g) => g.channels.map((c) => [c.id, c] as const)))),
-    archivedById: createMemo(() => new Map(lists.tf().map((c) => [c.id, c] as const))),
-  };
+  const byId = createMemo(() => new Map(directory().flatMap((g) => g.channels.map((c) => [c.id, c] as const))));
+  const archivedById = createMemo(() => new Map(lists.tf().map((c) => [c.id, c] as const)));
+  const serverGuildIds = createMemo(() => directory().filter((g) => g.id !== DM_GUILD_ID).map((g) => g.id), undefined, { equals: sameIds });
+  const threadsByParent = createMemo(() => {
+    const map = new Map<string, DirectoryChannel[]>();
+    for (const g of directory()) {
+      if (g.id === DM_GUILD_ID) continue;
+      for (const c of g.channels) {
+        if (!isThread(c) || !c.optedIn || !c.parentId || c.messageCount <= 0) continue;
+        let list = map.get(c.parentId);
+        if (!list) map.set(c.parentId, (list = []));
+        list.push(c);
+      }
+    }
+    for (const list of map.values()) list.sort((a, b) => (b.lastTs ?? 0) - (a.lastTs ?? 0));
+    return map;
+  });
+  return { lists, byId, archivedById, serverGuildIds, threadsByParent };
 });
 
 /** Archived channels in directory order: threads only when `threads`, and no local-AI-only ones when `hostedAi` (Jev reads them). */
@@ -142,16 +181,18 @@ export const channelLabel = (c: DirectoryChannel, guildName?: string): string =>
 /** A known channel by id. */
 export const channelById = (id: string): DirectoryChannel | undefined => derived.byId().get(id);
 
+/** Stable per-channel guild id; notifies only when this channel's own guild mapping is added, changed or removed. */
+export const channelGuildId = (id: string): string | undefined => guildByChannel[id];
+
+/** Non-DM server ids in sidebar order; unchanged across channel count or DM activity updates. */
+export const serverGuildIds = (): readonly string[] => derived.serverGuildIds();
+
 /** The servers a rule's Where covers, as far as the directory knows them (placesGuilds). */
 export const placesGuildIds = (places: RulePlaces | undefined): string[] =>
-  placesGuilds(places, { guildIds: directory().map((g) => g.id), guildOf: (id) => channelById(id)?.guildId });
+  placesGuilds(places, { guildIds: directory().map((g) => g.id), guildOf: channelGuildId });
 
 /** Archived threads (and forum posts) of a channel that hold messages, most recently active first. */
-export const threadsOf = (parentId: string): DirectoryChannel[] =>
-  directory()
-    .flatMap((g) => g.channels)
-    .filter((c) => isThread(c) && c.optedIn && c.parentId === parentId && c.messageCount > 0)
-    .sort((a, b) => (b.lastTs ?? 0) - (a.lastTs ?? 0));
+export const threadsOf = (parentId: string): readonly DirectoryChannel[] => derived.threadsByParent().get(parentId) ?? EMPTY_CHANNELS;
 onAppEvent('opt-in-changed', () => void refetchDirectory());
 onAppEvent('privacy-changed', () => void refetchDirectory());
 // A closed DM's avatar comes from its messages, which needs the owner known: read before READY named them, it had none.

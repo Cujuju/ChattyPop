@@ -9,6 +9,21 @@ const YEAR_DATE = timeFormat({ day: 'numeric', month: 'short', year: 'numeric' }
 const SHORT_DATE_TIME = timeFormat({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const WEEKDAY_DATE_TIME = timeFormat({ weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const WEEKDAY_DATE = timeFormat({ weekday: 'short', day: 'numeric', month: 'short' });
+/** Bit-packed local-calendar day shifts: day in 1..31 (< 32), month in 0..11 (< 16). */
+const DAY_KEY_MONTH_SHIFT = 32;
+const DAY_KEY_YEAR_SHIFT = 512;
+let cachedDayTz = '';
+let cachedDayFormat: Intl.DateTimeFormat | undefined;
+
+/** Rebuilds the cached formatter if the OS time zone changed while the app ran, keeping labels aligned with localDayKey. */
+function dayDividerFormat(): Intl.DateTimeFormat {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!cachedDayFormat || tz !== cachedDayTz) {
+    cachedDayTz = tz;
+    cachedDayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  return cachedDayFormat;
+}
 
 /** "14:05". */
 export const clockTime = (ms: number): string => CLOCK.format(ms);
@@ -22,6 +37,13 @@ export const shortDateTime = (ms: number): string => SHORT_DATE_TIME.format(ms);
 export const weekdayDateTime = (ms: number): string => WEEKDAY_DATE_TIME.format(ms);
 /** "Tue 3 Mar". */
 export const weekdayDate = (ms: number): string => WEEKDAY_DATE.format(ms);
+/** Day heading between rows of a chronological list: rows show only the time, as the Archive does. */
+export const dayLabel = (ms: number): string => dayDividerFormat().format(ms);
+/** Integer local-calendar day key for fast day-boundary comparisons without locale formatting. */
+export function localDayKey(ms: number): number {
+  const d = new Date(ms);
+  return d.getFullYear() * DAY_KEY_YEAR_SHIFT + d.getMonth() * DAY_KEY_MONTH_SHIFT + d.getDate();
+}
 
 const MESSAGE_DATE_TIME = timeFormat({ day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 /** A message's time as Discord's header shows it: "14:05" today, "Yesterday at 14:05", else "26/09/2026, 14:05". `today`: local midnight. */

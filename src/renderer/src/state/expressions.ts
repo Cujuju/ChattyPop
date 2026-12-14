@@ -10,6 +10,7 @@ import { createSetting } from '@plugin-sdk/renderer/settings';
 import { SETTINGS_KEYS } from '@shared/settings';
 import { stringsOr } from '@shared/normalize';
 import { keepUnchanged } from '@shared/sameItems';
+import { systemVersion } from '@shared/systemVersion';
 import { failureNotice } from './dialogs';
 
 const RECENT_EMOJI_MAX = 128;
@@ -116,13 +117,60 @@ const PROBE_PX = 24;
 const MAX_GLYPH_WIDTHS = 1.5;
 /** Emoji tested per task: drawing one costs ~0.25 ms (measured on Windows 10), so ~25 ms, then the UI gets a turn. */
 const PROBES_PER_TASK = 100;
+/** Versioned localStorage key for cached undrawable Unicode emoji hexcodes. */
+export const EMOJI_PROBE_CACHE_KEY = 'cp:unicode-emoji-undrawable:v1';
+/** Baseline Unicode 6.1 glyph every emoji font supports; failing this aborts cache writes to prevent poisoning on a bad canvas read. */
+const BASELINE_EMOJI = '😀';
 
-/** Checks single-glyph emoji font support. Excludes unavailable/newer emoji that render as boxes or separate parts. */
-function drawableTest(): (emoji: string) => boolean {
+interface EmojiProbeCache {
+  sig: string;
+  hexcodes: readonly string[];
+}
+
+/**
+ * Cache signature invalidating on browser/Chromium, host OS version (Electron windows), `--cp-font-sans`, or dataset size.
+ * Residual: standalone browser/phone pages have no OS version global, so their cache invalidates on browser/font/dataset changes.
+ */
+export function emojiProbeSignature(datasetLength: number): string {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const os = systemVersion();
+  const font = typeof document !== 'undefined' && typeof getComputedStyle === 'function'
+    ? getComputedStyle(document.documentElement).getPropertyValue('--cp-font-sans').trim()
+    : '';
+  return JSON.stringify([ua, os, font, datasetLength]);
+}
+
+function readUndrawableCache(sig: string): ReadonlySet<string> | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(EMOJI_PROBE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<EmojiProbeCache> | null;
+    if (!parsed || parsed.sig !== sig || !Array.isArray(parsed.hexcodes) || !parsed.hexcodes.every((h) => typeof h === 'string')) {
+      return null;
+    }
+    return new Set(parsed.hexcodes);
+  } catch {
+    return null;
+  }
+}
+
+function writeUndrawableCache(sig: string, hexcodes: readonly string[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(EMOJI_PROBE_CACHE_KEY, JSON.stringify({ sig, hexcodes } satisfies EmojiProbeCache));
+  } catch {
+    // Restricted storage or quota failure; next cold start will probe again.
+  }
+}
+
+/** Checks single-glyph emoji font support; returns null if a 2D canvas context is unavailable. */
+function drawableTest(): ((emoji: string) => boolean) | null {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = PROBE_PX * 2;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return () => true;
+  if (!ctx) return null;
   ctx.font = `${PROBE_PX}px ${getComputedStyle(document.documentElement).getPropertyValue('--cp-font-sans')}`;
   ctx.textBaseline = 'top';
   const draw = (text: string): Uint8ClampedArray => {
@@ -136,9 +184,51 @@ function drawableTest(): (emoji: string) => boolean {
   return (emoji) => ctx.measureText(emoji).width <= oneGlyph * MAX_GLYPH_WIDTHS && draw(emoji).some((v, i) => v !== missing[i]);
 }
 
-let drawable: ((emoji: string) => boolean) | undefined;
+let drawable: (((emoji: string) => boolean) | null) | undefined;
 /** drawableTest, made once: the font doesn't change while the app runs. */
-export const canDraw = (emoji: string): boolean => (drawable ??= drawableTest())(emoji);
+function getDrawableTest(): ((emoji: string) => boolean) | null {
+  if (drawable === undefined) drawable = drawableTest();
+  return drawable;
+}
+export const canDraw = (emoji: string): boolean => getDrawableTest()?.(emoji) ?? true;
+
+/** Builds grouped Unicode emoji using cached undrawable hexcodes on hit, or probing and caching on miss. */
+export async function buildUnicodeGroups(
+  data: readonly RawEmoji[],
+  shortcodes: Readonly<Record<string, string | string[]>>,
+  messages: RawGroups,
+  probeFactory: () => ((emoji: string) => boolean) | null = getDrawableTest,
+): Promise<UnicodeGroup[]> {
+  const groups = [...messages.groups].sort((a, b) => a.order - b.order).filter((g) => g.key !== COMPONENT_GROUP_KEY);
+  const byGroup = new Map<number, UnicodeEmoji[]>(groups.map((g) => [g.order, []]));
+  const sorted = [...data].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const sig = emojiProbeSignature(data.length);
+  const cachedUndrawable = readUndrawableCache(sig);
+  if (cachedUndrawable !== null) {
+    for (const e of sorted) {
+      const list = e.group === undefined ? undefined : byGroup.get(e.group);
+      if (!list || cachedUndrawable.has(e.hexcode)) continue;
+      const codes = [shortcodes[e.hexcode] ?? []].flat();
+      list.push({ emoji: e.unicode, label: e.label, shortcodes: codes, search: [e.label, ...(e.tags ?? []), ...codes].join(' ').toLowerCase() });
+    }
+    return groups.map((g) => ({ name: g.message, emojis: byGroup.get(g.order)! })).filter((g) => g.emojis.length);
+  }
+  const test = probeFactory();
+  const undrawable: string[] = [];
+  for (const [i, e] of sorted.entries()) {
+    if (test && i > 0 && i % PROBES_PER_TASK === 0) await new Promise((r) => setTimeout(r));
+    const list = e.group === undefined ? undefined : byGroup.get(e.group);
+    if (!list) continue;
+    if (test && !test(e.unicode)) {
+      undrawable.push(e.hexcode);
+      continue;
+    }
+    const codes = [shortcodes[e.hexcode] ?? []].flat();
+    list.push({ emoji: e.unicode, label: e.label, shortcodes: codes, search: [e.label, ...(e.tags ?? []), ...codes].join(' ').toLowerCase() });
+  }
+  if (test && test(BASELINE_EMOJI)) writeUndrawableCache(sig, undrawable);
+  return groups.map((g) => ({ name: g.message, emojis: byGroup.get(g.order)! })).filter((g) => g.emojis.length);
+}
 
 async function loadUnicodeEmoji(): Promise<UnicodeGroup[]> {
   const [data, shortcodes, messages] = await Promise.all([
@@ -146,17 +236,7 @@ async function loadUnicodeEmoji(): Promise<UnicodeGroup[]> {
     import('emojibase-data/en/shortcodes/joypixels.json').then((m) => m.default as unknown as Record<string, string | string[]>),
     import('emojibase-data/en/messages.json').then((m) => m.default as unknown as RawGroups),
   ]);
-  const groups = [...messages.groups].sort((a, b) => a.order - b.order).filter((g) => g.key !== COMPONENT_GROUP_KEY);
-  const byGroup = new Map<number, UnicodeEmoji[]>(groups.map((g) => [g.order, []]));
-  const sorted = [...data].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  for (const [i, e] of sorted.entries()) {
-    if (i % PROBES_PER_TASK === 0) await new Promise((r) => setTimeout(r));
-    const list = e.group === undefined ? undefined : byGroup.get(e.group);
-    if (!list || !canDraw(e.unicode)) continue;
-    const codes = [shortcodes[e.hexcode] ?? []].flat();
-    list.push({ emoji: e.unicode, label: e.label, shortcodes: codes, search: [e.label, ...(e.tags ?? []), ...codes].join(' ').toLowerCase() });
-  }
-  return groups.map((g) => ({ name: g.message, emojis: byGroup.get(g.order)! })).filter((g) => g.emojis.length);
+  return buildUnicodeGroups(data, shortcodes, messages);
 }
 
 const [unicodeWanted, setUnicodeWanted] = createSignal(false);

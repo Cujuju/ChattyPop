@@ -1,7 +1,7 @@
 // Loaded archive windows and in-place refreshes after content or label changes.
 import { containedRoot, onCleanup } from '@plugin-sdk/renderer/containment';
 import { api } from '@/api';
-import { createEffect, createSignal, type Accessor } from 'solid-js';
+import { createEffect, createSelector, createSignal, type Accessor } from 'solid-js';
 import { normalizeArchivePlace, type ArchivePlace } from '@shared/archivePlace';
 import type { ArchiveMessage } from '@shared/contract';
 import { DEFAULT_ARCHIVE_DENSITY, SETTINGS_KEYS, normalizeArchiveDensity, type ArchiveDensity } from '@shared/settings';
@@ -60,6 +60,8 @@ export const [archiveOpening, setArchiveOpening] = createSignal(false);
 let opens = 0;
 /** Message to scroll to and highlight (citation jumps). */
 export const [focusMessageId, setFocusMessageId] = createSignal<string | null>(null);
+/** O(1) focus matcher for archive rows; notifies only the previous and next focused row. */
+export const isFocusedMessage = containedRoot(() => createSelector<string | null, string>(focusMessageId));
 
 const query = api.core.messagePage;
 

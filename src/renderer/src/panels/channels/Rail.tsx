@@ -1,7 +1,7 @@
-import { For, Show } from 'solid-js';
+import { For, Show, createMemo } from 'solid-js';
 import type { DirectoryChannel, DirectoryGuild } from '@shared/contract';
-import { openChannel, shownChannelId } from '@/state/shownChannel';
-import { channelLabel, isPrivateThread, threadsOf } from '@/state/directory';
+import { isShownChannel, openChannel } from '@/state/shownChannel';
+import { channelLabel, isPrivateThread, isThread, threadsOf } from '@/state/directory';
 import { mentionedDms, type DmChannel } from '@/state/dms';
 import { setSidebarCollapsed } from '@/state/layout';
 import { GuildIcon } from '@/ui/GuildIcon';
@@ -32,7 +32,7 @@ function RailTile(props: { channel: DirectoryChannel; label: string; thread?: bo
       class={styles.railChannel}
       data-kind={props.thread ? 'thread' : 'channel'}
       data-mentioned={mentions() > 0}
-      aria-current={shownChannelId() === id()}
+      aria-current={isShownChannel(id())}
       aria-expanded={props.foldable ? threadsShown(id()) : undefined}
       aria-label={label()}
       title={label()}
@@ -55,7 +55,7 @@ function RailDm(props: { channel: DmChannel }) {
     <button
       type="button"
       class={styles.railDm}
-      aria-current={shownChannelId() === props.channel.id}
+      aria-current={isShownChannel(props.channel.id)}
       aria-label={label()}
       title={label()}
       onClick={() => openChannel(props.channel)}
@@ -83,26 +83,35 @@ export function Rail(props: { guilds: DirectoryGuild[] }) {
           <For each={mentionedDms()}>{(c) => <RailDm channel={c} />}</For>
         </div>
       </Show>
-      <For each={props.guilds}>
-        {(g) => (
-          <div class={styles.railGroup} title={g.name}>
-            <span class={styles.railGuild}>
-              <GuildIcon id={g.id} name={g.name} icon={g.icon} />
-            </span>
-            <For each={g.channels}>
-              {(c) => (
-                <>
-                  <RailTile channel={c} label={channelLabel(c, g.name)} foldable={threadsOf(c.id).length > 0} />
-                  {/* Folded, the open thread stays in sight. */}
-                  <For each={threadsOf(c.id).filter((t) => threadsShown(c.id) || t.id === shownChannelId())}>
-                    {(t) => <RailTile channel={t} thread label={`${isPrivateThread(t) ? 'Private thread' : 'Thread'} ${t.name} in ${channelLabel(c, g.name)}`} />}
-                  </For>
-                </>
-              )}
-            </For>
-          </div>
-        )}
-      </For>
+      <For each={props.guilds}>{(g) => <RailGuild guild={g} />}</For>
     </nav>
+  );
+}
+
+function RailGuild(props: { guild: DirectoryGuild }) {
+  const g = () => props.guild;
+  const channels = createMemo(() => g().channels.filter((c) => c.optedIn && !isThread(c)));
+  return (
+    <div class={styles.railGroup} title={g().name}>
+      <span class={styles.railGuild}>
+        <GuildIcon id={g().id} name={g().name} icon={g().icon} />
+      </span>
+      <For each={channels()}>{(c) => <RailChannel channel={c} guildName={g().name} />}</For>
+    </div>
+  );
+}
+
+function RailChannel(props: { channel: DirectoryChannel; guildName: string }) {
+  const visibleThreads = createMemo(() => {
+    const threads = threadsOf(props.channel.id);
+    return !threads.length || threadsShown(props.channel.id) ? threads : threads.filter((t) => isShownChannel(t.id));
+  });
+  return (
+    <>
+      <RailTile channel={props.channel} label={channelLabel(props.channel, props.guildName)} foldable={threadsOf(props.channel.id).length > 0} />
+      <For each={visibleThreads()}>
+        {(t) => <RailTile channel={t} thread label={`${isPrivateThread(t) ? 'Private thread' : 'Thread'} ${t.name} in ${channelLabel(props.channel, props.guildName)}`} />}
+      </For>
+    </>
   );
 }

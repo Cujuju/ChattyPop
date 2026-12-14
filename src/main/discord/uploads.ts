@@ -109,12 +109,18 @@ export class Uploads {
     this.touch(u.batch);
     try {
       const request = u.request ?? this.open(u);
-      await new Promise<void>((resolve, reject) => {
+      const networkWrite = new Promise<void>((resolve, reject) => {
         // An early answer (a refusal), a network error or an abort fails the piece rather than leaving it waiting.
         void u.answered!.then(() => reject(new Error('Discord stopped the upload.')), reject);
         request.write(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), undefined, () => resolve());
       });
-      await u.copy?.write(bytes).catch(() => undefined);
+      const copy = u.copy;
+      // Overlap local archive tee with the network write; disk failures discard the local copy without failing the upload.
+      const copyWrite = copy?.write(bytes).catch(() => {
+        if (u.copy === copy) u.copy = null;
+        return copy.discard().catch(() => undefined);
+      });
+      await Promise.all([networkWrite, copyWrite]);
       u.sent += bytes.length;
     } catch (err) {
       void u.copy?.discard().catch(() => undefined);

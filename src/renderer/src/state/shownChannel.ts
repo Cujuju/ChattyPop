@@ -1,7 +1,7 @@
 // The channel the Chat area shows, live client or Archive, and switching between them.
 import { containedRoot } from '@plugin-sdk/renderer/containment';
 import { api } from '@/api';
-import { createEffect, createSignal } from 'solid-js';
+import { createEffect, createSelector, createSignal } from 'solid-js';
 import { archiveChannelId, openArchive } from './archive';
 import { chatSource, setChatSource } from './chat';
 import { inCompanion, inPanelWindow } from './ui';
@@ -20,6 +20,8 @@ const mirroredChannelId = inPanelWindow ? createPushedValue(() => api.getShownCh
 
 /** The main window's shown channel in panel windows; otherwise this window's live or Archive channel. */
 export const shownChannelId = (): string | null => inPanelWindow ? mirroredChannelId() : chatSource() === 'live' ? liveChannelId() : archiveChannelId();
+/** O(1) active-channel matcher for sidebar rows; notifies only the previous and next channel. */
+export const isShownChannel = containedRoot(() => createSelector<string | null, string>(shownChannelId));
 
 if (!inPanelWindow && !inCompanion) containedRoot(() => createEffect(() => api.reportShownChannel(shownChannelId())));
 

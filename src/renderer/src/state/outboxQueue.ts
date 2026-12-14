@@ -133,6 +133,7 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
   const entries = new Map<number, Entry<D>>();
   const pumping = new Set<string>();
   let nextId = 0;
+  let saveSeq = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   const [dismissed, setDismissed] = createSignal<ReadonlySet<string>>(new Set());
 
@@ -149,6 +150,7 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
     });
 
   function save(): void {
+    saveSeq++;
     const records: OutboxRecord<D>[] = [];
     for (const list of Object.values(outbox)) {
       for (const { id, status, error } of list) {
@@ -190,8 +192,10 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
   function enqueue(job: OutboxJob<D>): void {
     const id = add(job, { status: 'queued', error: null });
     deps.mark?.('enqueue', job.message.nonce, id);
-    save();
+    const before = saveSeq;
     void pump(job.channelId);
+    // Coalesce enqueue with an immediate synchronous send/upload save; persist here when queued behind another item or locked.
+    if (saveSeq === before) save();
   }
 
   /**
@@ -244,7 +248,6 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
       : [];
     let next = 0;
     e.uploads = original.map((_, i) => early[i]?.token ?? tokens[next++]!);
-    save();
     return early.some(Boolean);
   }
 
@@ -259,16 +262,17 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
         const firstSentBefore = e.firstSentAt;
         /** Uploads from an earlier attempt: if the desktop let them go, this attempt uploads again. */
         let reused = e.uploads !== null;
-        patch(channelId, id, { status: 'sending', error: null });
+        const needsUpload = e.job.files.length > 0 && e.uploads === null;
+        if (needsUpload) patch(channelId, id, { status: 'sending', error: null });
         let failure: string | null = null;
         try {
-          reused = (await uploadFiles(channelId, id, e)) || reused;
+          if (needsUpload) reused = (await uploadFiles(channelId, id, e)) || reused;
           // Saved before the post goes: after a reload, firstSentAt says it may have posted.
           e.firstSentAt ??= deps.now();
           // Unconfirmed, it posts only inside the nonce window (main enforces it after any queue wait): else it could post twice.
           const postWithinMs = e.confirmed ? undefined : e.firstSentAt + NONCE_DEDUPE_MS - deps.now();
           if (postWithinMs !== undefined && postWithinMs <= 0) throw new CheckFirst();
-          patch(channelId, id, { phase: 'posting', progress: null });
+          patch(channelId, id, needsUpload ? { phase: 'posting', progress: null } : { status: 'sending', error: null, phase: 'posting', progress: null });
           deps.mark?.('rpc-start', e.job.message.nonce, id);
           const sent = deps.send({ ...e.job.message, uploads: e.uploads ?? [], ...(postWithinMs === undefined ? {} : { postWithinMs }) }).then((posted) => {
             batchWrites(() => {
@@ -357,8 +361,10 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
     const e = entries.get(id);
     if (!e || e.job.files.length < e.fileCount) return;
     e.confirmed = confirmed;
-    patch(channelId, id, { status: 'queued', error: null });
+    update(channelId, id, { status: 'queued', error: null });
+    const before = saveSeq;
     void pump(channelId);
+    if (saveSeq === before) save();
   }
 
   /** The owner's Retry: sends the failed head again even past the nonce window (after CHECK_FIRST warned them). */

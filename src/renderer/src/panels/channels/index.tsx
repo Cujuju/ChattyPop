@@ -1,10 +1,10 @@
-import { For, Show } from 'solid-js';
+import { For, Show, createMemo } from 'solid-js';
 import { SegButton, SegGroup } from '@cujuju/solidjs-seg-buttons';
 import type { DirectoryChannel, DirectoryGuild } from '@shared/contract';
 import { DM_GUILD_ID, TEXT_CHANNEL_TYPES } from '@shared/discord';
 import { mentionsMeInQuery } from '@shared/searchQuery';
 import { channelSigil, directory, isPrivateThread, isThread, PRIVATE_THREAD_HINT, syncProgress, threadsOf } from '@/state/directory';
-import { openChannel, shownChannelId } from '@/state/shownChannel';
+import { isShownChannel, openChannel } from '@/state/shownChannel';
 import { showSearch } from '@/state/searchPanel';
 import { openDms, unreadDms } from '@/state/dms';
 import { browsingServers as browsing, setBrowsingServers as setBrowsing, setSidebarCollapsed, setSidebarMode, sidebarCollapsed, sidebarMode, type SidebarMode } from '@/state/layout';
@@ -23,23 +23,24 @@ import { foldGesture, threadsShown, unseenInThreads } from '@/state/threadFolds'
 import styles from './Channels.module.css';
 import { Rail } from './Rail';
 
+const isWatchedChannel = (c: DirectoryChannel): boolean => c.optedIn && !isThread(c);
+const isTextChannel = (c: DirectoryChannel): boolean => TEXT_CHANNEL_TYPES.has(c.kind) && !isThread(c);
+
 /** Server mode groups opted-in channels and offers browsing; DM mode lists owned conversations. Phone drawer selection/configuration remains read-only. */
 export function ChannelsPanel() {
   const servers = (): boolean => sidebarMode() === 'servers';
   /** Browse belongs to Servers mode; DMs mode keeps it for when Servers returns. */
   const browsingServers = (): boolean => servers() && browsing();
   const guilds = (): DirectoryGuild[] => directory().filter((g) => g.id !== DM_GUILD_ID);
-  const textChannels = (g: DirectoryGuild): DirectoryChannel[] => g.channels.filter((c) => TEXT_CHANNEL_TYPES.has(c.kind) && !isThread(c));
+  const textChannels = (g: DirectoryGuild): DirectoryChannel[] => g.channels.filter(isTextChannel);
   const archivedCount = (): number => guilds().reduce((n, g) => n + textChannels(g).filter((c) => c.optedIn).length, 0);
   const knownCount = (): number => guilds().reduce((n, g) => n + textChannels(g).length, 0);
   const archivedDms = (): number => openDms().filter((c) => c.dm.archived === 'on').length;
-  const watched = (): DirectoryGuild[] =>
-    guilds()
-      .map((g) => ({ ...g, channels: g.channels.filter((c) => c.optedIn && !isThread(c)) }))
-      .filter((g) => g.channels.length > 0);
+  /** Original store guild proxies with at least one opted-in channel, so toggling a channel never remounts sibling guilds/rows. */
+  const watchedGuilds = createMemo(() => directory().filter((g) => g.id !== DM_GUILD_ID && g.channels.some(isWatchedChannel)));
 
   return (
-    <Show when={inCompanion || !sidebarCollapsed()} fallback={<Rail guilds={watched()} />}>
+    <Show when={inCompanion || !sidebarCollapsed()} fallback={<Rail guilds={watchedGuilds()} />}>
       <section class="cp-panel" aria-label="Channels">
         <PanelHeader
           section="channels"
@@ -77,7 +78,7 @@ export function ChannelsPanel() {
         <ModeSwitch />
         <Show when={servers()} fallback={<Dms />}>
           <div class={styles.body}>
-            <Show when={browsing()} fallback={<Watched guilds={watched()} onBrowse={() => setBrowsing(true)} totalText={(id) => textChannels(guilds().find((g) => g.id === id)!).length} />}>
+            <Show when={browsing()} fallback={<Watched guilds={watchedGuilds()} onBrowse={() => setBrowsing(true)} />}>
               <Browse />
             </Show>
           </div>
@@ -104,7 +105,7 @@ function ModeSwitch() {
   );
 }
 
-function Watched(props: { guilds: DirectoryGuild[]; onBrowse: () => void; totalText: (guildId: string) => number }) {
+function Watched(props: { guilds: DirectoryGuild[]; onBrowse: () => void }) {
   return (
     <Show
       when={props.guilds.length > 0}
@@ -119,34 +120,46 @@ function Watched(props: { guilds: DirectoryGuild[]; onBrowse: () => void; totalT
         </div>
       }
     >
-      <For each={props.guilds}>
-        {(g) => (
-          <div class={styles.group}>
-            <div class="cp-sidebar-heading" onContextMenu={(e) => openContextMenu(e, guildPrivacyMenu(g))}>
-              <GuildIcon id={g.id} name={g.name} icon={g.icon} />
-              <span class={styles.guildName}>{g.name}</span>
-              <Show when={g.hideInPrivacy}>
-                <span class={styles.privateMark} title="Private: hidden, with all its channels, while privacy mode is on">
-                  <EyeIcon class={styles.privateIcon} />
-                </span>
-              </Show>
-              <span class={styles.count} title="Archived / text channels in this server">
-                {g.channels.length}/{props.totalText(g.id)}
-              </span>
-            </div>
-            <For each={g.channels}>
-              {(c) => (
-                <>
-                  <ChannelRow channel={c} />
-                  {/* Folded, the open thread stays in sight. */}
-                  <For each={threadsOf(c.id).filter((t) => threadsShown(c.id) || t.id === shownChannelId())}>{(t) => <ChannelRow channel={t} />}</For>
-                </>
-              )}
-            </For>
-          </div>
-        )}
-      </For>
+      <For each={props.guilds}>{(g) => <WatchedGuild guild={g} />}</For>
     </Show>
+  );
+}
+
+/** One watched server section; filters its own opted-in channels in a memo so unrelated guild toggles skip it. */
+function WatchedGuild(props: { guild: DirectoryGuild }) {
+  const g = () => props.guild;
+  const channels = createMemo(() => g().channels.filter(isWatchedChannel));
+  const totalText = createMemo(() => g().channels.filter(isTextChannel).length);
+  return (
+    <div class={styles.group}>
+      <div class="cp-sidebar-heading" onContextMenu={(e) => openContextMenu(e, guildPrivacyMenu(g()))}>
+        <GuildIcon id={g().id} name={g().name} icon={g().icon} />
+        <span class={styles.guildName}>{g().name}</span>
+        <Show when={g().hideInPrivacy}>
+          <span class={styles.privateMark} title="Private: hidden, with all its channels, while privacy mode is on">
+            <EyeIcon class={styles.privateIcon} />
+          </span>
+        </Show>
+        <span class={styles.count} title="Archived / text channels in this server">
+          {channels().length}/{totalText()}
+        </span>
+      </div>
+      <For each={channels()}>{(c) => <WatchedChannel channel={c} />}</For>
+    </div>
+  );
+}
+
+function WatchedChannel(props: { channel: DirectoryChannel }) {
+  // Folded, the open thread stays in sight; createSelector skips channels without matching threads.
+  const visibleThreads = createMemo(() => {
+    const threads = threadsOf(props.channel.id);
+    return !threads.length || threadsShown(props.channel.id) ? threads : threads.filter((t) => isShownChannel(t.id));
+  });
+  return (
+    <>
+      <ChannelRow channel={props.channel} />
+      <For each={visibleThreads()}>{(t) => <ChannelRow channel={t} />}</For>
+    </>
   );
 }
 
@@ -165,7 +178,7 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
   return (
     <div
       class={isThread(c()) ? `${styles.channel} ${styles.thread}` : styles.channel}
-      aria-current={shownChannelId() === c().id}
+      aria-current={isShownChannel(c().id)}
       data-local-only={c().localAiOnly}
       onClick={(e) => { if (!fold(e)) openChannel(c()); }}
       onDblClick={fold}

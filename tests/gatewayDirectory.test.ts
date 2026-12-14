@@ -33,14 +33,21 @@ describe('gateway directory', () => {
     send('GUILD_UPDATE', { id: G1, name: 'Uno' });
     expect(directory.guildList()[0]).toEqual({ id: G1, name: 'Uno', icon: 'abc', features: ['NEWS'] });
     expect(directory.channelsOf(G1)).toEqual([TEXT, VOICE]);
+    expect(directory.guildOf(TEXT.id)).toBe(G1);
+    expect(directory.guildOf(VOICE.id)).toBe(G1);
+    expect(directory.guildOf('999')).toBeNull();
     send('CHANNEL_UPDATE', { ...TEXT, name: 'lobby', guild_id: G1 });
     send('CHANNEL_DELETE', { ...VOICE, guild_id: G1 });
     expect(directory.channelsOf(G1)).toEqual([{ ...TEXT, name: 'lobby', guild_id: G1 }]);
+    expect(directory.guildOf(TEXT.id)).toBe(G1);
+    expect(directory.guildOf(VOICE.id)).toBeNull();
     // An outage keeps the server; leaving it removes it.
     send('GUILD_DELETE', { id: G1, unavailable: true });
     expect(directory.guildList().map((g) => g.id)).toEqual([G1, G2]);
+    expect(directory.guildOf(TEXT.id)).toBe(G1);
     send('GUILD_DELETE', { id: G1 });
     expect(directory.guildList().map((g) => g.id)).toEqual([G2]);
+    expect(directory.guildOf(TEXT.id)).toBeNull();
   });
 
   it('refreshes the archive directory from the gateway, with no request', async () => {

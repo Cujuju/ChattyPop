@@ -1,11 +1,10 @@
 // The owner's typing, shown to others as the client shows it: POST channels/{id}/typing while they type, renewed before it lapses.
-import { TYPING_TTL_MS } from '@shared/typing';
+import { TYPING_RENEW_MS, TYPING_TTL_MS } from '@shared/typing';
 import type { OwnerSession } from './ownerSession';
 import type { DiscordWriter } from './client';
 import type { GatewayTap } from './gatewayTap';
 
-/** Typing on renews the indicator this long after the last: inside the TTL, as clients do (about every 8–10 s), so it doesn't lapse. */
-export const TYPING_RENEW_MS = 8_000;
+export { TYPING_RENEW_MS };
 
 /** Sends the owner's typing per channel, at most once a renewal; their message ends it, so typing on after one starts it again at once. */
 export class OwnerTyping {

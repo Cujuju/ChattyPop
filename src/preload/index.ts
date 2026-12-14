@@ -22,6 +22,7 @@ import {
   type RendererApi,
 } from '@shared/contract';
 import { HOUR_CYCLE_GLOBAL, hourCycleFromArgs } from '@shared/hourCycle';
+import { SYSTEM_VERSION_GLOBAL, systemVersionFromArgs } from '@shared/systemVersion';
 import { windowControls } from './windowControls';
 import { exposeShell, shellServer } from './client';
 import { exposeConnect, isConnectPage } from './connect';
@@ -77,6 +78,8 @@ const api: RendererApi = {
 // Every page: the owner's clock, which Chromium's Intl doesn't take from the OS (src/shared/hourCycle.ts).
 const cycle = hourCycleFromArgs(process.argv);
 if (cycle) contextBridge.exposeInMainWorld(HOUR_CYCLE_GLOBAL, cycle);
+const osVersion = systemVersionFromArgs(process.argv);
+if (osVersion) contextBridge.exposeInMainWorld(SYSTEM_VERSION_GLOBAL, osVersion);
 
 // One preload for every window, by its role: a client's server window gets the desktop shell, its connect page the
 // server list, and the app's own windows the renderer API.

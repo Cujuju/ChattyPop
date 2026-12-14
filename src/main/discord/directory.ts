@@ -19,6 +19,8 @@ type ChannelEvent = RawChannel & { guild_id?: string };
 export class GatewayDirectory {
   private readonly guilds = new Map<string, RawGuild>();
   private readonly channels = new Map<string, Map<string, RawChannel>>();
+  /** O(1) reverse index from channel id to server id, kept in sync with `channels`. */
+  private readonly channelGuild = new Map<string, string>();
 
   /** Subscribe before the client opens its socket (as the tap requires), or READY is missed. */
   constructor(tap: Pick<GatewayTap, 'on'>) {
@@ -36,11 +38,17 @@ export class GatewayDirectory {
     return list ? [...list.values()] : null;
   }
 
+  /** The server id of a gateway-known channel, or null for DMs, threads or unknown channels. */
+  guildOf(channelId: string): string | null {
+    return this.channelGuild.get(channelId) ?? null;
+  }
+
   private apply(t: string, d: unknown): void {
     switch (t) {
       case 'READY':
         this.guilds.clear();
         this.channels.clear();
+        this.channelGuild.clear();
         for (const g of (d as { guilds?: GatewayGuild[] }).guilds ?? []) this.putGuild(g);
         return;
       case 'GUILD_CREATE':
@@ -51,6 +59,8 @@ export class GatewayDirectory {
         const g = d as GatewayGuild;
         // Unavailable is an outage: the server stays. Otherwise the account left it.
         if (g.unavailable) return;
+        const prev = this.channels.get(g.id);
+        if (prev) for (const id of prev.keys()) this.channelGuild.delete(id);
         this.guilds.delete(g.id);
         this.channels.delete(g.id);
         return;
@@ -58,12 +68,18 @@ export class GatewayDirectory {
       case 'CHANNEL_CREATE':
       case 'CHANNEL_UPDATE': {
         const c = d as ChannelEvent;
-        if (c.guild_id) this.channels.get(c.guild_id)?.set(c.id, c);
+        if (c.guild_id && this.channels.has(c.guild_id)) {
+          this.channels.get(c.guild_id)!.set(c.id, c);
+          this.channelGuild.set(c.id, c.guild_id);
+        }
         return;
       }
       case 'CHANNEL_DELETE': {
         const c = d as ChannelEvent;
-        if (c.guild_id) this.channels.get(c.guild_id)?.delete(c.id);
+        if (c.guild_id) {
+          this.channels.get(c.guild_id)?.delete(c.id);
+          this.channelGuild.delete(c.id);
+        }
         return;
       }
     }
@@ -79,6 +95,11 @@ export class GatewayDirectory {
     const features = g.features ?? g.properties?.features ?? kept?.features;
     this.guilds.set(g.id, { id: g.id, name, ...(icon !== undefined ? { icon } : {}), ...(features ? { features } : {}) });
     // GUILD_UPDATE carries no channel list: the kept one stands.
-    if (g.channels) this.channels.set(g.id, new Map(g.channels.map((c) => [c.id, c])));
+    if (g.channels) {
+      const prev = this.channels.get(g.id);
+      if (prev) for (const id of prev.keys()) this.channelGuild.delete(id);
+      this.channels.set(g.id, new Map(g.channels.map((c) => [c.id, c])));
+      for (const c of g.channels) this.channelGuild.set(c.id, g.id);
+    }
   }
 }
