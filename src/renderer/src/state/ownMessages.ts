@@ -4,11 +4,14 @@ import { createEffect, createSignal, on } from 'solid-js';
 import type { ArchiveMessage } from '@shared/contract';
 import { archiveChannelId, archiveState, openArchive } from './archive';
 import { chatSource } from './chat';
+import { failureNotice } from './dialogs';
 import { createPushedValue, onAppEvent } from './events';
+import { optimisticRows } from './optimistic';
 import { closeWhenLocked, postingUnlocked } from './posting';
 import { membersVersion } from './mentions';
 import { keyedResource, type KeyedResource } from './keyedResource';
 import { inPanelWindow } from './ui';
+import { errorText } from '@/ui/format';
 
 /** The signed-in Discord user's id; null until main has read it. */
 export const selfId = createPushedValue(
@@ -22,6 +25,8 @@ interface EditDraft {
   text: string;
   /** Late saves clear only their original edit sessions. */
   session: number;
+  /** Failure from a restored optimistic save, cleared when the owner edits or reopens. */
+  error?: string | null;
 }
 const [draft, setDraft] = createSignal<EditDraft | null>(null);
 let sessions = 0;
@@ -29,9 +34,10 @@ let sessions = 0;
 /** The message being edited, or null. */
 export const editingId = (): string | null => draft()?.message.id ?? null;
 export const editText = (): string => draft()?.text ?? '';
+export const editError = (): string | null => draft()?.error ?? null;
 /** The open edit's session, or null. */
 export const editSession = (): number | null => draft()?.session ?? null;
-export const setEditText = (text: string): void => void setDraft((d) => d && { ...d, text });
+export const setEditText = (text: string): void => void setDraft((d) => d && { ...d, text, error: null });
 
 /** The owner as the author of their next message in `channelId` (a message on its way shows it); read again as names change. */
 export function createOwnAuthor(channelId: () => string | null): KeyedResource<ArchiveMessage['author'] | null> {
@@ -66,12 +72,19 @@ export function deleteMessage(m: ArchiveMessage): void {
 }
 
 /**
- * Deletes `m` from Discord; the archive keeps it, marked deleted, once Discord reports the deletion. Rejects with
- * Discord's reason.
+ * Marks `m` deleted optimistically and deletes it on Discord; rolls back and alerts if Discord refuses.
  */
 export async function confirmDelete(m: ArchiveMessage): Promise<void> {
-  await api.discord.deleteMessage({ channelId: m.channelId, messageId: m.id });
+  const op = optimisticRows.beginDelete(m.channelId, m.id, Date.now());
   if (draft()?.message.id === m.id) setDraft(null);
+  if (deleting()?.id === m.id) setDeleting(null);
+  try {
+    await api.discord.deleteMessage({ channelId: m.channelId, messageId: m.id });
+    optimisticRows.settleDelete(m.id, op);
+  } catch (err) {
+    if (optimisticRows.rollbackDelete(m.id, op)) failureNotice("Couldn't delete the message")(err);
+    throw err;
+  }
 }
 
 /** Opens inline editors; other panels first navigate to Archive. Panel windows forward edits to the main window. */
@@ -95,7 +108,7 @@ export function lastEditable(channelId: string): ArchiveMessage | null {
   return null;
 }
 
-/** Unchanged drafts close editors. Empty content-only messages offer deletion; declining preserves edits. Updated text displays after archive ingestion. */
+/** Closes the editor and shows the edited text immediately; rolls back, restores the draft (if none opened) and surfaces errors on failure. */
 export async function saveEdit(): Promise<void> {
   const d = draft();
   if (!d) return;
@@ -104,8 +117,22 @@ export async function saveEdit(): Promise<void> {
     await confirmDelete(m);
     return;
   }
-  if (d.text !== m.content) await api.discord.edit({ channelId: m.channelId, messageId: m.id, text: d.text });
+  if (d.text === m.content) {
+    if (draft()?.session === d.session) setDraft(null);
+    return;
+  }
+  const op = optimisticRows.beginEdit(m.channelId, m.id, d.text, m.editedTs ?? Date.now());
   if (draft()?.session === d.session) setDraft(null);
+  try {
+    await api.discord.edit({ channelId: m.channelId, messageId: m.id, text: d.text });
+    optimisticRows.settleEdit(m.id, op);
+  } catch (err) {
+    if (optimisticRows.rollbackEdit(m.id, op)) {
+      if (draft() === null) setDraft({ message: m, text: d.text, session: ++sessions, error: errorText(err) });
+      else failureNotice("Couldn't edit the message")(err);
+    }
+    throw err;
+  }
 }
 
 /** A panel window's Edit, handed over: the Archive shows the message (alerts.ts), and its editor opens; ignored while posting is locked. */

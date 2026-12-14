@@ -39,8 +39,57 @@ async function readDirectory(): Promise<DirectoryGuild[]> {
 /** Servers and channels known to the archive, with opt-in flags and stored-message counts. */
 const [directoryResult, { refetch, mutate: mutateDirectory }] = containedRoot(() => createResource(readDirectory, { initialValue: [], storage: keyedById }));
 export const directory = (): DirectoryGuild[] => directoryResult() ?? [];
-/** Each invalidation must read core again, including events in the same turn as a previous read. */
-export const refetchDirectory = () => refetch(false);
+
+/** Window that collapses a local channel-read with the read-states-changed ack emitted milliseconds later. */
+const CHANNEL_READ_REFETCH_COALESCE_MS = 50;
+let pendingReadTimer: ReturnType<typeof setTimeout> | undefined;
+let refetchInFlight: Promise<DirectoryGuild[] | null | undefined> | null = null;
+let refetchQueued = false;
+
+function clearPendingReadTimer(): void {
+  if (pendingReadTimer === undefined) return;
+  clearTimeout(pendingReadTimer);
+  pendingReadTimer = undefined;
+}
+
+/** Each explicit invalidation reads core immediately, cancelling any pending read timer. */
+export const refetchDirectory = (): Promise<DirectoryGuild[] | null | undefined> => {
+  clearPendingReadTimer();
+  const flight = Promise.resolve(refetch(false));
+  refetchInFlight = flight;
+  void flight.finally(() => {
+    if (refetchInFlight !== flight) return;
+    refetchInFlight = null;
+    if (refetchQueued) {
+      refetchQueued = false;
+      void refetchDirectory();
+    }
+  });
+  return flight;
+};
+
+/** Coalesces rapid event-driven invalidations while a directory read is already in flight into at most one follow-up. */
+function coalescedRefetchDirectory(): void {
+  clearPendingReadTimer();
+  if (refetchInFlight) {
+    refetchQueued = true;
+    return;
+  }
+  void refetchDirectory();
+}
+
+/** Defers channel-read briefly so its companion read-states-changed event collapses both into a single directory read. */
+function scheduleReadRefetch(): void {
+  if (refetchInFlight) {
+    refetchQueued = true;
+    return;
+  }
+  if (pendingReadTimer !== undefined) return;
+  pendingReadTimer = setTimeout(() => {
+    pendingReadTimer = undefined;
+    coalescedRefetchDirectory();
+  }, CHANNEL_READ_REFETCH_COALESCE_MS);
+}
 
 function patchDirectory(patch: Patch): void {
   sinceRead?.push(patch);
@@ -86,17 +135,17 @@ const applyReadStates =
 
 /** Live unread/activity updates refresh the sidebar on the leading edge, coalescing bursts within this cooldown. */
 const LIVE_DIRECTORY_REFRESH_COALESCE_MS = 150;
-onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'names', 'channels'], liveDelayMs: LIVE_DIRECTORY_REFRESH_COALESCE_MS }, () => refetchDirectory());
+onArchiveChange({ kinds: ['messages', 'deletes', 'names', 'channels'], liveDelayMs: LIVE_DIRECTORY_REFRESH_COALESCE_MS }, () => coalescedRefetchDirectory());
 // A read mark moved, here or on another surface: new and notable counts change.
-onAppEvent('channel-read', () => void refetchDirectory());
+onAppEvent('channel-read', () => scheduleReadRefetch());
 onAppEvent('setting-changed', (e) => {
-  if (e.key === SETTINGS_KEYS.countedBots) void refetchDirectory();
+  if (e.key === SETTINGS_KEYS.countedBots || e.key === SETTINGS_KEYS.ai) void refetchDirectory();
 });
 onAppEvent('dm-activity', (e) => patchDirectory(raiseDmActivity(e.channelId, e.lastMessageId)));
 onAppEvent('read-states-changed', (e) => {
   patchDirectory(applyReadStates(e.states));
   // Discord's read state also bounds the new and notable counts (a read in another client, the owner's message).
-  void refetchDirectory();
+  coalescedRefetchDirectory();
 });
 
 /** Discord's unread chat, from the read states above: the host's counted 'chat' source. Not a panel id, so no panel dot. */

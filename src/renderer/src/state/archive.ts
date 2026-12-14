@@ -15,6 +15,7 @@ import { textOrNull } from '@shared/normalize';
 import { panelShown } from '@plugin-sdk/renderer/panelShown';
 import { createSetting } from '@plugin-sdk/renderer/settings';
 import { sentRows } from './outboxSent';
+import { optimisticRows } from './optimistic';
 
 export type { ArchiveDensity };
 /** Cozy: avatars and author groups. Compact: F2's one-line log. */
@@ -69,11 +70,17 @@ const list = createPagedList<ArchiveMessage>(
   (newest) => query({ channelId: newest.channelId, limit: PAGE_SIZE, after: newest.id }),
 );
 export const archiveState = {
-  get items() { return atNewest() ? sentRows.merge(archiveChannelId(), list.state.items) : list.state.items; },
+  get items() {
+    const base = atNewest() ? sentRows.merge(archiveChannelId(), list.state.items) : list.state.items;
+    return optimisticRows.apply(base);
+  },
   get loading() { return list.state.loading; },
   get reachedStart() { return list.state.reachedStart; },
 };
-containedRoot(() => createEffect(() => sentRows.reconcile(list.state.items)));
+containedRoot(() => createEffect(() => {
+  sentRows.reconcile(list.state.items);
+  optimisticRows.reconcile(list.state.items);
+}));
 /** Prepends the previous page; returns how many messages were added (the view keeps its scroll anchor). */
 export const loadOlder = list.loadOlder;
 
@@ -210,13 +217,14 @@ onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'reactions', 'polls', 
     // Rows appended after this one, and the newest page, are read after the change: already current.
     const last = list.state.items.at(-1);
     let fresh: ArchiveMessage | null = null;
-    if (changed && atNewest()) {
+    // A name or role change restyles any author or mention, so every row is read; else only named rows and replies quoting them.
+    const named = e.kinds.has('names') ? null : e.messagesChanged(channelId);
+    // Pure in-place updates naming their rows skip catch-up and newest-page reads; rereadRows refreshes them directly.
+    if (changed && atNewest() && (e.kinds.has('messages') || named === null)) {
       const reached = await catchUp(channelId);
       if (!reached || !insertOnly) fresh = await refreshNewest(channelId);
     }
     if (e.kinds.has('names') || (changed && !insertOnly)) {
-      // A name or role change restyles any author or mention, so every row is read; else only named rows and replies quoting them.
-      const named = e.kinds.has('names') ? null : e.messagesChanged(channelId);
       const touched = (m: ArchiveMessage): boolean => !named || named.has(m.id) || (m.replyToId !== null && named.has(m.replyToId));
       await rereadRows(channelId, (m) => (!last || !messageBefore(last, m)) && (!fresh || messageBefore(m, fresh)) && touched(m));
     }

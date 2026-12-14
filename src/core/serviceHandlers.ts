@@ -6,13 +6,12 @@ import type { Db } from './db';
 import type { PluginHost } from './plugins/host';
 import { conversation } from './queries/conversation';
 import { scoreReplyHoldout } from './conversations/score';
-import { ownCommandsAsync, ownEmojiAsync, ownReactionsAsync } from './queries/hostAsync';
+import { ownCommandsAsync, ownEmojiAsync, ownReactionsAsync, personProfileAsync } from './queries/hostAsync';
 import { mentionCandidates, ownRoles } from './queries/mentions';
 import { ownAuthor } from './queries/messages';
 import { ownerModerates } from './queries/moderation';
 import { findPeople, findSearchAuthors, peopleByIds } from './queries/people';
 import { personNames } from './queries/personNames';
-import { personProfile } from './queries/person';
 import { cachedMutualFriends, cachedProfile, cachedReactors, storeMutualFriends, storeProfile, storeReactors, storeUsers } from './discordProfiles';
 import { parseSearch } from './queries/search';
 import { searchOffThread } from './searchRuns';
@@ -39,7 +38,7 @@ export const queryHandlers = (
   selfId: () => string | null,
 ): Pick<CoreMethods, 'searchMessages' | 'personProfile' | 'discordProfile' | 'storeDiscordProfile' | 'mutualFriends' | 'storeMutualFriends' | 'reactors' | 'storeReactors' | 'storeUsers' | 'findPeople' | 'findSearchAuthors' | 'peopleByIds' | 'personNames' | 'mentionCandidates' | 'ownAuthor' | 'ownerModerates' | 'ownRoles' | 'conversation' | 'conversationLinkScore' | 'ownEmoji' | 'ownReactions' | 'ownCommands' | 'rankSearch'> => ({
   searchMessages: (text, limit, sort, caller) => searchOffThread(db(), text, limit, normalizeSearchSort(sort), typeof caller === 'string' ? caller : null, selfId()),
-  personProfile: (userId) => personProfile(db(), userId),
+  personProfile: (userId) => personProfileAsync(db(), userId),
   discordProfile: (userId, guildId) => cachedProfile(db(), userId, guildId),
   storeDiscordProfile: (f) => storeProfile(db(), f),
   mutualFriends: (userId) => cachedMutualFriends(db(), userId),

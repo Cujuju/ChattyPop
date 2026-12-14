@@ -30,8 +30,14 @@ describe('heavy host read paths', () => {
       { emoji: { id: null, name: '😂' }, me: false, me_burst: true },
     ] }));
     const insert = db.prepare('INSERT INTO messages (id, channel_id, author_id, ts, content, raw_json) VALUES (?, ?, ?, ?, ?, ?)');
+    const insertReaction = db.prepare('INSERT INTO own_reactions (message_id, channel_id, emoji_key, emoji_id, emoji_name, animated, ts) VALUES (?, ?, ?, ?, ?, ?, ?)');
     db.transaction(() => {
-      for (let n = 0; n < HISTORY_ROWS; n++) insert.run(String(n), n % 2 ? 'open' : 'hidden', 'owner', n, 'Hello 🔥', payload);
+      for (let n = 0; n < HISTORY_ROWS; n++) {
+        const ch = n % 2 ? 'open' : 'hidden';
+        insert.run(String(n), ch, 'owner', n, 'Hello 🔥', payload);
+        insertReaction.run(String(n), ch, '🔥', null, '🔥', 0, n);
+        insertReaction.run(String(n), ch, 'emoji', 'emoji', 'wave', 1, n);
+      }
     })();
     try {
       for (const privacy of [false, true]) {

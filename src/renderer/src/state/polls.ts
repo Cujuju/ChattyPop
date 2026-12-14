@@ -4,18 +4,20 @@ import { api } from '@/api';
 import type { ArchiveMessage, PersonMatch } from '@shared/contract';
 import type { ArchivePoll, PollVoters } from '@shared/polls';
 import { errorText } from '@/ui/format';
-import { refreshLoaded } from './archive';
+import { optimisticRows } from './optimistic';
 
 /** Voting is open: the message stands, Discord hasn't closed the poll, and its end hasn't passed by `now`. */
 export const pollOpen = (m: ArchiveMessage, poll: ArchivePoll, now: number): boolean =>
   m.deletedAt === null && !poll.finalized && (poll.expiresAt === null || poll.expiresAt > now);
 
-/** Sets the owner's vote to `answerIds` (none takes it back); main applies it to the archive before resolving. */
+/** Sets the owner's vote optimistically; main emits live archive-changed on success, and errors roll back. */
 export async function votePoll(m: ArchiveMessage, answerIds: number[]): Promise<void> {
+  const op = optimisticRows.beginPollVote(m.channelId, m.id, answerIds);
   try {
     await api.discord.votePoll({ channelId: m.channelId, messageId: m.id, answerIds });
-    await refreshLoaded([m.id]);
+    optimisticRows.settlePollVote(m.id, op);
   } catch (err) {
+    optimisticRows.rollbackPollVote(m.id, op);
     throw new Error(`Couldn't ${answerIds.length ? 'vote' : 'remove the vote'}: ${errorText(err)}`);
   }
 }

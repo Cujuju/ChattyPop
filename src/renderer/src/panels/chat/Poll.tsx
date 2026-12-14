@@ -29,14 +29,18 @@ export function Poll(props: { message: ArchiveMessage }) {
   const pick = (id: number): void => void
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : poll().multiselect ? [...p, id] : [id]));
   const vote = (answerIds: number[]): void => {
+    const prevPicked = picked();
+    const prevPeeking = peeking();
     setBusy(true);
     setError(null);
+    setPicked([]);
+    setPeeking(false);
     votePoll(props.message, answerIds)
-      .then(() => {
-        setPicked([]);
-        setPeeking(false);
+      .catch((err: unknown) => {
+        setPicked(prevPicked);
+        setPeeking(prevPeeking);
+        setError(errorText(err));
       })
-      .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false));
   };
   const footer = (): string => {

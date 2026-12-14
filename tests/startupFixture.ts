@@ -23,6 +23,7 @@ export function startupFixture(): Db {
   const member = db.prepare('INSERT INTO members (guild_id, user_id, roles, updated_at) VALUES (?, ?, ?, 0)');
   const channel = db.prepare('INSERT INTO channels (id, guild_id, name, kind, opted_in) VALUES (?, ?, ?, 0, 1)');
   const message = db.prepare('INSERT INTO messages (id, channel_id, author_id, ts, content, raw_json) VALUES (?, ?, ?, ?, ?, ?)');
+  const ownReaction = db.prepare('INSERT INTO own_reactions (message_id, channel_id, emoji_key, emoji_id, emoji_name, animated, ts) VALUES (?, ?, ?, ?, ?, ?, ?)');
   const link = db.prepare("INSERT INTO links (id, url, platform, first_message_id, first_channel_id, first_author_id, first_ts) VALUES (?, ?, ?, ?, ?, 'owner', ?)");
   const share = db.prepare('INSERT INTO message_links (message_id, link_id) VALUES (?, ?)');
   const payload = compressRawJson(JSON.stringify({ content: 'x'.repeat(PAYLOAD_CHARS),
@@ -41,9 +42,11 @@ export function startupFixture(): Db {
     for (let n = 0; n < STARTUP_MESSAGES; n++) {
       const recent = n >= STARTUP_MESSAGES - STARTUP_RECENT;
       const ts = recent ? now - (STARTUP_MESSAGES - n) : now - MS_PER_DAY - n;
-      message.run(String(n), `c${n % STARTUP_CHANNELS}`, 'owner', ts, 'Hello 🔥 <:wave:emoji>', payload);
+      const ch = `c${n % STARTUP_CHANNELS}`;
+      message.run(String(n), ch, 'owner', ts, 'Hello 🔥 <:wave:emoji>', payload);
+      ownReaction.run(String(n), ch, 'emoji', 'emoji', 'wave', 0, ts);
       if (recent) {
-        link.run(n, `https://example.com/${n}`, 'web', String(n), `c${n % STARTUP_CHANNELS}`, ts);
+        link.run(n, `https://example.com/${n}`, 'web', String(n), ch, ts);
         share.run(String(n), n);
       }
     }

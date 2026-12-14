@@ -10,6 +10,7 @@ import { mergeFullPayload, olderVersion } from './messageVersion';
 import { guildOf, putMember, sameAuthorIdentity, upsertUser, type UserMergeMode } from './people';
 import { addedTextArrival, textMessage, textedLinkCount } from './queries/messageText';
 import { ARRIVAL, type Arrival, type Arrived, type TextMessage } from './arrival';
+import { syncOwnReactions, type StoredReaction } from './reactions';
 import { writeStatement } from './writeStatements';
 
 interface StoredMessage {
@@ -120,6 +121,7 @@ export class ArchiveMessages {
           storedTs: existing?.ts ?? seenAt, priorMedia: inserted, reportRelatedLinks: payloadChanged,
         });
         if (payloadChanged) {
+          syncOwnReactions(this.db, m.id, m.channel_id, existing?.ts ?? seenAt, (m as { reactions?: StoredReaction[] }).reactions, Boolean(existing));
           const kinds = messageChangeKinds(before, m, derived.kinds);
           const live = via === ARRIVAL.gateway;
           changes.push([changedMessages(m.channel_id, [m.id]), kinds, { insertOnly: appendOnly && derived.insertOnly, seq: inserted?.seq, day: utcDay(seenAt), ...(live ? { live: true } : {}) }]);
@@ -168,6 +170,7 @@ export class ArchiveMessages {
       // Same text: the version still advances, so a snapshot older than this update stays stale.
       else writeStatement(this.db, 'UPDATE messages SET edited_ts = ?, raw_json = ? WHERE id = ?').run(editedTs, merged, u.id);
       kinds = deriveMessage(this.db, mergedObj, row.author_id, { storedTs: row.ts }); // before matching, which reads attachments and links
+      if ('reactions' in u) syncOwnReactions(this.db, u.id, u.channel_id, row.ts, (mergedObj as { reactions?: StoredReaction[] }).reactions, true);
       this.onShown?.(u.id);
       if (edited !== null) this.onText?.(this.stored(u.id), { via: ARRIVAL.gateway, at: Date.now(), edit: true });
       else if (texted !== undefined) this.noteLinkedText(u.id, texted, Date.now());

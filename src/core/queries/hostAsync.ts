@@ -1,4 +1,4 @@
-import type { ArchiveEmoji, MessagePageQuery, MessageWindow } from '@shared/contract';
+import type { ArchiveEmoji, MessagePageQuery, MessageWindow, PersonProfile } from '@shared/contract';
 import type { UsedEmoji } from '@shared/compose';
 import type { UsedCommand } from '@shared/commands';
 import type { SavedChannelAccess } from '@shared/savedMessages';
@@ -23,6 +23,11 @@ export const savedWritableChannelsAsync = (db: Db, accountId: string, signal?: A
 export async function syncStateAsync(db: Db, channelId: string, signal?: AbortSignal): Promise<SyncState> {
   const [state] = await readHost<SyncState>(db, { kind: 'syncState', channelId }, signal, 'interactive');
   return state!;
+}
+
+export async function personProfileAsync(db: Db, userId: string, signal?: AbortSignal): Promise<PersonProfile | null> {
+  const [profile] = await readHost<PersonProfile | null>(db, { kind: 'personProfile', userId }, signal, 'interactive');
+  return profile ?? null;
 }
 
 export async function messagePageAsync(db: Db, query: MessagePageQuery, signal?: AbortSignal) {
