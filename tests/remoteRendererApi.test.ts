@@ -89,7 +89,7 @@ describe('remote desktop calls', () => {
   it("keeps the live pane here and refuses what needs the server's screen", async () => {
     const t = transport();
     const api = createRemoteRendererApi(t, null);
-    api.discord.setSlot({ visible: true, x: 0, y: 0, width: 1, height: 1 });
+    api.discord.setSlot({ visible: true, x: 0, y: 0, width: 1, height: 1, radius: 0 });
     api.discord.openChannel('g', 'c');
     await expect(api.storage.move()).rejects.toThrow(/only on the server/);
     await expect(api.rules.pickFile('jsonl')).rejects.toThrow(/only on the server/);

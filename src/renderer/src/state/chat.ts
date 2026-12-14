@@ -12,6 +12,7 @@ import {
 } from '@shared/settings';
 import { listen } from '@/ui/listen';
 import { createSetting } from '@plugin-sdk/renderer/settings';
+import { themeApplied } from './preferences';
 import { onServerScreen } from './ui';
 import { windowsCover } from './windows';
 
@@ -35,7 +36,8 @@ export const [discordSidebar, setDiscordSidebar] = createSetting<DiscordSidebar>
 export function bindDiscordSlot(el: HTMLElement, visible: Accessor<boolean>): void {
   const report = (): void => {
     const r = el.getBoundingClientRect();
-    api.discord.setSlot({ visible: visible() && el.isConnected && !windowsCover(r), x: r.left, y: r.top, width: r.width, height: r.height });
+    const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+    api.discord.setSlot({ visible: visible() && el.isConnected && !windowsCover(r), x: r.left, y: r.top, width: r.width, height: r.height, radius });
   };
   // Ancestor resizing and inline positioning both move the slot, so observe geometry and style changes along the whole chain.
   const observer = new ResizeObserver(report);
@@ -45,11 +47,15 @@ export function bindDiscordSlot(el: HTMLElement, visible: Accessor<boolean>): vo
     mutations.observe(n, { attributes: true, attributeFilter: ['style'] });
   }
   listen(window, 'resize', report);
-  createEffect(report);
+  // A theme change can move the slot's radius without resizing it.
+  createEffect(() => {
+    themeApplied();
+    report();
+  });
   createEffect(() => api.discord.setSidebar(discordSidebar()));
   onCleanup(() => {
     observer.disconnect();
     mutations.disconnect();
-    api.discord.setSlot({ visible: false, x: 0, y: 0, width: 0, height: 0 });
+    api.discord.setSlot({ visible: false, x: 0, y: 0, width: 0, height: 0, radius: 0 });
   });
 }

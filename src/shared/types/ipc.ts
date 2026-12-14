@@ -159,6 +159,8 @@ export interface DiscordSlot {
   y: number;
   width: number;
   height: number;
+  /** Corner radius the view is clipped to while it sits in the slot, in CSS pixels. */
+  radius: number;
 }
 
 /** Session health of the embedded Discord client, as seen by ChattyPop. */

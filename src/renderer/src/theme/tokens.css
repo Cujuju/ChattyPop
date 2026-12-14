@@ -178,7 +178,7 @@
   --cp-panel-gap: var(--cp-space-2); /* space between neighbouring panels; 0: they meet at a divider */
   --cp-panel-divider-w: 0px; /* line between neighbouring panels; the gap separates them */
   --cp-panel-handle: transparent; /* resize handle between panels, at rest: the gap shows the ground */
-  --cp-panel-handle-hover: var(--cp-accent-wash-strong);
+  --cp-panel-handle-hover: var(--cp-accent); /* also its keyboard focus mark: keep it solid */
   --cp-panel-radius: var(--cp-radius-md);
   --cp-panel-ring-mix: 0%; /* section share of a 1px ring round the panel */
   --cp-panel-shadow: var(--cp-shadow-none);

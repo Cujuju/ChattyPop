@@ -80,7 +80,7 @@ export class DiscordView {
   /** Serializes re-injection so rapid toggles can't leave two stylesheets in the page. */
   private pageCssApply: Promise<void> = Promise.resolve();
   /** Where the renderer's chat slot is, and whether it shows. */
-  private slot: DiscordSlot = { visible: false, x: 0, y: 0, width: 0, height: 0 };
+  private slot: DiscordSlot = { visible: false, x: 0, y: 0, width: 0, height: 0, radius: 0 };
   /** Open Discord modals expand the native view to the full window. */
   private modalOpen = false;
   /** A sign-in relay holds the view over the whole window, whatever the renderer's slot says (loginRelay.ts). */
@@ -173,11 +173,13 @@ export class DiscordView {
     const visible = this.relayHold || (slot.visible && slot.width > 0 && slot.height > 0);
     if (visible) {
       const [width, height] = this.win.getContentSize() as [number, number];
+      const wholeWindow = this.modalOpen || this.relayHold;
       this.view.setBounds(
-        this.modalOpen || this.relayHold
+        wholeWindow
           ? { x: 0, y: 0, width, height }
           : { x: Math.round(slot.x), y: Math.round(slot.y), width: Math.round(slot.width), height: Math.round(slot.height) },
       );
+      this.view.setBorderRadius(wholeWindow ? 0 : Math.round(slot.radius));
     }
     this.view.setVisible(visible);
   }
