@@ -98,7 +98,11 @@ async function acquireUploadSlot(signal: AbortSignal): Promise<() => void> {
       uploadWaiters.push(wake);
     });
   }
-  signal.throwIfAborted();
+  if (signal.aborted) {
+    // Pass the freed slot to the next waiter if aborted between wake and resume.
+    uploadWaiters.shift()?.();
+    signal.throwIfAborted();
+  }
   activeUploads++;
   let released = false;
   return () => {
