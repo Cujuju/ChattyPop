@@ -10,6 +10,7 @@ import { createSetting } from '@plugin-sdk/renderer/settings';
 import { SETTINGS_KEYS } from '@shared/settings';
 import { stringsOr } from '@shared/normalize';
 import { keepUnchanged } from '@shared/sameItems';
+import { systemVersion } from '@shared/systemVersion';
 import { failureNotice } from './dialogs';
 
 const RECENT_EMOJI_MAX = 128;
@@ -118,19 +119,22 @@ const MAX_GLYPH_WIDTHS = 1.5;
 const PROBES_PER_TASK = 100;
 /** Versioned localStorage key for cached undrawable Unicode emoji hexcodes. */
 export const EMOJI_PROBE_CACHE_KEY = 'cp:unicode-emoji-undrawable:v1';
+/** Baseline Unicode 6.1 glyph every emoji font supports; failing this aborts cache writes to prevent poisoning on a bad canvas read. */
+const BASELINE_EMOJI = '😀';
 
 interface EmojiProbeCache {
   sig: string;
   hexcodes: readonly string[];
 }
 
-/** Cache signature invalidating when OS/browser, computed UI font stack, or emojibase dataset size changes. */
+/** Cache signature invalidating when browser/Chromium, host OS version, computed UI font stack, or emojibase dataset size changes. */
 export function emojiProbeSignature(datasetLength: number): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const os = systemVersion();
   const font = typeof document !== 'undefined' && typeof getComputedStyle === 'function'
     ? getComputedStyle(document.documentElement).getPropertyValue('--cp-font-sans').trim()
     : '';
-  return JSON.stringify([ua, font, datasetLength]);
+  return JSON.stringify([ua, os, font, datasetLength]);
 }
 
 function readUndrawableCache(sig: string): ReadonlySet<string> | null {
@@ -219,7 +223,7 @@ export async function buildUnicodeGroups(
     const codes = [shortcodes[e.hexcode] ?? []].flat();
     list.push({ emoji: e.unicode, label: e.label, shortcodes: codes, search: [e.label, ...(e.tags ?? []), ...codes].join(' ').toLowerCase() });
   }
-  if (test) writeUndrawableCache(sig, undrawable);
+  if (test && test(BASELINE_EMOJI)) writeUndrawableCache(sig, undrawable);
   return groups.map((g) => ({ name: g.message, emojis: byGroup.get(g.order)! })).filter((g) => g.emojis.length);
 }
 

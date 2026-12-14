@@ -72,7 +72,7 @@ export interface DiscordDeps {
   /** The account's chat settings: writes go through it, one at a time. */
   chatSettings: Pick<AccountChatSettings, 'write'>;
   /** Servers and channels from the client's gateway. */
-  directory: Pick<GatewayDirectory, 'guildList' | 'channelsOf'> & Partial<Pick<GatewayDirectory, 'guildOf'>>;
+  directory: Pick<GatewayDirectory, 'guildList' | 'channelsOf' | 'guildOf'>;
 }
 
 /** A Unicode emoji's name as Discord's favorites store it (its shortcode, as "thumbsup" or "+1"). */
@@ -111,14 +111,9 @@ export function registerDiscordHandlers(d: DiscordDeps): DiscordCalls {
   /** A write the sender kept across calls goes only as the account it names (requireWrittenAs): every step of its job is checked. */
   const writtenAs = (v: unknown): void => requireWrittenAs((v as { accountId?: unknown } | null)?.accountId);
   const tiers = new GuildTiers(d.discord.tap);
-  /** Resolve channel → guild from the gateway directory in memory first, avoiding a core IPC round-trip on cache hit. */
-  const guildOfChannel = (channelId: string): string | null =>
-    d.directory.guildOf
-      ? d.directory.guildOf(channelId)
-      : (d.directory.guildList().find((g) => d.directory.channelsOf(g.id)?.some((c) => c.id === channelId))?.id ?? null);
   /** The larger of the plan and server Boost limits; DMs and unknown channels use the plan limit. */
   const limitFor = async (channelId: string): Promise<number> => {
-    const guildId = guildOfChannel(channelId) ?? (await d.core.call('channelInfo', channelId))?.guildId;
+    const guildId = d.directory.guildOf(channelId) ?? (await d.core.call('channelInfo', channelId))?.guildId;
     return uploadLimitBytes(session.premiumType, guildId && guildId !== DM_GUILD_ID ? tiers.tier(guildId) : null);
   };
   const uploads = new Uploads(d.discordSession, limitFor, d.attachments);

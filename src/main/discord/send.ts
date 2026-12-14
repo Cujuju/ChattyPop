@@ -115,7 +115,8 @@ export async function uploadFiles(api: DiscordWriter, channelId: string, files: 
     if (!f) throw new Error('Discord returned an unexpected upload slot.');
     return { slot, f };
   });
-  return mapConcurrent(entries, MAX_CONCURRENT_UPLOADS, async ({ slot, f }) => {
+  return mapConcurrent(entries, MAX_CONCURRENT_UPLOADS, async ({ slot, f }, _i, signal) => {
+    signal.throwIfAborted();
     await api.upload(slot.upload_url, f.bytes);
     return { id: String(slot.id), filename: f.name, uploaded_filename: slot.upload_filename, ...(f.description ? { description: f.description } : {}) };
   });

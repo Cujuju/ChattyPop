@@ -11,6 +11,7 @@ vi.mock('@/api', () => ({ api: { discord: { uploadLimit: async () => Number.MAX_
 vi.mock('@/ui/idbStore', () => ({
   idbEntries: (prefix: string) => new Promise((resolve) => scans.set(prefix, resolve)),
   idbSet: (key: string, value: unknown) => void written.set(key, value),
+  onFlush: () => undefined,
 }));
 /** The one open reply, as reply.ts keeps it. */
 const reply = vi.hoisted(() => ({ target: null as { id: string; channelId: string } | null }));

@@ -10,6 +10,7 @@ vi.mock('@/api', () => ({ api: { discord: { uploadLimit: async () => Number.MAX_
 vi.mock('@/ui/idbStore', () => ({
   idbEntries: (prefix: string) => new Promise((resolve) => scans.set(prefix, resolve)),
   idbSet: () => undefined,
+  onFlush: () => undefined,
 }));
 vi.mock('../src/renderer/src/state/reply', () => ({ restoreReply: () => undefined }));
 URL.createObjectURL = () => 'blob:x';

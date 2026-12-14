@@ -1,5 +1,6 @@
 // Draft uploads live only in this page; IndexedDB keeps files without their upload associations.
 import { unwrap } from 'solid-js/store';
+import { mediaKind } from '@shared/media';
 import type { SavedDraftFile } from './draftFiles';
 
 type Phase = 'preparing' | 'uploading';
@@ -18,7 +19,8 @@ interface Upload {
 interface Deps {
   unlocked(): boolean;
   accountId(): string | null;
-  prepare(channelId: string, files: File[], progress: (p: number) => void): Promise<File[]>;
+  uploadLimit?(channelId: string): Promise<number>;
+  prepare(channelId: string, files: File[], progress: (p: number) => void, limitBytes?: number): Promise<File[]>;
   upload(channelId: string, accountId: string | null, files: SavedDraftFile[], progress: (p: number) => void): Promise<string[]>;
 }
 const uploads = new WeakMap<object, Upload>();
@@ -36,17 +38,16 @@ export function abandonDraftUpload(file: object): void {
   uploads.delete(unwrap(file));
 }
 
-/** Prepares and uploads a batch of attached files in one uploadLimit + prepareUploads round-trip. */
-export function startDraftUploads(channelId: string, files: readonly SavedDraftFile[]): void {
-  const d = deps;
-  if (!files.length || !d?.unlocked()) return;
-  const accountId = d.accountId();
-  const items = files.map((file) => {
-    const original = { ...file };
-    const upload: Upload = { channelId, accountId, original, active: true, claimed: false, phase: 'preparing', progress: 0, done: Promise.resolve(null) };
-    uploads.set(unwrap(file), upload);
-    return upload;
-  });
+const isVideoFile = (file: File): boolean => mediaKind({ contentType: file.type, filename: file.name }) === 'video';
+
+/** Runs prepare + upload for one group (all non-videos together, or one video independently), sharing `limitPromise`. */
+function runGroup(
+  d: Deps,
+  channelId: string,
+  accountId: string | null,
+  items: readonly Upload[],
+  limitPromise: Promise<number> | undefined,
+): void {
   const report = (targets: readonly Upload[], phase: Phase, progress: number): void => {
     for (const u of targets) {
       if (!u.active) continue;
@@ -55,8 +56,10 @@ export function startDraftUploads(channelId: string, files: readonly SavedDraftF
       u.observer?.(phase, progress);
     }
   };
-  const batch: Promise<Map<Upload, Result>> = (async () => {
-    const prepared = await d.prepare(channelId, items.map((u) => u.original.file), (p) => report(items, 'preparing', p));
+  const group: Promise<Map<Upload, Result>> = (async () => {
+    const limitBytes = limitPromise ? await limitPromise : undefined;
+    if (!d.unlocked() || !items.some((u) => u.active)) return new Map();
+    const prepared = await d.prepare(channelId, items.map((u) => u.original.file), (p) => report(items, 'preparing', p), limitBytes);
     if (!d.unlocked()) return new Map();
     const active: { upload: Upload; ready: SavedDraftFile }[] = [];
     for (const [i, upload] of items.entries()) {
@@ -74,8 +77,32 @@ export function startDraftUploads(channelId: string, files: readonly SavedDraftF
     return results;
   })().catch(() => new Map<Upload, Result>());
   for (const upload of items) {
-    upload.done = batch.then((results) => (upload.active ? (results.get(upload) ?? null) : null));
+    upload.done = group.then((results) => (upload.active ? (results.get(upload) ?? null) : null));
   }
+}
+
+/**
+ * Starts early uploads for a drop sharing one uploadLimit fetch: non-videos batch into one prepareUploads immediately
+ * without waiting for video encoding, while each video prepares and uploads independently with per-file error isolation.
+ */
+export function startDraftUploads(channelId: string, files: readonly SavedDraftFile[]): void {
+  const d = deps;
+  if (!files.length || !d?.unlocked()) return;
+  const accountId = d.accountId();
+  const immediate: Upload[] = [];
+  const videos: Upload[] = [];
+  for (const file of files) {
+    const original = { ...file };
+    const upload: Upload = { channelId, accountId, original, active: true, claimed: false, phase: 'preparing', progress: 0, done: Promise.resolve(null) };
+    uploads.set(unwrap(file), upload);
+    if (isVideoFile(file.file)) videos.push(upload);
+    else immediate.push(upload);
+  }
+  const limitPromise = d.uploadLimit?.(channelId);
+  // Suppress unhandled rejection if every group catches it on a later tick.
+  limitPromise?.catch(() => undefined);
+  if (immediate.length) runGroup(d, channelId, accountId, immediate, limitPromise);
+  for (const video of videos) runGroup(d, channelId, accountId, [video], limitPromise);
 }
 
 export function startDraftUpload(channelId: string, file: SavedDraftFile): void {

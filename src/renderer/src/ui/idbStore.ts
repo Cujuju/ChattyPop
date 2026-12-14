@@ -7,6 +7,12 @@ const DB_VERSION = 1;
 let db: Promise<IDBDatabase> | null = null;
 /** Writes still on their way; a reload waits for them (whenWritten). */
 const pending = new Set<Promise<void>>();
+/** Deferred writers (e.g. debounced drafts) flushed before whenWritten() settles. */
+const flushers = new Set<() => void>();
+
+export function onFlush(flush: () => void): void {
+  flushers.add(flush);
+}
 
 function open(): Promise<IDBDatabase> {
   db ??= new Promise((resolve, reject) => {
@@ -68,5 +74,8 @@ export function idbSet(key: string, value: unknown): void {
   void write.finally(() => pending.delete(write));
 }
 
-/** Settles once every write started so far has committed (or failed). */
-export const whenWritten = (): Promise<void> => Promise.all([...pending]).then(() => undefined);
+/** Flushes deferred writers and settles once every write started so far has committed (or failed). */
+export const whenWritten = (): Promise<void> => {
+  for (const flush of flushers) flush();
+  return Promise.all([...pending]).then(() => undefined);
+};

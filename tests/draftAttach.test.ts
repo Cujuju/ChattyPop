@@ -8,7 +8,7 @@ import { BYTES_PER_MB } from '@shared/units';
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
 const LIMIT = 10 * BYTES_PER_MB;
 vi.mock('@/api', () => ({ api: { discord: { uploadLimit: async () => LIMIT } } }));
-vi.mock('@/ui/idbStore', () => ({ idbEntries: async () => [], idbSet: () => undefined }));
+vi.mock('@/ui/idbStore', () => ({ idbEntries: async () => [], idbSet: () => undefined, onFlush: () => undefined }));
 vi.mock('../src/renderer/src/state/reply', () => ({ restoreReply: () => undefined }));
 URL.createObjectURL = () => 'blob:x';
 

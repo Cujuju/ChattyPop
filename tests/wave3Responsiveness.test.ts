@@ -5,7 +5,8 @@ import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_CONCURRENT_UPLOADS, uploadLimitBytes, type ExpressionCatalog } from '@shared/compose';
 import { DM_GUILD_ID } from '@shared/discord';
-import { TYPING_RENEW_MS } from '@shared/typing';
+import { SYSTEM_VERSION_GLOBAL } from '@shared/systemVersion';
+import { TYPING_IPC_COALESCE_MS, TYPING_RENEW_MS } from '@shared/typing';
 import type { GatewayDispatch } from '../src/main/discord/gatewayTap';
 import { GatewayDirectory } from '../src/main/discord/directory';
 import { uploadFiles as mainUploadFiles } from '../src/main/discord/send';
@@ -17,6 +18,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, net: { request: vi.fn
 
 const env = vi.hoisted(() => ({
   idbSet: vi.fn(),
+  flushers: new Set<() => void>(),
   typing: vi.fn(async () => undefined),
   uploadLimit: vi.fn(async () => 10_000_000),
 }));
@@ -29,7 +31,10 @@ vi.mock('@/api', () => ({
 vi.mock('@/ui/idbStore', () => ({
   idbEntries: async () => [],
   idbSet: env.idbSet,
-  whenWritten: async () => undefined,
+  onFlush: (fn: () => void) => void env.flushers.add(fn),
+  whenWritten: async () => {
+    for (const fn of env.flushers) fn();
+  },
 }));
 vi.mock('../src/renderer/src/state/reply', () => ({ restoreReply: () => undefined }));
 vi.mock('../src/renderer/src/state/dialogs', () => ({ failureNotice: () => () => undefined }));
@@ -51,6 +56,7 @@ describe('draft save debouncing and typing IPC throttle', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    env.flushers.clear();
     windowListeners.clear();
     vi.stubGlobal('window', {
       addEventListener: (event: string, fn: () => void) => windowListeners.set(event, fn),
@@ -74,7 +80,7 @@ describe('draft save debouncing and typing IPC throttle', () => {
     };
   }
 
-  it('debounces rapid typing into one IDB save and throttles typing IPC to TYPING_RENEW_MS, resetting on send', async () => {
+  it('debounces rapid typing into one IDB save and coalesces typing IPC to TYPING_IPC_COALESCE_MS without hiding post-send typing', async () => {
     const drafts = await loadDrafts();
     const ch = '100000000000000001';
     for (let i = 1; i <= 20; i++) {
@@ -83,37 +89,59 @@ describe('draft save debouncing and typing IPC throttle', () => {
     }
     // Debounce has not fired yet because each keystroke arrived within 250 ms.
     expect(env.idbSet).not.toHaveBeenCalled();
-    // All 20 keystrokes within the renewal window sent only 1 typing IPC.
+    // All 20 keystrokes within 400 ms (< 1 s coalesce) sent only 1 typing IPC.
     expect(env.typing).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(drafts.DRAFT_SAVE_DEBOUNCE_MS);
     expect(env.idbSet).toHaveBeenCalledTimes(1);
     expect(env.idbSet).toHaveBeenCalledWith(`draft-text:${ch}`, expect.objectContaining({ text: 'x'.repeat(20) }));
 
-    // Advancing past TYPING_RENEW_MS allows the next keystroke to renew typing.
-    vi.advanceTimersByTime(TYPING_RENEW_MS);
+    // Advancing past TYPING_IPC_COALESCE_MS (1 s, well inside TYPING_TTL_MS - TYPING_RENEW_MS) forwards typing again so main stays the single renewal source of truth.
+    vi.advanceTimersByTime(TYPING_IPC_COALESCE_MS);
     drafts.setDraftText(ch, 'renewed');
     expect(env.typing).toHaveBeenCalledTimes(2);
+    expect(TYPING_IPC_COALESCE_MS).toBeLessThan(TYPING_RENEW_MS);
 
-    // Sending via takeDraft(..., true) flushes immediately and resets the typing throttle.
+    // Sending via takeDraft(..., true) flushes immediately and clears the coalesce window; if main drops a pre-MESSAGE_CREATE typing call, the next keystroke after 1 s recovers immediately.
     const taken = drafts.takeDraft(ch, null, true);
     expect(taken.text).toBe('renewed');
     expect(env.idbSet).toHaveBeenCalledWith(`draft-text:${ch}`, undefined);
-    drafts.setDraftText(ch, 'after send');
+    drafts.setDraftText(ch, 'right after send');
     expect(env.typing).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(TYPING_IPC_COALESCE_MS);
+    drafts.setDraftText(ch, 'still typing after echo');
+    expect(env.typing).toHaveBeenCalledTimes(4);
   });
 
-  it('flushes pending debounced drafts immediately on pagehide / beforeunload', async () => {
+  it('flushes pending debounced drafts immediately on pagehide / beforeunload and whenWritten()', async () => {
     const drafts = await loadDrafts();
-    const ch = '100000000000000002';
-    drafts.setDraftText(ch, 'unsaved text');
+    const ch1 = '100000000000000002';
+    drafts.setDraftText(ch1, 'unsaved text');
     expect(env.idbSet).not.toHaveBeenCalled();
     windowListeners.get('pagehide')?.();
     expect(env.idbSet).toHaveBeenCalledTimes(1);
-    expect(env.idbSet).toHaveBeenCalledWith(`draft-text:${ch}`, expect.objectContaining({ text: 'unsaved text' }));
+    expect(env.idbSet).toHaveBeenCalledWith(`draft-text:${ch1}`, expect.objectContaining({ text: 'unsaved text' }));
     // Timer was cleared, so advancing time does not double-write.
     vi.advanceTimersByTime(drafts.DRAFT_SAVE_DEBOUNCE_MS * 2);
     expect(env.idbSet).toHaveBeenCalledTimes(1);
+
+    // whenWritten() flushes registered debounced writers before a reload proceeds.
+    const idbPath = '@/ui/idbStore';
+    const { whenWritten } = (await import(idbPath)) as { whenWritten(): Promise<void> };
+    const ch2 = '100000000000000003';
+    drafts.setDraftText(ch2, 'before reload');
+    expect(env.idbSet).toHaveBeenCalledTimes(1);
+    await whenWritten();
+    expect(env.idbSet).toHaveBeenCalledTimes(2);
+    expect(env.idbSet).toHaveBeenCalledWith(`draft-text:${ch2}`, expect.objectContaining({ text: 'before reload' }));
+
+    // Verify the real idbStore.ts implementation runs registered onFlush callbacks inside whenWritten().
+    const actualIdbPath = '../src/renderer/src/ui/idbStore';
+    const actualIdb = await vi.importActual<{ onFlush(fn: () => void): void; whenWritten(): Promise<void> }>(actualIdbPath);
+    const flushed = vi.fn();
+    actualIdb.onFlush(flushed);
+    await actualIdb.whenWritten();
+    expect(flushed).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -284,10 +312,10 @@ describe('Unicode emoji probe cache', () => {
     const first = await buildUnicodeGroups(data, { '1F600': 'grinning' }, messages, probeFactory);
     expect(first[0]!.emojis.map((e) => e.emoji)).toEqual(['😀']);
     expect(probeFactory).toHaveBeenCalledTimes(1);
-    expect(probe).toHaveBeenCalledTimes(2);
+    expect(probe).toHaveBeenCalledTimes(3); // 2 emojis + 1 baseline sanity check
     expect(storage.has(EMOJI_PROBE_CACHE_KEY)).toBe(true);
 
-    // Warm start with same UA/font/dataset: zero canvas probing.
+    // Warm start with same UA/OS/font/dataset: zero canvas probing.
     probeFactory.mockClear();
     probe.mockClear();
     const second = await buildUnicodeGroups(data, { '1F600': 'grinning' }, messages, probeFactory);
@@ -295,7 +323,13 @@ describe('Unicode emoji probe cache', () => {
     expect(probeFactory).not.toHaveBeenCalled();
     expect(probe).not.toHaveBeenCalled();
 
+    // Changing host OS version invalidates cache even when Chromium freezes navigator.userAgent.
+    vi.stubGlobal(SYSTEM_VERSION_GLOBAL, '15.4.0');
+    await buildUnicodeGroups(data, { '1F600': 'grinning' }, messages, probeFactory);
+    expect(probeFactory).toHaveBeenCalledTimes(1);
+
     // Changing --cp-font-sans invalidates cache and re-probes.
+    probeFactory.mockClear();
     fontSans = 'System UI, sans-serif';
     await buildUnicodeGroups(data, { '1F600': 'grinning' }, messages, probeFactory);
     expect(probeFactory).toHaveBeenCalledTimes(1);
@@ -310,6 +344,12 @@ describe('Unicode emoji probe cache', () => {
     probeFactory.mockClear();
     await buildUnicodeGroups([...data, { unicode: '🚀', label: 'rocket', hexcode: '1F680', group: 0, order: 3 }], {}, messages, probeFactory);
     expect(probeFactory).toHaveBeenCalledTimes(1);
+
+    // Broken canvas probe (baseline emoji returns false) must NOT write a poisoned cache.
+    storage.clear();
+    const broken = await buildUnicodeGroups(data, {}, messages, () => () => false);
+    expect(broken).toEqual([]);
+    expect(storage.has(EMOJI_PROBE_CACHE_KEY)).toBe(false);
 
     // Null 2D context never writes a poisoned empty cache.
     storage.clear();

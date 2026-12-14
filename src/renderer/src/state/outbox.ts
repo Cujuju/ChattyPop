@@ -65,14 +65,32 @@ async function withFiles(records: OutboxRecord<SavedDraft>[]): Promise<OutboxRec
 
 /** A slow phone uplink (~2 Mbit/s); a piece slower than this counts as stalled. */
 const MIN_UPLOAD_BYTES_PER_S = 256 * 1024;
-/** How long one upload piece may take before the desktop counts as unreachable. */
-const PIECE_TIMEOUT_MS = SEND_BASE_TIMEOUT_MS + (UPLOAD_CHUNK_BYTES / MIN_UPLOAD_BYTES_PER_S) * MS_PER_S;
+/** Remote/phone transports cross a single WAN uplink with base64 chunks: serialize to avoid saturating the link. */
+const REMOTE_CONCURRENT_UPLOADS = 1;
+const isRemoteSurface = (): boolean => {
+  const surface = typeof document !== 'undefined' ? document.documentElement?.dataset?.['surface'] : undefined;
+  return surface === 'companion' || surface === 'remote';
+};
+/** Scales per-piece stall timeout by active concurrent streams so a ~2 Mbit/s uplink doesn't false-timeout under parallel uploads. */
+export const pieceTimeoutMs = (concurrency: number): number =>
+  SEND_BASE_TIMEOUT_MS + ((UPLOAD_CHUNK_BYTES * Math.max(1, concurrency)) / MIN_UPLOAD_BYTES_PER_S) * MS_PER_S;
 
-/** `call`, or DesktopUnreachableError once `ms` passes: a stalled piece can't be told from a lost one. */
-function unstalled<T>(call: Promise<T>, ms: number): Promise<T> {
+/** `call`, or DesktopUnreachableError once `ms` passes; aborts immediately when `signal` fires. */
+function unstalled<T>(call: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) return Promise.reject(signal.reason);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const stalled = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new DesktopUnreachableError()), ms)));
-  return Promise.race([call, stalled]).finally(() => clearTimeout(timer));
+  let onAbort: (() => void) | undefined;
+  const stalled = new Promise<never>((_, reject) => {
+    if (signal) {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    timer = setTimeout(() => reject(new DesktopUnreachableError()), ms);
+  });
+  return Promise.race([call, stalled]).finally(() => {
+    clearTimeout(timer);
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+  });
 }
 
 /** Uploads each file to its Discord slot in UPLOAD_CHUNK_BYTES pieces with bounded file concurrency, as `accountId` only; resolves the slots' tokens. */
@@ -82,26 +100,32 @@ export async function uploadFiles(channelId: string, accountId: string | null, f
     api.discord.prepareUploads(channelId, files.map((f) => ({ name: f.file.name, size: f.file.size, description: f.description, spoiler: f.spoiler })), accountId),
     SEND_BASE_TIMEOUT_MS,
   );
+  const concurrency = isRemoteSurface() ? REMOTE_CONCURRENT_UPLOADS : Math.min(MAX_CONCURRENT_UPLOADS, slots.length);
+  const chunkTimeoutMs = pieceTimeoutMs(concurrency);
   const total = files.reduce((n, f) => n + f.file.size, 0);
   let sent = 0;
-  await mapConcurrent(slots, MAX_CONCURRENT_UPLOADS, async (slot, i) => {
+  await mapConcurrent(slots, concurrency, async (slot, i, signal) => {
     const file = files[i]!.file;
     for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
+      signal.throwIfAborted();
       const bytes = new Uint8Array(await file.slice(offset, offset + UPLOAD_CHUNK_BYTES).arrayBuffer());
-      await unstalled(api.discord.uploadChunk(slot.token, offset, bytes), PIECE_TIMEOUT_MS);
+      signal.throwIfAborted();
+      await unstalled(api.discord.uploadChunk(slot.token, offset, bytes), chunkTimeoutMs, signal);
       sent += bytes.length;
       progress(total ? sent / total : 1);
     }
-    await unstalled(api.discord.finishUpload(slot.token), SEND_BASE_TIMEOUT_MS);
+    signal.throwIfAborted();
+    await unstalled(api.discord.finishUpload(slot.token), SEND_BASE_TIMEOUT_MS, signal);
   });
   if (!total) progress(1);
   return slots.map((s) => s.token);
 }
 
-const prepare = async (channelId: string, files: File[], progress: (p: number) => void): Promise<File[]> =>
-  prepareFiles(files, await unstalled(api.discord.uploadLimit(channelId), SEND_BASE_TIMEOUT_MS), progress);
+const uploadLimit = (channelId: string): Promise<number> => unstalled(api.discord.uploadLimit(channelId), SEND_BASE_TIMEOUT_MS);
+const prepare = async (channelId: string, files: File[], progress: (p: number) => void, limitBytes?: number): Promise<File[]> =>
+  prepareFiles(files, limitBytes ?? (await uploadLimit(channelId)), progress);
 
-configureDraftUploads({ unlocked: postingUnlocked, accountId: () => selfId(), prepare, upload: uploadFiles });
+configureDraftUploads({ unlocked: postingUnlocked, accountId: () => selfId(), uploadLimit, prepare, upload: uploadFiles });
 
 const box = createOutbox<SavedDraft>({
   send: (m) => api.discord.send(m),

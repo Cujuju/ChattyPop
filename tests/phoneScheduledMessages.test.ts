@@ -72,7 +72,7 @@ function harness() {
     discord: { tap, webContents: { debugger: {} }, shownChannel: null } as never,
     emojiIndex: {} as never, readStates: { settingsChanged: () => undefined },
     posting: { unlocked: async () => state.unlocked }, chatSettings: { write: async () => undefined },
-    directory: { guildList: () => [], channelsOf: () => [] },
+    directory: { guildList: () => [], channelsOf: () => [], guildOf: () => null },
   });
   // The desktop's client signs USER in: each call runs as USER's owner action (ownerSession.ts).
   tap.emit('sent', { op: IDENTIFY_OP, d: { token: USER }, socketId: USER });

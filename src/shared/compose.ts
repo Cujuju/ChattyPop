@@ -165,19 +165,23 @@ export const MAX_CONCURRENT_UPLOADS = 4;
 /** Main no longer holds the upload (expired, or already sent): the sender uploads the file again. */
 export const UPLOAD_GONE = 'That upload is no longer held; it must be uploaded again.';
 
-/** Runs `fn` over `items` with at most `limit` in flight, preserving item order; stops starting new items on first error. */
-export async function mapConcurrent<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+/** Runs `fn` over `items` with at most `limit` in flight, preserving item order; aborts sibling workers on first error. */
+export async function mapConcurrent<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number, signal: AbortSignal) => Promise<R>,
+): Promise<R[]> {
   const results = new Array<R>(items.length);
+  const controller = new AbortController();
   let next = 0;
-  let failed = false;
   const worker = async (): Promise<void> => {
-    while (!failed) {
+    while (!controller.signal.aborted) {
       const index = next++;
       if (index >= items.length) return;
       try {
-        results[index] = await fn(items[index]!, index);
+        results[index] = await fn(items[index]!, index, controller.signal);
       } catch (err) {
-        failed = true;
+        controller.abort(err);
         throw err;
       }
     }

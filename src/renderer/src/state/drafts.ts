@@ -5,10 +5,10 @@ import type { ArchiveMessage, MentionCandidate } from '@shared/contract';
 import { DISCORD_FILES_PER_MESSAGE_MAX, DISCORD_TEXT_MAX } from '@shared/discord';
 import type { CustomEmoji } from '@shared/emoji';
 import { mediaKind } from '@shared/media';
-import { TYPING_RENEW_MS } from '@shared/typing';
+import { TYPING_IPC_COALESCE_MS } from '@shared/typing';
 import { BYTES_PER_MB } from '@shared/units';
 import { api } from '@/api';
-import { idbEntries, idbSet } from '@/ui/idbStore';
+import { idbEntries, idbSet, onFlush } from '@/ui/idbStore';
 import { savedDraftFile, type DraftFileInput, type SavedDraftFile } from './draftFiles';
 import { abandonDraftUpload, copyDraftUpload, startDraftUploads } from './draftUploads';
 import { restoreReply } from './reply';
@@ -82,7 +82,7 @@ const emojiEntries = (channelId: string): [string, CustomEmoji][] => [...pickedI
 /** Read selected IDs for the editing surface; callers cannot mutate the draft's token map. */
 export const customEmojiEntries = emojiEntries;
 const mentionEntries = (channelId: string): [string, MentionPick][] => [...mentionedIn(channelId)];
-/** Coalesces rapid typing into one IndexedDB write per pause; flushed synchronously on send, restore and unload. */
+/** Coalesces rapid typing into one IDB write per pause; flushed on send, restore, unload and whenWritten() (residual: <=250 ms on sudden renderer crash). */
 export const DRAFT_SAVE_DEBOUNCE_MS = 250;
 /** Channels whose text or files were saved this session: what loadSaved read is older than them, even an emptied draft. */
 const textSaved = new Set<string>();
@@ -117,18 +117,19 @@ const scheduleSaveText = (channelId: string): void => {
 export function flushDraftSaves(): void {
   for (const channelId of [...textSaveTimers.keys()]) saveTextNow(channelId);
 }
+onFlush(flushDraftSaves);
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('pagehide', flushDraftSaves);
   window.addEventListener('beforeunload', flushDraftSaves);
 }
-/** Resets the typing renewal throttle after an own message is sent in `channelId`. */
+/** Resets the typing coalesce window after an own message is sent in `channelId`. */
 export function clearTypingThrottle(channelId: string): void {
   typingSentAt.delete(channelId);
 }
 function notifyTyping(channelId: string): void {
   const now = Date.now();
   const last = typingSentAt.get(channelId);
-  if (last !== undefined && now - last < TYPING_RENEW_MS) return;
+  if (last !== undefined && now - last < TYPING_IPC_COALESCE_MS) return;
   typingSentAt.set(channelId, now);
   void api.discord.typing(channelId).catch(() => undefined);
 }
