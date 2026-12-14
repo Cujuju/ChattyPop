@@ -32,14 +32,20 @@ interface RawEmbedMedia {
 const EMBED_MEDIA_FLAG = { animated: 1 << 5 } as const;
 const isAnimated = (m: RawEmbedMedia | undefined): boolean => ((m?.flags ?? 0) & EMBED_MEDIA_FLAG.animated) !== 0;
 
-const parse = <T>(json: string | null): T[] => {
-  if (!json) return [];
+const toArray = <T>(input: unknown): T[] => {
+  if (Array.isArray(input)) return input as T[];
+  if (typeof input !== 'string' || !input) return [];
   try {
-    const v = JSON.parse(json) as unknown;
+    const v = JSON.parse(input) as unknown;
     return Array.isArray(v) ? (v as T[]) : [];
   } catch {
     return [];
   }
+};
+
+const asObject = <T>(input: unknown): T | null => {
+  if (typeof input === 'string') return parseJson(input) as T | null;
+  return typeof input === 'object' && input !== null && !Array.isArray(input) ? (input as T) : null;
 };
 
 /** A JSON column's value; null when absent or malformed. */
@@ -69,17 +75,17 @@ interface RawInteraction {
 }
 
 /** Who ran which command, on an app's reply to it: `interaction_metadata`, else the older `interaction` Discord still sends. */
-export function interactionFrom(metaJson: string | null, legacyJson: string | null): ArchiveInteraction | null {
-  const meta = parseJson(metaJson) as RawInteraction | null;
-  const legacy = parseJson(legacyJson) as RawInteraction | null;
+export function interactionFrom(metaInput: unknown, legacyInput: unknown): ArchiveInteraction | null {
+  const meta = asObject<RawInteraction>(metaInput);
+  const legacy = asObject<RawInteraction>(legacyInput);
   const i = meta ?? legacy;
   if (!i?.user || i.type !== COMMAND_INTERACTION) return null;
   return { userId: i.user.id, userName: i.user.global_name ?? i.user.username, command: i.name ?? legacy?.name ?? null };
 }
 
-export function reactionsFrom(json: string | null): ArchiveReaction[] {
-  return parse<{ emoji?: { id?: string | null; name?: string | null; animated?: boolean }; count?: number; me?: boolean }>(json)
-    .filter((r) => r.emoji?.name && (r.count ?? 0) > 0)
+export function reactionsFrom(input: unknown): ArchiveReaction[] {
+  return toArray<{ emoji?: { id?: string | null; name?: string | null; animated?: boolean }; count?: number; me?: boolean }>(input)
+    .filter((r) => r?.emoji?.name && (r.count ?? 0) > 0)
     .map((r) => ({ emoji: { id: r.emoji!.id ?? null, name: r.emoji!.name!, animated: Boolean(r.emoji!.animated) }, count: r.count!, me: r.me === true }));
 }
 
@@ -90,10 +96,11 @@ const RENDERED_EMBED_TYPES = new Set(['rich', 'link', 'article', 'image', 'video
 export const EMBED_GALLERY_MAX = 4;
 
 /** Combines same-URL embeds into one card: first embed supplies text, later embeds contribute images. */
-export function embedsFrom(json: string | null): ArchiveEmbed[] {
+export function embedsFrom(input: unknown): ArchiveEmbed[] {
   const embeds: ArchiveEmbed[] = [];
   const byUrl = new Map<string, ArchiveEmbed>();
-  for (const e of parse<RawEmbed>(json)) {
+  for (const e of toArray<RawEmbed>(input)) {
+    if (!e || typeof e !== 'object') continue;
     if (!RENDERED_EMBED_TYPES.has(e.type ?? 'rich')) continue;
     const card = e.url ? byUrl.get(e.url) : undefined;
     if (card) {
@@ -139,16 +146,16 @@ function addGalleryImage(card: ArchiveEmbed, image: RawEmbedMedia | undefined): 
 }
 
 /** Ids of the users Discord says the message pinged: @mentions, and a reply's author when the reply pings. */
-export const mentionIdsFrom = (json: string | null): string[] => parse<{ id: string }>(json).map((u) => u.id);
+export const mentionIdsFrom = (input: unknown): string[] => toArray<{ id: string }>(input).map((u) => u.id);
 
 /** Ids of the roles Discord says the message pinged (`mention_roles`). */
-export const mentionRoleIdsFrom = (json: string | null): string[] => parse<unknown>(json).filter((id): id is string => typeof id === 'string');
+export const mentionRoleIdsFrom = (input: unknown): string[] => toArray<unknown>(input).filter((id): id is string => typeof id === 'string');
 
-export function mentionsFrom(json: string | null): Record<string, string> {
-  return Object.fromEntries(parse<{ id: string; username: string; global_name?: string | null }>(json).map((u) => [u.id, u.global_name ?? u.username]));
+export function mentionsFrom(input: unknown): Record<string, string> {
+  return Object.fromEntries(toArray<{ id: string; username: string; global_name?: string | null }>(input).map((u) => [u.id, u.global_name ?? u.username]));
 }
 
-export function stickersFrom(json: string | null): ArchiveSticker[] {
-  return parse<{ id: string; name: string; format_type: number }>(json).map((s) => ({ id: s.id, name: s.name, formatType: s.format_type }));
+export function stickersFrom(input: unknown): ArchiveSticker[] {
+  return toArray<{ id: string; name: string; format_type: number }>(input).map((s) => ({ id: s.id, name: s.name, formatType: s.format_type }));
 }
 

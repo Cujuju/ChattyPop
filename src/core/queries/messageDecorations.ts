@@ -9,12 +9,19 @@ export interface MessageSnapshot {
   judgments: { messageId: string; subject: string; value: number; label: string | null }[];
 }
 
+/** Single-page reads decorate in one turn; larger multi-page windows yield between slices. */
+export const SINGLE_PAGE_DECORATION_LIMIT = 100;
 /** A short live-enrichment turn even when a restored window contains many loaded pages. */
 const MESSAGES_PER_DECORATION_TURN = 16;
 /** Large restored windows can carry many judgments per message; group only a small result page per turn. */
 const JUDGMENTS_PER_DECORATION_TURN = 256;
 
 export async function decorateMessagesAsync({ items, judgments }: MessageSnapshot, current: () => boolean): Promise<ArchiveMessage[]> {
+  if (items.length <= SINGLE_PAGE_DECORATION_LIMIT && judgments.length <= JUDGMENTS_PER_DECORATION_TURN) {
+    if (!current()) return [];
+    const out = decorateMessages({ items, judgments });
+    return current() ? out : [];
+  }
   const out: ArchiveMessage[] = [];
   const byId = new Map<string, MessageSnapshot['judgments']>();
   for (let index = 0; index < judgments.length; index++) {

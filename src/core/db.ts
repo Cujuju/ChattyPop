@@ -11,6 +11,10 @@ export { readStatus } from './archiveStatus';
 
 /** PRAGMA auto_vacuum value for INCREMENTAL. */
 const AUTO_VACUUM_INCREMENTAL = 2;
+/** Wait out transient reader or checkpoint locks explicitly, independent of driver defaults. */
+const DB_BUSY_TIMEOUT_MS = 5_000;
+/** WAL mode is crash-safe against application crashes with NORMAL sync while avoiding a per-commit fsync. */
+const WAL_SYNCHRONOUS_MODE = 'NORMAL';
 const archiveKeys = new WeakMap<Db, string | null>();
 
 export { compressRawJson, parseRawJson, rawJsonText } from './rawJson';
@@ -40,6 +44,7 @@ export function compact(db: Db): void {
   const maintenance = new Database(file, { fileMustExist: true });
   try {
     if (key !== null) maintenance.pragma(`key = '${keyLiteral(key)}'`);
+    maintenance.pragma(`busy_timeout = ${DB_BUSY_TIMEOUT_MS}`);
     registerPayloadSql(maintenance);
     maintenance.pragma('temp_store = FILE');
     vacuumAndCheckpoint(maintenance);
@@ -83,10 +88,18 @@ const keyLiteral = (key: string): string => {
  * rekey (the WAL restore failed): read the result from encryptedOnDisk, not from the throw.
  */
 export function rekey(db: Db, key: string | null): void {
-  db.pragma('journal_mode = DELETE');
-  db.pragma(`rekey = '${key === null ? '' : keyLiteral(key)}'`);
-  configureArchiveConnections(db, key);
-  db.pragma('journal_mode = WAL');
+  // DELETE-mode rekey rewrites every page: keep FULL sync until WAL is restored.
+  db.pragma('synchronous = FULL');
+  try {
+    db.pragma('journal_mode = DELETE');
+    db.pragma(`rekey = '${key === null ? '' : keyLiteral(key)}'`);
+    configureArchiveConnections(db, key);
+    db.pragma('journal_mode = WAL');
+  } finally {
+    if (String(db.pragma('journal_mode', { simple: true })).toLowerCase() === 'wal') {
+      db.pragma(`synchronous = ${WAL_SYNCHRONOUS_MODE}`);
+    }
+  }
 }
 
 /** SQLite's result code for a file that doesn't read as a database: encrypted, when read without its key. */
@@ -151,7 +164,9 @@ export function openDb(path: string, keys: readonly string[] = []): Db {
   for (const key of keys) keyLiteral(key); // all of them, though a plaintext file uses none
   const opened = encryptionOnDisk(path) === 'encrypted' ? openEncrypted(path, keys) : { db: new Database(path), key: null };
   const { db } = opened;
+  db.pragma(`busy_timeout = ${DB_BUSY_TIMEOUT_MS}`);
   db.pragma('journal_mode = WAL');
+  db.pragma(`synchronous = ${WAL_SYNCHRONOUS_MODE}`);
   db.pragma('foreign_keys = ON');
   migrate(db);
   // Incremental auto-vacuum lets retention hand freed pages back to the disk; switching an existing file takes one VACUUM.
