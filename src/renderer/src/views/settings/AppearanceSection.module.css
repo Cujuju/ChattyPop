@@ -1,85 +1,138 @@
-/* Settings → Appearance. Theme picker: one card per theme; the preview carries data-theme, so its swatches and sample
-   read that theme's tokens. Hook: .themePreview[data-theme]. */
-.themeList {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  gap: var(--cp-space-4);
+/* Keep the selection and focus rings in the active theme, outside each preview's palette. */
+.themeGrid {
+  display: grid;
+  --cp-card-gap: var(--cp-space-6);
+  --cp-third: calc((100% - 2 * var(--cp-card-gap)) / 3);
+  grid-template-columns: repeat(auto-fit, minmax(clamp(var(--cp-third), var(--cp-theme-card-min-w), 100%), 1fr));
+  gap: var(--cp-card-gap);
 }
 
 .themeOption {
   display: flex;
-  align-items: center;
-  gap: var(--cp-space-6);
-  padding: var(--cp-space-6);
-  border: var(--cp-border-w) solid var(--cp-border-subtle);
-  border-radius: var(--cp-radius-md);
-  background: var(--cp-surface-2);
+  overflow: hidden;
+  border: var(--cp-border-w) solid var(--cp-border);
+  border-radius: var(--cp-radius-lg);
   cursor: pointer;
   transition: border-color var(--cp-duration-fast) var(--cp-ease);
 }
 
 .themeOption:hover {
-  border-color: var(--cp-border-strong);
+  border-color: var(--cp-text-muted);
 }
 
 .themeOption:has(input:checked) {
   border-color: var(--cp-accent);
+  box-shadow: 0 0 0 var(--cp-border-w) var(--cp-accent);
 }
 
-.themeText {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--cp-space-1);
-  min-width: 0;
-}
-
-.providerName {
-  font-size: var(--cp-text-base);
-  font-weight: var(--cp-weight-semibold);
-  cursor: pointer;
+.themeOption:has(input:focus-visible) {
+  outline: var(--cp-focus-ring);
+  outline-offset: var(--cp-space-1);
 }
 
 .themePreview {
   display: flex;
-  align-items: center;
-  gap: var(--cp-space-2);
-  flex: 0 0 auto;
-  padding: var(--cp-space-3) var(--cp-space-4);
-  border: var(--cp-border-w) solid var(--cp-border);
-  border-radius: var(--cp-radius-md);
-  background: var(--cp-surface-3);
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--cp-surface-1);
+  color: var(--cp-text-1);
+  font-family: var(--cp-font-sans);
+  font-size: var(--cp-text-xs);
+  line-height: var(--cp-leading-tight);
 }
 
-/* The custom theme's card: its gradient under the panel veil, as panels wear it. */
 .themePreview[data-gradient] {
   background:
     linear-gradient(var(--cp-panel-paint), var(--cp-panel-paint)),
     var(--cp-custom-gradient);
 }
 
-.themeSample {
-  margin-right: var(--cp-space-2);
-  color: var(--cp-text-1);
-  font-family: var(--cp-font-sans);
-  font-size: var(--cp-text-lg);
+.sample {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cp-space-3);
+  padding-bottom: var(--cp-space-4);
+}
+
+.channel,
+.themeName,
+.composer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cp-space-2);
+  padding: var(--cp-space-3) var(--cp-space-5);
+  background: var(--cp-surface-3);
   font-weight: var(--cp-weight-semibold);
-  line-height: var(--cp-leading-none);
 }
 
-.themeSwatch,
-.themeAccent {
-  width: var(--cp-dot-lg);
-  height: var(--cp-dot-lg);
-  border-radius: var(--cp-radius-full);
-  background: var(--cp-section);
-}
-
-.themeAccent {
-  width: var(--cp-icon-lg);
+.unread {
+  padding: var(--cp-space-1) var(--cp-space-3);
   border-radius: var(--cp-radius-pill);
   background: var(--cp-accent);
+  color: var(--cp-text-on-accent);
+  font-size: var(--cp-text-2xs);
+}
+
+.messages {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  flex: 1;
+  padding: 0 var(--cp-space-5);
+}
+
+.author {
+  color: var(--cp-section);
+  font-weight: var(--cp-weight-semibold);
+}
+
+.time {
+  color: var(--cp-text-muted);
+  font-family: var(--cp-font-mono);
+  font-size: var(--cp-text-2xs);
+}
+
+.message {
+  grid-column: 1 / -1;
+  color: var(--cp-text-2);
+}
+
+.message:not(:last-child) {
+  margin-bottom: var(--cp-space-2);
+}
+
+.composer,
+.palette {
+  margin-inline: var(--cp-space-4);
+}
+
+.composer {
+  padding: var(--cp-space-2) var(--cp-space-3);
+  border-radius: var(--cp-radius-md);
+  background: var(--cp-surface-4);
+  color: var(--cp-text-muted);
+  font-weight: var(--cp-weight-regular);
+  font-size: var(--cp-text-2xs);
+}
+
+.send {
+  color: var(--cp-accent);
+  width: var(--cp-icon-md);
+  height: var(--cp-icon-md);
+}
+
+.palette {
+  display: flex;
+  gap: var(--cp-space-2);
+}
+
+.palette > span {
+  flex: 1;
+  height: var(--cp-dot);
+  border-radius: var(--cp-radius-pill);
+  background: var(--cp-section);
 }
 
 /* Custom gradient card: the gradient as a strip (its image arrives as --cp-custom-gradient), then the stops' pickers. */

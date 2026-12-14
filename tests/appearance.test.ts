@@ -16,7 +16,8 @@ describe('appearance settings', () => {
   });
 
   it('every theme id is styled: night by tokens.css, the rest by an imported themes/<id>.css', () => {
-    expect(read('tokens.css')).toContain(`[data-theme='${DEFAULT_APPEARANCE_SETTINGS.theme}']`);
+    // Partial themes (e.g. Daylight has no font override) need the defaults on every preview.
+    expect(read('tokens.css')).toMatch(/\[data-theme\]\s*\{[^}]*--cp-font-sans:/);
     const index = read('index.css');
     const pair = read('pair.css');
     for (const id of BUILT_IN_THEME_IDS.filter((t) => t !== DEFAULT_APPEARANCE_SETTINGS.theme)) {

@@ -1,13 +1,13 @@
 // Host presentation with active feature wording.
 import { appearanceText } from '@/plugins/presentation';
-import { For, Show } from 'solid-js';
+import { createEffect, createMemo, For, Show } from 'solid-js';
 import { CUSTOM_BASE_THEME, THEME_IDS, THEME_LABELS, type ThemeId } from '@shared/settings';
-import { customThemeTokens, gradientImage } from '@/theme/customTheme';
-import type { CustomTheme } from '@shared/settings';
+import { gradientImage, wearCustomTheme } from '@/theme/customTheme';
 import { appearanceSettings, patchAppearanceSettings } from '@/state/preferences';
 import { archiveDensity, setArchiveDensity, type ArchiveDensity } from '@/state/archive';
 import { inCompanion } from '@/state/ui';
 import { Select } from '@/ui/Select';
+import { SolidIcon } from '@/ui/solidIcons';
 import { Card, Note, Page, Row, settingsControl as c } from './SettingsLayout';
 import { CustomThemeCard } from './CustomThemeCard';
 import { PanelColorsCard } from './PanelColorsCard';
@@ -16,8 +16,7 @@ import styles from './AppearanceSection.module.css';
 /** What each theme is, as the picker describes it. */
 const THEME_HINTS = (): Record<ThemeId, string> => ({
   night: 'Navy-slate with an amber accent. Every panel carries equal weight.',
-  spotlight: appearanceText().spotlight,
-  tide: appearanceText().tide,
+  ...appearanceText(),
   cinnabar: 'Warm lacquer-black with molten vermilion and gold leaf, sharp corners, a top header stripe and IBM Plex type.',
   abyssal: 'Deep ocean blue-black with bioluminescent cyan and sea-emerald, ringed panels and subtle depth shadows.',
   verdigris: 'Dark oxidized bronze-pine with burnished copper and patina teal, framed rounded cards and Atkinson Hyperlegible type.',
@@ -28,8 +27,42 @@ const THEME_HINTS = (): Record<ThemeId, string> => ({
   custom: 'Your own gradient, or the custom theme you set in Discord. Set it up below.',
 });
 
-/** The custom theme's preview: its tokens, and its gradient under the panel veil (--cp-custom-gradient). */
-const customPreviewStyle = (t: CustomTheme): Record<string, string> => ({ ...customThemeTokens(t), '--cp-custom-gradient': gradientImage(t) });
+/** Apply the same contrast adjustments as the window, with the gradient sized to the card. */
+function previewGradient(el: HTMLSpanElement) {
+  createEffect(() => {
+    const custom = appearanceSettings().custom;
+    wearCustomTheme(el, custom, (token) => getComputedStyle(el).getPropertyValue(token).trim());
+    el.style.setProperty('--cp-custom-gradient', gradientImage(custom));
+  });
+}
+
+const SWATCHES = ['alerts', 'plans', 'stats', 'rules', 'provider', 'links', 'chat', 'summary', 'tags'];
+
+function ThemeSample() {
+  return (
+    <span class={styles.sample} aria-hidden="true">
+      <span class={styles.channel}>
+        # general
+        <span class={styles.unread}>2 new</span>
+      </span>
+      <span class={styles.messages}>
+        <span class={styles.author} data-section="summary">Maya</span>
+        <span class={styles.time}>10:24</span>
+        <span class={styles.message}>Ready for the demo?</span>
+        <span class={styles.author} data-section="provider">Alex</span>
+        <span class={styles.time}>10:25</span>
+        <span class={styles.message}>Just pushed the update.</span>
+      </span>
+      <span class={styles.composer}>
+        Message #general
+        <SolidIcon name="send" class={styles.send} />
+      </span>
+      <span class={styles.palette}>
+        <For each={SWATCHES}>{(section) => <span data-section={section} />}</For>
+      </span>
+    </span>
+  );
+}
 
 /** The Archive's message layouts, as the picker names them. */
 const DENSITIES: { value: ArchiveDensity; label: string }[] = [
@@ -39,6 +72,7 @@ const DENSITIES: { value: ArchiveDensity; label: string }[] = [
 
 /** Settings → Appearance: the app theme and the Archive's layout. Each option previews its own colours and type (data-theme scopes the tokens). */
 export function AppearanceSection() {
+  const hints = createMemo(THEME_HINTS);
   return (
     <Page id="appearance" title="Appearance" lede="How the app looks. A theme applies to every window right away.">
       <Show when={inCompanion}>
@@ -46,33 +80,28 @@ export function AppearanceSection() {
       </Show>
       <Show when={!inCompanion}>
         <Card title="Theme">
-          <div class={`${styles.themeList} ${c.cardBody}`} role="radiogroup" aria-label="Theme">
+          <div class={`${styles.themeGrid} ${c.cardBody}`} role="radiogroup" aria-label="Theme">
             <For each={THEME_IDS}>
               {(id) => (
-                <label class={styles.themeOption}>
-                  <input
-                    type="radio"
-                    name="theme"
-                    value={id}
-                    checked={appearanceSettings().theme === id}
-                    onChange={() => patchAppearanceSettings({ theme: id })}
-                  />
-                  <span class={styles.themeText}>
-                    <span class={styles.providerName}>{THEME_LABELS[id]}</span>
-                    <span class="cp-hint">{THEME_HINTS()[id]}</span>
-                  </span>
+                <label class={styles.themeOption} title={hints()[id]}>
                   <span
                     class={styles.themePreview}
                     data-theme={id === 'custom' ? CUSTOM_BASE_THEME[appearanceSettings().custom.base] : id}
                     data-gradient={id === 'custom' ? '' : undefined}
-                    style={id === 'custom' ? customPreviewStyle(appearanceSettings().custom) : undefined}
-                    aria-hidden="true"
+                    ref={id === 'custom' ? previewGradient : undefined}
                   >
-                    <span class={styles.themeSample}>Aa</span>
-                    <span class={styles.themeSwatch} data-section="summary" />
-                    <span class={styles.themeSwatch} data-section="alerts" />
-                    <span class={styles.themeSwatch} data-section="links" />
-                    <span class={styles.themeAccent} />
+                    <ThemeSample />
+                    <span class={styles.themeName}>
+                      {THEME_LABELS[id]}
+                      <input
+                        type="radio"
+                        name="theme"
+                        value={id}
+                        aria-description={hints()[id]}
+                        checked={appearanceSettings().theme === id}
+                        onChange={() => patchAppearanceSettings({ theme: id })}
+                      />
+                    </span>
                   </span>
                 </label>
               )}
