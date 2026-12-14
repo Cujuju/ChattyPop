@@ -10,6 +10,8 @@ export const reactionKey = (emoji: ArchiveEmoji): string => (emoji.id ? emoji.id
 interface SettledState {
   channelId: string;
   op: number;
+  /** Read sequence active when the interaction began; early settle drops only if a newer read has confirmed the row. */
+  startedAt: number;
   /** Read sequence active when the RPC resolved; a read started strictly after this supersedes the overlay. */
   settledAt: number | null;
 }
@@ -80,7 +82,7 @@ export function createOptimisticRows() {
   let nextOp = 0;
   let readSeq = 0;
   let lastArchived = new Map<string, ArchiveMessage>();
-  let loadedChannelId: string | null = null;
+  const lastConfirmed = new Map<string, number>();
 
   const reactions = new Map<string, Map<string, OptimisticReaction>>();
   const edits = new Map<string, OptimisticEdit>();
@@ -88,6 +90,7 @@ export function createOptimisticRows() {
   const polls = new Map<string, OptimisticPoll>();
 
   const hasAny = (): boolean => reactions.size > 0 || edits.size > 0 || deletes.size > 0 || polls.size > 0;
+  const refreshedSinceStart = (messageId: string, startedAt: number): boolean => (lastConfirmed.get(messageId) ?? 0) > startedAt;
 
   /** Allocates a monotonic sequence number before starting an archive read. */
   const startRead = (): number => ++readSeq;
@@ -100,7 +103,7 @@ export function createOptimisticRows() {
       perMessage = new Map();
       reactions.set(messageId, perMessage);
     }
-    perMessage.set(key, { channelId, emoji, desiredMe, op, settledAt: null });
+    perMessage.set(key, { channelId, emoji, desiredMe, op, startedAt: readSeq, settledAt: null });
     bump();
     return op;
   }
@@ -111,7 +114,7 @@ export function createOptimisticRows() {
     const entry = perMessage?.get(key);
     if (!entry || entry.op !== op) return;
     const row = lastArchived.get(messageId) ?? null;
-    if ((row && archivedHasReactionMe(row, key) === entry.desiredMe) || (!row && loadedChannelId !== null && loadedChannelId !== entry.channelId)) {
+    if (row && refreshedSinceStart(messageId, entry.startedAt) && archivedHasReactionMe(row, key) === entry.desiredMe) {
       perMessage!.delete(key);
       if (!perMessage!.size) reactions.delete(messageId);
       bump();
@@ -133,7 +136,7 @@ export function createOptimisticRows() {
 
   function beginEdit(channelId: string, messageId: string, content: string, editedTs: number): number {
     const op = ++nextOp;
-    edits.set(messageId, { channelId, content, editedTs, op, settledAt: null });
+    edits.set(messageId, { channelId, content, editedTs, op, startedAt: readSeq, settledAt: null });
     bump();
     return op;
   }
@@ -142,7 +145,7 @@ export function createOptimisticRows() {
     const entry = edits.get(messageId);
     if (!entry || entry.op !== op) return;
     const row = lastArchived.get(messageId) ?? null;
-    if ((row && (row.content === entry.content || row.content === entry.content.trim())) || (!row && loadedChannelId !== null && loadedChannelId !== entry.channelId)) {
+    if (row && refreshedSinceStart(messageId, entry.startedAt) && (row.content === entry.content || row.content === entry.content.trim())) {
       edits.delete(messageId);
       bump();
       return;
@@ -160,7 +163,7 @@ export function createOptimisticRows() {
 
   function beginDelete(channelId: string, messageId: string, deletedAt: number): number {
     const op = ++nextOp;
-    deletes.set(messageId, { channelId, deletedAt, op, settledAt: null });
+    deletes.set(messageId, { channelId, deletedAt, op, startedAt: readSeq, settledAt: null });
     bump();
     return op;
   }
@@ -169,7 +172,7 @@ export function createOptimisticRows() {
     const entry = deletes.get(messageId);
     if (!entry || entry.op !== op) return;
     const row = lastArchived.get(messageId) ?? null;
-    if ((row && row.deletedAt !== null) || (!row && loadedChannelId !== null && loadedChannelId !== entry.channelId)) {
+    if (row && refreshedSinceStart(messageId, entry.startedAt) && row.deletedAt !== null) {
       deletes.delete(messageId);
       bump();
       return;
@@ -187,7 +190,7 @@ export function createOptimisticRows() {
 
   function beginPollVote(channelId: string, messageId: string, answerIds: readonly number[]): number {
     const op = ++nextOp;
-    polls.set(messageId, { channelId, answerIds: new Set(answerIds), op, settledAt: null });
+    polls.set(messageId, { channelId, answerIds: new Set(answerIds), op, startedAt: readSeq, settledAt: null });
     bump();
     return op;
   }
@@ -196,7 +199,7 @@ export function createOptimisticRows() {
     const entry = polls.get(messageId);
     if (!entry || entry.op !== op) return;
     const row = lastArchived.get(messageId) ?? null;
-    if ((row && (!row.poll || pollMatchesVote(row.poll, entry.answerIds))) || (!row && loadedChannelId !== null && loadedChannelId !== entry.channelId)) {
+    if (row && refreshedSinceStart(messageId, entry.startedAt) && (!row.poll || pollMatchesVote(row.poll, entry.answerIds))) {
       polls.delete(messageId);
       bump();
       return;
@@ -215,8 +218,12 @@ export function createOptimisticRows() {
   const confirmedBy = (entry: SettledState, seq: number): boolean => entry.settledAt !== null && seq > entry.settledAt;
 
   /** Drops settled overlays for `ids` when a read started strictly after settle has applied. */
-  function confirm(ids: readonly string[], seq: number): void {
-    if (!hasAny() || !ids.length) return;
+  function confirmRows(ids: readonly string[], seq: number): void {
+    if (!ids.length) return;
+    for (const id of ids) {
+      if ((lastConfirmed.get(id) ?? 0) < seq) lastConfirmed.set(id, seq);
+    }
+    if (!hasAny()) return;
     let changed = false;
     for (const id of ids) {
       const perMessage = reactions.get(id);
@@ -250,7 +257,8 @@ export function createOptimisticRows() {
 
   /** Drops settled overlays confirmed by a window reload or left behind on another channel. */
   function confirmChannel(channelId: string | null, loadedIds: readonly string[], seq: number): void {
-    loadedChannelId = channelId;
+    lastConfirmed.clear();
+    for (const id of loadedIds) lastConfirmed.set(id, seq);
     if (!hasAny()) return;
     const loaded = new Set(loadedIds);
     const drop = (messageId: string, entry: SettledState): boolean =>
@@ -291,7 +299,6 @@ export function createOptimisticRows() {
     const byId = new Map<string, ArchiveMessage>();
     for (const row of rows) byId.set(row.id, row);
     lastArchived = byId;
-    if (rows[0]) loadedChannelId = rows[0].channelId;
   }
 
   function apply(rows: readonly ArchiveMessage[]): ArchiveMessage[] {
@@ -340,7 +347,7 @@ export function createOptimisticRows() {
     deletes.clear();
     polls.clear();
     lastArchived = new Map();
-    loadedChannelId = null;
+    lastConfirmed.clear();
     if (had) bump();
   }
 
@@ -358,7 +365,7 @@ export function createOptimisticRows() {
     beginPollVote,
     settlePollVote,
     rollbackPollVote,
-    confirm,
+    confirmRows,
     confirmChannel,
     syncArchived,
     apply,

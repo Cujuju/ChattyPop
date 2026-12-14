@@ -71,19 +71,27 @@ export function deleteMessage(m: ArchiveMessage): void {
   if (postingUnlocked()) setDeleting(m);
 }
 
+/** True when `m` is currently loaded in the Archive view, where an inline editor can reopen on it. */
+const shownInArchive = (m: ArchiveMessage): boolean =>
+  archiveChannelId() === m.channelId && chatSource() === 'archive' && archiveState.items.some((x) => x.id === m.id);
+
 /**
- * Marks `m` deleted optimistically and deletes it on Discord; rolls back on error (and alerts when `notify` is true).
+ * Marks `m` deleted optimistically and deletes it on Discord; rolls back on error (restoring a closed draft if shown, and alerting when `notify` is true).
  */
 export async function confirmDelete(m: ArchiveMessage, opts: { notify?: boolean } = {}): Promise<void> {
   const { notify = true } = opts;
   const op = optimisticRows.beginDelete(m.channelId, m.id, Date.now());
-  if (draft()?.message.id === m.id) setDraft(null);
+  const priorDraft = draft()?.message.id === m.id ? draft() : null;
+  if (priorDraft) setDraft(null);
   if (deleting()?.id === m.id) setDeleting(null);
   try {
     await api.discord.deleteMessage({ channelId: m.channelId, messageId: m.id });
     optimisticRows.settleDelete(m.id, op);
   } catch (err) {
-    if (optimisticRows.rollbackDelete(m.id, op) && notify) failureNotice("Couldn't delete the message")(err);
+    if (optimisticRows.rollbackDelete(m.id, op)) {
+      if (priorDraft && draft() === null && shownInArchive(m)) setDraft({ ...priorDraft, session: ++sessions, error: null });
+      if (notify) failureNotice("Couldn't delete the message")(err);
+    }
     throw err;
   }
 }
@@ -129,11 +137,7 @@ export async function saveEdit(): Promise<void> {
     optimisticRows.settleEdit(m.id, op);
   } catch (err) {
     if (optimisticRows.rollbackEdit(m.id, op)) {
-      const stillShown = draft() === null
-        && archiveChannelId() === m.channelId
-        && chatSource() === 'archive'
-        && archiveState.items.some((x) => x.id === m.id);
-      if (stillShown) setDraft({ message: m, text: d.text, session: ++sessions, error: errorText(err) });
+      if (draft() === null && shownInArchive(m)) setDraft({ message: m, text: d.text, session: ++sessions, error: errorText(err) });
       else failureNotice("Couldn't edit the message")(err);
     }
     throw err;

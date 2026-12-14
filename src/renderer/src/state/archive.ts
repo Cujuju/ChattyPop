@@ -245,7 +245,7 @@ async function catchUp(channelId: string): Promise<boolean> {
     const added = await list.loadNewer();
     // Null: another read is appending already (it carries on), or a reload superseded this one.
     if (added === null) return false;
-    if (added > 0) optimisticRows.confirm(list.state.items.slice(-added).map((m) => m.id), seq);
+    if (added > 0) optimisticRows.confirmRows(list.state.items.slice(-added).map((m) => m.id), seq);
     if (added < PAGE_SIZE) return true;
   }
   setAtNewest(false);
@@ -262,7 +262,7 @@ async function refreshNewest(channelId: string): Promise<ArchiveMessage | null> 
     // A page starting past the last loaded row would leave out the rows between them.
     if (archiveChannelId() !== channelId || !atNewest() || !first || (last && messageBefore(last, first))) return [...loaded];
     oldest = first;
-    optimisticRows.confirm(latest.map((m) => m.id), seq);
+    optimisticRows.confirmRows(latest.map((m) => m.id), seq);
     return [...loaded.filter((m) => messageBefore(m, first)), ...latest];
   });
   return oldest;
@@ -276,7 +276,7 @@ async function rereadRows(channelId: string, pick: (m: ArchiveMessage) => boolea
   const chunks = Array.from({ length: Math.ceil(ids.length / PAGE_SIZE) }, (_, i) => ids.slice(i * PAGE_SIZE, (i + 1) * PAGE_SIZE));
   await list.update(async () => (await Promise.all(chunks.map((c) => api.core.messagesByIds(c)))).flat(), (rows, items) => {
     if (archiveChannelId() !== channelId) return [...items];
-    optimisticRows.confirm(ids, seq);
+    optimisticRows.confirmRows(ids, seq);
     const byId = new Map(rows.map((m) => [m.id, m]));
     return items.map((m) => byId.get(m.id) ?? m);
   });
@@ -288,7 +288,7 @@ export async function loadNewer(): Promise<void> {
   if (!channelId || atNewest()) return;
   const seq = optimisticRows.startRead();
   const added = await list.loadNewer();
-  if (added !== null && added > 0) optimisticRows.confirm(list.state.items.slice(-added).map((m) => m.id), seq);
+  if (added !== null && added > 0) optimisticRows.confirmRows(list.state.items.slice(-added).map((m) => m.id), seq);
   if (added === null || added >= PAGE_SIZE || archiveChannelId() !== channelId) return;
   // New posts are now this window's to show; any that arrived since that read are appended next.
   setAtNewest(true);
