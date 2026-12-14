@@ -9,6 +9,9 @@
   --cp-surface-4: #1d1d1d;
   --cp-surface-5: #282828;
   --cp-surface-cited: #161616;
+  --cp-mention-bg: color-mix(in srgb, var(--cp-mention) 6%, transparent);
+  --cp-mention-bg-menu: color-mix(in srgb, var(--cp-mention) 10%, transparent);
+  --cp-surface-active: color-mix(in srgb, var(--cp-text-1) 8%, transparent);
 
   --cp-border: #262626;
   --cp-border-subtle: #1b1b1b;
@@ -32,11 +35,11 @@
 
   --cp-danger: #ff5257;
   --cp-danger-bg: #330e11;
-  --cp-danger-bg-hover: color-mix(in srgb, #4a1519 85%, transparent);
+  --cp-danger-bg-hover: color-mix(in srgb, #751218 35%, transparent);
   --cp-danger-border: #611f24;
   --cp-success: #1edb73;
   --cp-success-bg: #0a331d;
-  --cp-success-bg-hover: color-mix(in srgb, #0e4728 85%, transparent);
+  --cp-success-bg-hover: color-mix(in srgb, #107a42 35%, transparent);
   --cp-warning: #ffab1a;
 
   --cp-platform-youtube: #ff5257;

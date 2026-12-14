@@ -9,6 +9,9 @@
   --cp-surface-4: #2b323b;
   --cp-surface-5: #353d47;
   --cp-surface-cited: #1d2630;
+  --cp-mention-bg: color-mix(in srgb, var(--cp-mention) 5%, transparent);
+  --cp-mention-bg-menu: color-mix(in srgb, var(--cp-mention) 8%, transparent);
+  --cp-surface-active: color-mix(in srgb, var(--cp-text-1) 7%, transparent);
 
   --cp-border: #333b45;
   --cp-border-subtle: #282e36;
@@ -30,31 +33,31 @@
   --cp-cite-bg: #0e263b;
   --cp-cite-border: #23527a;
 
-  --cp-danger: #ff6e66;
+  --cp-danger: #ff736b;
   --cp-danger-bg: #361114;
-  --cp-danger-bg-hover: color-mix(in srgb, #4c181d 85%, transparent);
+  --cp-danger-bg-hover: color-mix(in srgb, #78141c 34%, transparent);
   --cp-danger-border: #662429;
   --cp-success: #24e082;
   --cp-success-bg: #0c3824;
-  --cp-success-bg-hover: color-mix(in srgb, #114c31 85%, transparent);
+  --cp-success-bg-hover: color-mix(in srgb, #127a4b 34%, transparent);
   --cp-warning: #ffab1f;
 
-  --cp-platform-youtube: #ff6e66;
+  --cp-platform-youtube: #ff736b;
   --cp-platform-reddit: #ff852e;
-  --cp-platform-instagram: #ff66be;
+  --cp-platform-instagram: #ff6cc2;
   --cp-platform-tiktok: #1cd8ff;
   --cp-platform-twitch: #c77dff;
 
   --cp-section-summary: #c77dff;
   --cp-section-provider: #1cd8ff;
-  --cp-section-alerts: #ff6e66;
+  --cp-section-alerts: #ff736b;
   --cp-section-links: #42b8ff;
   --cp-section-chat: #85abff;
   --cp-section-plans: #ffab1f;
-  --cp-section-tags: #ff66be;
+  --cp-section-tags: #ff6cc2;
   --cp-section-rules: #24e082;
   --cp-section-stats: #f7d222;
-  --cp-section-tile-mix: 9%;
+  --cp-section-tile-mix: 8%;
 
   --cp-font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
   --cp-text-base: 14.5px;

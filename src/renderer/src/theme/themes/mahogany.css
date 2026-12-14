@@ -9,6 +9,9 @@
   --cp-surface-4: #2b2018;
   --cp-surface-5: #37291f;
   --cp-surface-cited: #201810;
+  --cp-mention-bg: color-mix(in srgb, var(--cp-mention) 6%, transparent);
+  --cp-mention-bg-menu: color-mix(in srgb, var(--cp-mention) 9%, transparent);
+  --cp-surface-active: color-mix(in srgb, var(--cp-text-1) 7%, transparent);
 
   --cp-border: #34271e;
   --cp-border-subtle: #281e17;
@@ -32,11 +35,11 @@
 
   --cp-danger: #ff5852;
   --cp-danger-bg: #331010;
-  --cp-danger-bg-hover: color-mix(in srgb, #4a1717 85%, transparent);
+  --cp-danger-bg-hover: color-mix(in srgb, #751212 35%, transparent);
   --cp-danger-border: #632422;
   --cp-success: #18db78;
   --cp-success-bg: #0b3620;
-  --cp-success-bg-hover: color-mix(in srgb, #114a2c 85%, transparent);
+  --cp-success-bg-hover: color-mix(in srgb, #127a42 35%, transparent);
   --cp-warning: #f59f18;
 
   --cp-platform-youtube: #ff5852;
@@ -54,7 +57,7 @@
   --cp-section-tags: #f74da6;
   --cp-section-rules: #18db78;
   --cp-section-stats: #f2c722;
-  --cp-section-tile-mix: 10%;
+  --cp-section-tile-mix: 9%;
 
   --cp-font-sans: 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif;
   --cp-font-mono: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', Consolas, monospace;
