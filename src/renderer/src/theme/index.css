@@ -9,6 +9,11 @@
 /* Themes after the default tokens: each overrides them on [data-theme='<id>'] (Settings → Appearance). */
 @import './themes/spotlight.css';
 @import './themes/tide.css';
+@import './themes/cinnabar.css';
+@import './themes/abyssal.css';
+@import './themes/verdigris.css';
+@import './themes/byzantium.css';
+@import './themes/monolith.css';
 @import './themes/paper.css';
 @import './themes/daylight.css';
 /* Phone metrics after the themes: they re-scope size tokens on the phone surface. */

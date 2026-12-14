@@ -1,0 +1,70 @@
+/* Verdigris uses dark oxidized bronze-pine, burnished copper, patina teal and Atkinson Hyperlegible with framed rounded cards. */
+
+[data-theme='verdigris'] {
+  --cp-ground: #050a08;
+  --cp-surface-0: #08100d;
+  --cp-surface-1: #0c1612;
+  --cp-surface-2: #101d18;
+  --cp-surface-3: #14241e;
+  --cp-surface-4: #1c3028;
+  --cp-surface-5: #263e34;
+  --cp-surface-cited: #182b24;
+
+  --cp-border: #1f362c;
+  --cp-border-subtle: #172921;
+  --cp-border-faint: #111f19;
+  --cp-border-strong: #345446;
+
+  --cp-text-1: #e8f1ec;
+  --cp-text-2: #bed1c7;
+  --cp-text-muted: #92ab9d;
+  --cp-text-on-accent: #07100c;
+
+  --cp-accent: #f28c28;
+  --cp-accent-hover: #ffa247;
+  --cp-accent-2: #1ad4a5;
+  --cp-info: #24b8eb;
+  --cp-link-hover: #5eccf2;
+  --cp-cite-bg: #0b2530;
+  --cp-cite-border: #1d4e61;
+
+  --cp-danger: #ff6259;
+  --cp-danger-bg: #3b1514;
+  --cp-danger-border: #612624;
+  --cp-success: #1fd674;
+  --cp-success-bg: #0e3622;
+  --cp-warning: #f2a51d;
+
+  --cp-platform-youtube: #ff6259;
+  --cp-platform-reddit: #f28c28;
+  --cp-platform-instagram: #f75ca8;
+  --cp-platform-tiktok: #1ad4a5;
+  --cp-platform-twitch: #be75ff;
+
+  --cp-section-summary: #be75ff;
+  --cp-section-provider: #1ad4a5;
+  --cp-section-alerts: #ff6259;
+  --cp-section-links: #24b8eb;
+  --cp-section-chat: #6ea8ff;
+  --cp-section-plans: #f28c28;
+  --cp-section-tags: #f75ca8;
+  --cp-section-rules: #7dd929;
+  --cp-section-stats: #ebd028;
+
+  --cp-font-sans: 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif;
+  --cp-leading-normal: 1.5;
+
+  --cp-radius-sm: 4px;
+  --cp-radius-md: 6px;
+  --cp-radius-lg: 10px;
+
+  --cp-layout-pad: 8px;
+  --cp-panel-gap: 8px;
+  --cp-panel-radius: 10px;
+  --cp-panel-shadow: 0 3px 12px rgb(2 8 6 / 35%);
+  --cp-header-wash-mix: 10%;
+  --cp-header-tile-mix: 18%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 38%, transparent);
+}

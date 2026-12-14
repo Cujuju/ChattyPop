@@ -1,0 +1,69 @@
+/* Monolith uses true OLED pitch-black, high-voltage cobalt, volt chartreuse and IBM Plex with razor-sharp brutalist corners. */
+
+[data-theme='monolith'] {
+  --cp-ground: #000000;
+  --cp-surface-0: #070709;
+  --cp-surface-1: #0b0c0f;
+  --cp-surface-2: #101116;
+  --cp-surface-3: #14151c;
+  --cp-surface-4: #1d1f29;
+  --cp-surface-5: #272a36;
+  --cp-surface-cited: #161b29;
+
+  --cp-border: #242733;
+  --cp-border-subtle: #1a1c26;
+  --cp-border-faint: #12141c;
+  --cp-border-strong: #3d4254;
+
+  --cp-text-1: #f4f6fa;
+  --cp-text-2: #c7ccd6;
+  --cp-text-muted: #98a0b0;
+  --cp-text-on-accent: #05080f;
+
+  --cp-accent: #3d9eff;
+  --cp-accent-hover: #66b4ff;
+  --cp-accent-2: #b3e619;
+  --cp-info: #00d4c8;
+  --cp-link-hover: #4ae6dd;
+  --cp-cite-bg: #082226;
+  --cp-cite-border: #174c54;
+
+  --cp-danger: #ff4d6a;
+  --cp-danger-bg: #3b111a;
+  --cp-danger-border: #611e2d;
+  --cp-success: #19d673;
+  --cp-success-bg: #0b331e;
+  --cp-warning: #ffa01a;
+
+  --cp-platform-youtube: #ff4d6a;
+  --cp-platform-reddit: #ff7a24;
+  --cp-platform-instagram: #f745a8;
+  --cp-platform-tiktok: #00d4c8;
+  --cp-platform-twitch: #b86eff;
+
+  --cp-section-summary: #b86eff;
+  --cp-section-provider: #00d4c8;
+  --cp-section-alerts: #ff4d6a;
+  --cp-section-links: #3d9eff;
+  --cp-section-chat: #859cff;
+  --cp-section-plans: #ffa01a;
+  --cp-section-tags: #f745a8;
+  --cp-section-rules: #b3e619;
+  --cp-section-stats: #f5ca18;
+
+  --cp-font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+
+  --cp-radius-xs: 1px;
+  --cp-radius-sm: 2px;
+  --cp-radius-md: 3px;
+  --cp-radius-lg: 4px;
+
+  --cp-layout-pad: 4px;
+  --cp-panel-gap: 4px;
+  --cp-panel-radius: 2px;
+  --cp-panel-ring-mix: 10%;
+  --cp-header-wash-mix: 8%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-info));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 42%, transparent);
+}

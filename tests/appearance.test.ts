@@ -18,8 +18,10 @@ describe('appearance settings', () => {
   it('every theme id is styled: night by tokens.css, the rest by an imported themes/<id>.css', () => {
     expect(read('tokens.css')).toContain(`[data-theme='${DEFAULT_APPEARANCE_SETTINGS.theme}']`);
     const index = read('index.css');
+    const pair = read('pair.css');
     for (const id of BUILT_IN_THEME_IDS.filter((t) => t !== DEFAULT_APPEARANCE_SETTINGS.theme)) {
       expect(index).toContain(`@import './themes/${id}.css';`);
+      expect(pair).toContain(`@import './themes/${id}.css';`);
       expect(read(`themes/${id}.css`)).toContain(`[data-theme='${id}'] {`);
     }
   });
