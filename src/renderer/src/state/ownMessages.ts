@@ -72,9 +72,10 @@ export function deleteMessage(m: ArchiveMessage): void {
 }
 
 /**
- * Marks `m` deleted optimistically and deletes it on Discord; rolls back and alerts if Discord refuses.
+ * Marks `m` deleted optimistically and deletes it on Discord; rolls back on error (and alerts when `notify` is true).
  */
-export async function confirmDelete(m: ArchiveMessage): Promise<void> {
+export async function confirmDelete(m: ArchiveMessage, opts: { notify?: boolean } = {}): Promise<void> {
+  const { notify = true } = opts;
   const op = optimisticRows.beginDelete(m.channelId, m.id, Date.now());
   if (draft()?.message.id === m.id) setDraft(null);
   if (deleting()?.id === m.id) setDeleting(null);
@@ -82,7 +83,7 @@ export async function confirmDelete(m: ArchiveMessage): Promise<void> {
     await api.discord.deleteMessage({ channelId: m.channelId, messageId: m.id });
     optimisticRows.settleDelete(m.id, op);
   } catch (err) {
-    if (optimisticRows.rollbackDelete(m.id, op)) failureNotice("Couldn't delete the message")(err);
+    if (optimisticRows.rollbackDelete(m.id, op) && notify) failureNotice("Couldn't delete the message")(err);
     throw err;
   }
 }
@@ -128,7 +129,11 @@ export async function saveEdit(): Promise<void> {
     optimisticRows.settleEdit(m.id, op);
   } catch (err) {
     if (optimisticRows.rollbackEdit(m.id, op)) {
-      if (draft() === null) setDraft({ message: m, text: d.text, session: ++sessions, error: errorText(err) });
+      const stillShown = draft() === null
+        && archiveChannelId() === m.channelId
+        && chatSource() === 'archive'
+        && archiveState.items.some((x) => x.id === m.id);
+      if (stillShown) setDraft({ message: m, text: d.text, session: ++sessions, error: errorText(err) });
       else failureNotice("Couldn't edit the message")(err);
     }
     throw err;

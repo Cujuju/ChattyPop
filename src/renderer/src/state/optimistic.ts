@@ -1,4 +1,4 @@
-// Optimistic overlays for owner interactions (reactions, edits, deletes, poll votes) until the archive refresh lands.
+// Optimistic overlays for owner interactions (reactions, edits, deletes, poll votes) until a subsequent archive read confirms them.
 import { createSignal } from 'solid-js';
 import type { ArchiveEmoji, ArchiveMessage } from '@shared/contract';
 import { normalizeUnicodeReaction } from '@shared/discord';
@@ -7,38 +7,29 @@ import type { ArchivePoll } from '@shared/polls';
 /** Canonical key matching custom emoji by id and Unicode emoji by normalized sequence. */
 export const reactionKey = (emoji: ArchiveEmoji): string => (emoji.id ? emoji.id : normalizeUnicodeReaction(emoji.name));
 
-interface OptimisticReaction {
+interface SettledState {
   channelId: string;
+  op: number;
+  /** Read sequence active when the RPC resolved; a read started strictly after this supersedes the overlay. */
+  settledAt: number | null;
+}
+
+interface OptimisticReaction extends SettledState {
   emoji: ArchiveEmoji;
   desiredMe: boolean;
-  op: number;
-  settled: boolean;
-  settledRow: ArchiveMessage | null;
 }
 
-interface OptimisticEdit {
-  channelId: string;
+interface OptimisticEdit extends SettledState {
   content: string;
   editedTs: number;
-  op: number;
-  settled: boolean;
-  settledRow: ArchiveMessage | null;
 }
 
-interface OptimisticDelete {
-  channelId: string;
+interface OptimisticDelete extends SettledState {
   deletedAt: number;
-  op: number;
-  settled: boolean;
-  settledRow: ArchiveMessage | null;
 }
 
-interface OptimisticPoll {
-  channelId: string;
+interface OptimisticPoll extends SettledState {
   answerIds: ReadonlySet<number>;
-  op: number;
-  settled: boolean;
-  settledRow: ArchiveMessage | null;
 }
 
 const archivedHasReactionMe = (row: ArchiveMessage, key: string): boolean =>
@@ -87,6 +78,7 @@ export function createOptimisticRows() {
   const [version, setVersion] = createSignal(0);
   const bump = (): void => void setVersion((n) => n + 1);
   let nextOp = 0;
+  let readSeq = 0;
   let lastArchived = new Map<string, ArchiveMessage>();
   let loadedChannelId: string | null = null;
 
@@ -97,6 +89,9 @@ export function createOptimisticRows() {
 
   const hasAny = (): boolean => reactions.size > 0 || edits.size > 0 || deletes.size > 0 || polls.size > 0;
 
+  /** Allocates a monotonic sequence number before starting an archive read. */
+  const startRead = (): number => ++readSeq;
+
   function beginReaction(channelId: string, messageId: string, emoji: ArchiveEmoji, desiredMe: boolean): number {
     const op = ++nextOp;
     const key = reactionKey(emoji);
@@ -105,7 +100,7 @@ export function createOptimisticRows() {
       perMessage = new Map();
       reactions.set(messageId, perMessage);
     }
-    perMessage.set(key, { channelId, emoji, desiredMe, op, settled: false, settledRow: null });
+    perMessage.set(key, { channelId, emoji, desiredMe, op, settledAt: null });
     bump();
     return op;
   }
@@ -122,8 +117,7 @@ export function createOptimisticRows() {
       bump();
       return;
     }
-    entry.settled = true;
-    entry.settledRow = row;
+    entry.settledAt = readSeq;
   }
 
   function rollbackReaction(messageId: string, emoji: ArchiveEmoji, op: number): boolean {
@@ -139,7 +133,7 @@ export function createOptimisticRows() {
 
   function beginEdit(channelId: string, messageId: string, content: string, editedTs: number): number {
     const op = ++nextOp;
-    edits.set(messageId, { channelId, content, editedTs, op, settled: false, settledRow: null });
+    edits.set(messageId, { channelId, content, editedTs, op, settledAt: null });
     bump();
     return op;
   }
@@ -148,13 +142,12 @@ export function createOptimisticRows() {
     const entry = edits.get(messageId);
     if (!entry || entry.op !== op) return;
     const row = lastArchived.get(messageId) ?? null;
-    if ((row && row.content === entry.content) || (!row && loadedChannelId !== null && loadedChannelId !== entry.channelId)) {
+    if ((row && (row.content === entry.content || row.content === entry.content.trim())) || (!row && loadedChannelId !== null && loadedChannelId !== entry.channelId)) {
       edits.delete(messageId);
       bump();
       return;
     }
-    entry.settled = true;
-    entry.settledRow = row;
+    entry.settledAt = readSeq;
   }
 
   function rollbackEdit(messageId: string, op: number): boolean {
@@ -167,7 +160,7 @@ export function createOptimisticRows() {
 
   function beginDelete(channelId: string, messageId: string, deletedAt: number): number {
     const op = ++nextOp;
-    deletes.set(messageId, { channelId, deletedAt, op, settled: false, settledRow: null });
+    deletes.set(messageId, { channelId, deletedAt, op, settledAt: null });
     bump();
     return op;
   }
@@ -181,8 +174,7 @@ export function createOptimisticRows() {
       bump();
       return;
     }
-    entry.settled = true;
-    entry.settledRow = row;
+    entry.settledAt = readSeq;
   }
 
   function rollbackDelete(messageId: string, op: number): boolean {
@@ -195,7 +187,7 @@ export function createOptimisticRows() {
 
   function beginPollVote(channelId: string, messageId: string, answerIds: readonly number[]): number {
     const op = ++nextOp;
-    polls.set(messageId, { channelId, answerIds: new Set(answerIds), op, settled: false, settledRow: null });
+    polls.set(messageId, { channelId, answerIds: new Set(answerIds), op, settledAt: null });
     bump();
     return op;
   }
@@ -209,8 +201,7 @@ export function createOptimisticRows() {
       bump();
       return;
     }
-    entry.settled = true;
-    entry.settledRow = row;
+    entry.settledAt = readSeq;
   }
 
   function rollbackPollVote(messageId: string, op: number): boolean {
@@ -221,29 +212,53 @@ export function createOptimisticRows() {
     return true;
   }
 
-  function shouldDropSettled(
-    entry: { channelId: string; settled: boolean; settledRow: ArchiveMessage | null },
-    row: ArchiveMessage | undefined,
-    matches: (r: ArchiveMessage) => boolean,
-  ): boolean {
-    if (!entry.settled) return false;
-    if (!row) return entry.settledRow !== null || (loadedChannelId !== null && loadedChannelId !== entry.channelId);
-    return row !== entry.settledRow || matches(row);
+  const confirmedBy = (entry: SettledState, seq: number): boolean => entry.settledAt !== null && seq > entry.settledAt;
+
+  /** Drops settled overlays for `ids` when a read started strictly after settle has applied. */
+  function confirm(ids: readonly string[], seq: number): void {
+    if (!hasAny() || !ids.length) return;
+    let changed = false;
+    for (const id of ids) {
+      const perMessage = reactions.get(id);
+      if (perMessage) {
+        for (const [key, entry] of perMessage) {
+          if (confirmedBy(entry, seq)) {
+            perMessage.delete(key);
+            changed = true;
+          }
+        }
+        if (!perMessage.size) reactions.delete(id);
+      }
+      const edit = edits.get(id);
+      if (edit && confirmedBy(edit, seq)) {
+        edits.delete(id);
+        changed = true;
+      }
+      const del = deletes.get(id);
+      if (del && confirmedBy(del, seq)) {
+        deletes.delete(id);
+        changed = true;
+      }
+      const poll = polls.get(id);
+      if (poll && confirmedBy(poll, seq)) {
+        polls.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) bump();
   }
 
-  /** Drops settled overlays once a newer archived snapshot replaces the row or the window moves away. */
-  function reconcile(rows: readonly ArchiveMessage[]): void {
-    const byId = new Map<string, ArchiveMessage>();
-    for (const row of rows) byId.set(row.id, row);
-    lastArchived = byId;
-    loadedChannelId = rows[0]?.channelId ?? null;
+  /** Drops settled overlays confirmed by a window reload or left behind on another channel. */
+  function confirmChannel(channelId: string | null, loadedIds: readonly string[], seq: number): void {
+    loadedChannelId = channelId;
     if (!hasAny()) return;
-
+    const loaded = new Set(loadedIds);
+    const drop = (messageId: string, entry: SettledState): boolean =>
+      entry.settledAt !== null && (channelId === null || entry.channelId !== channelId || !loaded.has(messageId) || seq > entry.settledAt);
     let changed = false;
     for (const [messageId, perMessage] of reactions) {
-      const row = byId.get(messageId);
       for (const [key, entry] of perMessage) {
-        if (shouldDropSettled(entry, row, (r) => archivedHasReactionMe(r, key) === entry.desiredMe)) {
+        if (drop(messageId, entry)) {
           perMessage.delete(key);
           changed = true;
         }
@@ -251,24 +266,32 @@ export function createOptimisticRows() {
       if (!perMessage.size) reactions.delete(messageId);
     }
     for (const [messageId, entry] of edits) {
-      if (shouldDropSettled(entry, byId.get(messageId), (r) => r.content === entry.content)) {
+      if (drop(messageId, entry)) {
         edits.delete(messageId);
         changed = true;
       }
     }
     for (const [messageId, entry] of deletes) {
-      if (shouldDropSettled(entry, byId.get(messageId), (r) => r.deletedAt !== null)) {
+      if (drop(messageId, entry)) {
         deletes.delete(messageId);
         changed = true;
       }
     }
     for (const [messageId, entry] of polls) {
-      if (shouldDropSettled(entry, byId.get(messageId), (r) => !r.poll || pollMatchesVote(r.poll, entry.answerIds))) {
+      if (drop(messageId, entry)) {
         polls.delete(messageId);
         changed = true;
       }
     }
     if (changed) bump();
+  }
+
+  /** Keeps a lookup of currently loaded archived proxies so gateway-beats-RPC settles drop immediately. */
+  function syncArchived(rows: readonly ArchiveMessage[]): void {
+    const byId = new Map<string, ArchiveMessage>();
+    for (const row of rows) byId.set(row.id, row);
+    lastArchived = byId;
+    if (rows[0]) loadedChannelId = rows[0].channelId;
   }
 
   function apply(rows: readonly ArchiveMessage[]): ArchiveMessage[] {
@@ -322,6 +345,7 @@ export function createOptimisticRows() {
   }
 
   return {
+    startRead,
     beginReaction,
     settleReaction,
     rollbackReaction,
@@ -334,7 +358,9 @@ export function createOptimisticRows() {
     beginPollVote,
     settlePollVote,
     rollbackPollVote,
-    reconcile,
+    confirm,
+    confirmChannel,
+    syncArchived,
     apply,
     clear,
   };

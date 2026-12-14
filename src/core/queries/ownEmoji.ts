@@ -34,8 +34,8 @@ export function ownEmoji(db: Db, authorId: string, limit: number): UsedEmoji[] {
     .map((c) => c.emoji);
 }
 
-/** Newest messages read for the owner's reactions: anyone's, since the owner reacts to others' messages. */
-const SCANNED_FOR_REACTIONS_MAX = 20_000;
+/** Newest owner reactions read: recent habits, keeping the scan bounded however long the archive grows. */
+const RECENT_OWN_REACTIONS_MAX = 20_000;
 
 /** Ranks owner reactions by usage, then recency, limited to limit. Super reactions lack me and do not count. */
 export function ownReactions(db: Db, limit: number): ArchiveEmoji[] {
@@ -49,6 +49,6 @@ export function ownReactions(db: Db, limit: number): ArchiveEmoji[] {
              ORDER BY r.ts DESC LIMIT ?) r
        GROUP BY r.emoji_key ORDER BY uses DESC, last DESC LIMIT ?`,
     )
-    .all(SCANNED_FOR_REACTIONS_MAX, limit) as { emojiId: string | null; emojiName: string; animated: number }[];
+    .all(RECENT_OWN_REACTIONS_MAX, limit) as { emojiId: string | null; emojiName: string; animated: number }[];
   return rows.map((r) => ({ id: r.emojiId, name: r.emojiName, animated: r.animated === 1 }));
 }

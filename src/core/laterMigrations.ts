@@ -462,6 +462,7 @@ export function ownReactionsAndIndexes(db: Db): void {
     CREATE INDEX messages_author_ts ON messages(author_id, ts);
     CREATE INDEX channel_authors_author ON channel_authors(author_id, messages DESC, last_ts DESC);
     CREATE INDEX jev_judgments_subject_msg ON jev_judgments(subject, message_id, label, value);
+    DROP INDEX IF EXISTS jev_judgments_subject;
     CREATE TABLE own_reactions (
       message_id TEXT NOT NULL,
       channel_id TEXT NOT NULL,
@@ -486,8 +487,10 @@ export function ownReactionsAndIndexes(db: Db): void {
   ).iterate() as Iterable<{ id: string; channel_id: string; ts: number; raw_json: string | Buffer }>;
   const found: [string, string, string, string | null, string, number, number][] = [];
   for (const row of rows) {
-    // A damaged legacy payload reads as none.
-    const reactions = parseRawJson<{ reactions?: unknown }>(row.raw_json)?.reactions;
+    // Skip JSON.parse for decompressed payloads without owner reactions; damaged payloads read as none.
+    const text = rawJsonText(row.raw_json);
+    if (!text || !text.includes('"reactions"') || !text.includes('"me"')) continue;
+    const reactions = parseRawJson<{ reactions?: unknown }>(text)?.reactions;
     if (!Array.isArray(reactions)) continue;
     for (const r of reactions as { me?: unknown; emoji?: { id?: unknown; name?: unknown; animated?: unknown } }[]) {
       if (r?.me !== true || !r.emoji || typeof r.emoji.name !== 'string') continue;

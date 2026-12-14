@@ -1,24 +1,21 @@
-// Discord's Delete Message dialog: asks, with the message as the log draws it (author, time, text, files), and stays
-// open with Discord's reason when the delete fails.
-import { For, Show, createEffect, on } from 'solid-js';
+// Discord's Delete Message dialog: asks, with the message as the log draws it (author, time, text, files). Confirming
+// closes the dialog and marks the message deleted immediately; a Discord failure rolls back and alerts via notice.
+import { For, Show } from 'solid-js';
 import { avatarUrl } from '@shared/media';
 import { AuthorName } from '@/panels/chat/AuthorName';
 import { closeDeleteDialog, confirmDelete, deletingMessage } from '@/state/ownMessages';
 import { today } from '@/state/clock';
 import { look } from '@/theme/look';
-import { createAction } from '@/ui/action';
 import { messageTime } from '@/ui/format';
 import { Markdown, MentionPlace } from '@/ui/Markdown';
 import { ModalDialog } from '@/ui/ModalDialog';
 import styles from './DeleteMessageDialog.module.css';
 
 export function DeleteMessageDialog() {
-  const action = createAction();
-  createEffect(on(deletingMessage, () => action.cancel()));
-  const submit = async (): Promise<void> => {
+  const submit = (): void => {
     const m = deletingMessage();
-    if (!m || action.busy()) return;
-    if (await action.run(() => confirmDelete(m).then(() => true))) closeDeleteDialog();
+    if (!m) return;
+    void confirmDelete(m).catch(() => undefined);
   };
 
   return (
@@ -62,26 +59,19 @@ export function DeleteMessageDialog() {
           </article>
         )}
       </Show>
-      <Show when={action.error()}>
-        {(text) => (
-          <p class="cp-error" role="alert">
-            {text()}
-          </p>
-        )}
-      </Show>
       <form
         class="cp-actions"
         method="dialog"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         <button type="button" class="cp-button" onClick={closeDeleteDialog}>
           Cancel
         </button>
-        <button type="submit" class="cp-danger" disabled={action.busy()} autofocus>
-          {action.busy() ? 'Deleting…' : 'Delete'}
+        <button type="submit" class="cp-danger" autofocus>
+          Delete
         </button>
       </form>
     </ModalDialog>

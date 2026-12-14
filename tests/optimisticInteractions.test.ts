@@ -108,7 +108,7 @@ const own = (await import(ownMod)) as {
   editError(): string | null;
   deleteMessage(m: ArchiveMessage): void;
   deletingMessage(): ArchiveMessage | null;
-  confirmDelete(m: ArchiveMessage): Promise<void>;
+  confirmDelete(m: ArchiveMessage, opts?: { notify?: boolean }): Promise<void>;
   cancelEdit(): void;
 };
 const polls = (await import(pollsMod)) as {
@@ -223,9 +223,23 @@ describe('optimistic interactions', () => {
     await vi.waitFor(() => expect(env.notices).toHaveLength(1));
     expect(item('100').reactions).toEqual([]);
     expect(env.notices[0]!.title).toBe("Couldn't add the reaction");
+
+    // Settled reaction is cleared on reread so a later external REMOVE_ALL or removal on another device is visible.
+    const addAgain = deferred();
+    env.react.mockReturnValueOnce(addAgain.promise);
+    reactions.react(item('100'), THUMBS_UP, true);
+    addAgain.resolve();
+    await vi.waitFor(() => expect(env.react).toHaveBeenCalledTimes(4));
+    env.rows = env.rows.map((m) => (m.id === '100' ? { ...m, reactions: [{ emoji: THUMBS_UP, count: 1, me: true }] } : m));
+    await emit({ type: 'archive-changed', changes: { [CHANNEL]: ['reactions'] }, insertOnlyChannelIds: [], messageIds: { [CHANNEL]: ['100'] } });
+    expect(item('100').reactions).toEqual([{ emoji: THUMBS_UP, count: 1, me: true }]);
+    // Later mod REMOVE_ALL removes 👍: settled overlay must not mask the archive update.
+    env.rows = env.rows.map((m) => (m.id === '100' ? { ...m, reactions: [] } : m));
+    await emit({ type: 'archive-changed', changes: { [CHANNEL]: ['reactions'] }, insertOnlyChannelIds: [], messageIds: { [CHANNEL]: ['100'] } });
+    expect(item('100').reactions).toEqual([]);
   });
 
-  it('closes the inline editor and updates text immediately, reconciling on refresh and restoring draft on error', async () => {
+  it('closes the inline editor and updates text immediately, clears after reread for later external edits, and handles error recovery', async () => {
     const ok = deferred();
     env.edit.mockReturnValueOnce(ok.promise);
     own.startEdit(item('100'));
@@ -235,13 +249,26 @@ describe('optimistic interactions', () => {
     expect(item('100').content).toBe('edited live');
     expect(item('100').editedTs).not.toBeNull();
 
+    // A stale reread already in flight before settle must not drop the settled overlay early.
+    const staleReread = deferred<ArchiveMessage[]>();
+    env.reread.mockReturnValueOnce(staleReread.promise);
+    const staleRefresh = emit({ type: 'archive-changed', changes: { [CHANNEL]: ['edits'] }, insertOnlyChannelIds: [], messageIds: { [CHANNEL]: ['100'] } });
+    await vi.waitFor(() => expect(env.reread).toHaveBeenCalledTimes(1));
     ok.resolve();
     await saving;
+    staleReread.resolve([msg('100', { content: 'msg 100' })]);
+    await staleRefresh;
+    expect(item('100').content).toBe('edited live');
+
+    // A reread started after settle confirms and drops the overlay; a subsequent edit from phone shows immediately.
     env.rows = env.rows.map((m) => (m.id === '100' ? { ...m, content: 'edited live', editedTs: 999 } : m));
     await emit({ type: 'archive-changed', changes: { [CHANNEL]: ['edits'] }, insertOnlyChannelIds: [], messageIds: { [CHANNEL]: ['100'] } });
     expect(item('100')).toMatchObject({ content: 'edited live', editedTs: 999 });
+    env.rows = env.rows.map((m) => (m.id === '100' ? { ...m, content: 'from phone', editedTs: 1001 } : m));
+    await emit({ type: 'archive-changed', changes: { [CHANNEL]: ['edits'] }, insertOnlyChannelIds: [], messageIds: { [CHANNEL]: ['100'] } });
+    expect(item('100')).toMatchObject({ content: 'from phone', editedTs: 1001 });
 
-    // Error restores draft and inline error when no newer edit opened.
+    // Error restores draft and inline error when no newer edit opened and message is still shown.
     const fail1 = deferred();
     env.edit.mockReturnValueOnce(fail1.promise);
     own.startEdit(item('100'));
@@ -251,7 +278,7 @@ describe('optimistic interactions', () => {
     expect(item('100').content).toBe('broken edit');
     fail1.reject(new Error('Discord refused edit'));
     await expect(failed1).rejects.toThrow('Discord refused edit');
-    expect(item('100').content).toBe('edited live');
+    expect(item('100').content).toBe('from phone');
     expect(own.editingId()).toBe('100');
     expect(own.editText()).toBe('broken edit');
     expect(own.editError()).toContain('Discord refused edit');
@@ -266,11 +293,28 @@ describe('optimistic interactions', () => {
     fail2.reject(new Error('Rate limited'));
     await expect(failed2).rejects.toThrow('Rate limited');
     expect(own.editingId()).toBe('102');
-    expect(item('100').content).toBe('edited live');
+    expect(item('100').content).toBe('from phone');
+    expect(env.notices.at(-1)?.title).toBe("Couldn't edit the message");
+
+    // Switching away from the channel before an edit fails alerts via notice instead of restoring an off-screen draft.
+    own.cancelEdit();
+    const fail3 = deferred();
+    env.edit.mockReturnValueOnce(fail3.promise);
+    own.startEdit(item('100'));
+    own.setEditText('edit before switch');
+    const failed3 = own.saveEdit();
+    const otherChannel = '200000000000000002';
+    env.rows = [{ ...msg('200'), channelId: otherChannel }];
+    await archive.openArchive(otherChannel);
+    const noticesBefore = env.notices.length;
+    fail3.reject(new Error('Channel gone'));
+    await expect(failed3).rejects.toThrow('Channel gone');
+    expect(own.editingId()).toBeNull();
+    expect(env.notices).toHaveLength(noticesBefore + 1);
     expect(env.notices.at(-1)?.title).toBe("Couldn't edit the message");
   });
 
-  it('marks deleted optimistically on confirm and rolls back on failure', async () => {
+  it('marks deleted optimistically on confirm, rolls back on failure, and respects notify: false', async () => {
     const fail = deferred();
     env.deleteMessage.mockReturnValueOnce(fail.promise);
     own.deleteMessage(item('102'));
@@ -282,9 +326,20 @@ describe('optimistic interactions', () => {
     await expect(deleting).rejects.toThrow('Unknown message');
     expect(item('102').deletedAt).toBeNull();
     expect(env.notices.at(-1)?.title).toBe("Couldn't delete the message");
+
+    // Attachment-deletion path passes notify: false so the dialog keeps its single inline error.
+    const noticesBefore = env.notices.length;
+    const failQuiet = deferred();
+    env.deleteMessage.mockReturnValueOnce(failQuiet.promise);
+    const quiet = own.confirmDelete(item('102'), { notify: false });
+    expect(item('102').deletedAt).not.toBeNull();
+    failQuiet.reject(new Error('Forbidden'));
+    await expect(quiet).rejects.toThrow('Forbidden');
+    expect(item('102').deletedAt).toBeNull();
+    expect(env.notices).toHaveLength(noticesBefore);
   });
 
-  it('applies poll votes optimistically, reconciles on archive refresh, and rolls back on failure', async () => {
+  it('applies poll votes optimistically, clears after reread for later external updates, and rolls back on failure', async () => {
     const pollMsg = msg('103', {
       poll: {
         question: 'Lunch?',
@@ -320,13 +375,24 @@ describe('optimistic interactions', () => {
     await emit({ type: 'archive-changed', changes: { [CHANNEL]: ['polls'] }, insertOnlyChannelIds: [], messageIds: { [CHANNEL]: ['103'] } });
     expect(item('103').poll!.answers.map((a) => [a.id, a.votes, a.mine])).toEqual([[1, 3, true], [2, 1, false]]);
 
+    // Removing the vote on another device updates immediately (settled overlay was dropped by the reread above).
+    env.rows = env.rows.map((m) => (m.id === '103' ? {
+      ...m,
+      poll: {
+        ...m.poll!,
+        answers: m.poll!.answers.map((a) => (a.id === 1 ? { ...a, votes: 2, mine: false } : a)),
+      },
+    } : m));
+    await emit({ type: 'archive-changed', changes: { [CHANNEL]: ['polls'] }, insertOnlyChannelIds: [], messageIds: { [CHANNEL]: ['103'] } });
+    expect(item('103').poll!.answers.map((a) => [a.id, a.votes, a.mine])).toEqual([[1, 2, false], [2, 1, false]]);
+
     const fail = deferred();
     env.votePoll.mockReturnValueOnce(fail.promise);
     const failing = polls.votePoll(item('103'), [2]);
     expect(item('103').poll!.answers.map((a) => [a.id, a.votes, a.mine])).toEqual([[1, 2, false], [2, 2, true]]);
     fail.reject(new Error('Poll closed'));
     await expect(failing).rejects.toThrow('Poll closed');
-    expect(item('103').poll!.answers.map((a) => [a.id, a.votes, a.mine])).toEqual([[1, 3, true], [2, 1, false]]);
+    expect(item('103').poll!.answers.map((a) => [a.id, a.votes, a.mine])).toEqual([[1, 2, false], [2, 1, false]]);
   });
 });
 
