@@ -29,12 +29,12 @@ const parseSnapshot = (ref: unknown): ReplySnapshot | null => {
  * Reply lines for a page: the archive's copy of each replied-to message when we have it (current name and text),
  * else the snapshot Discord embedded in the reply. Sources privacy mode hides get no line (VISIBLE_REPLY_SOURCE_SQL).
  */
-export function repliesFor(db: Db, refs: { replyToId: string; refJson?: string | null; ref?: unknown }[]): Map<string, ArchiveReply> {
+export function repliesFor(db: Db, refs: { replyToId: string; ref: unknown }[]): Map<string, ArchiveReply> {
   const out = new Map<string, ArchiveReply>();
   if (!refs.length) return out;
   const visible = db.prepare(`SELECT ${VISIBLE_REPLY_SOURCE_SQL}`).pluck();
   const snapshots = new Map<string, ReplySnapshot | null>();
-  for (const r of refs) if (!snapshots.get(r.replyToId)) snapshots.set(r.replyToId, parseSnapshot(r.ref !== undefined ? r.ref : r.refJson));
+  for (const r of refs) if (!snapshots.get(r.replyToId)) snapshots.set(r.replyToId, parseSnapshot(r.ref));
   const ids = [...snapshots].flatMap(([id, s]) => (visible.get({ id, channel: s?.channel_id ?? '', text: s?.content ?? '' }) === 1 ? [id] : []));
   if (!ids.length) return out;
   const rows = db

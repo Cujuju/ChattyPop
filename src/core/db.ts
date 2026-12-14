@@ -11,7 +11,7 @@ export { readStatus } from './archiveStatus';
 
 /** PRAGMA auto_vacuum value for INCREMENTAL. */
 const AUTO_VACUUM_INCREMENTAL = 2;
-/** Wait out transient reader or checkpoint locks instead of failing immediately with SQLITE_BUSY. */
+/** Wait out transient reader or checkpoint locks explicitly, independent of driver defaults. */
 const DB_BUSY_TIMEOUT_MS = 5_000;
 /** WAL mode is crash-safe against application crashes with NORMAL sync while avoiding a per-commit fsync. */
 const WAL_SYNCHRONOUS_MODE = 'NORMAL';
@@ -88,11 +88,18 @@ const keyLiteral = (key: string): string => {
  * rekey (the WAL restore failed): read the result from encryptedOnDisk, not from the throw.
  */
 export function rekey(db: Db, key: string | null): void {
-  db.pragma('journal_mode = DELETE');
-  db.pragma(`rekey = '${key === null ? '' : keyLiteral(key)}'`);
-  configureArchiveConnections(db, key);
-  db.pragma('journal_mode = WAL');
-  db.pragma(`synchronous = ${WAL_SYNCHRONOUS_MODE}`);
+  // DELETE-mode rekey rewrites every page: keep FULL sync until WAL is restored.
+  db.pragma('synchronous = FULL');
+  try {
+    db.pragma('journal_mode = DELETE');
+    db.pragma(`rekey = '${key === null ? '' : keyLiteral(key)}'`);
+    configureArchiveConnections(db, key);
+    db.pragma('journal_mode = WAL');
+  } finally {
+    if (String(db.pragma('journal_mode', { simple: true })).toLowerCase() === 'wal') {
+      db.pragma(`synchronous = ${WAL_SYNCHRONOUS_MODE}`);
+    }
+  }
 }
 
 /** SQLite's result code for a file that doesn't read as a database: encrypted, when read without its key. */

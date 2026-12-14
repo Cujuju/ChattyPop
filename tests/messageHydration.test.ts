@@ -288,13 +288,16 @@ describe('single-parse message hydration parity', () => {
     const msgs = Array.from({ length: 120 }, (_, i) => rawMessage(CH_A, T0 + i * 1000, `msg ${i}`, { author: ALICE }));
     archive.ingestMessages(msgs, ARRIVAL.gateway);
 
-    // Single page (<= 100): resolves on the microtask queue without a setImmediate turn.
+    // Single page (<= 100): resolves on the microtask queue without a setImmediate turn, and honors cancellation before/during decoration.
     const single: MessageSnapshot = messagePageSnapshot(db, { channelId: CH_A, limit: 100 });
     let immediateRan = false;
     setImmediate(() => { immediateRan = true; });
     const decoratedSingle = await decorateMessagesAsync(single, () => true);
     expect(immediateRan).toBe(false);
     expect(decoratedSingle).toEqual(decorateMessages(single));
+    expect(await decorateMessagesAsync(single, () => false)).toEqual([]);
+    let singleChecks = 0;
+    expect(await decorateMessagesAsync(single, () => ++singleChecks === 1)).toEqual([]);
 
     // Multi-page (> 100): yields via setImmediate and stops cleanly when current() becomes false.
     const multi: MessageSnapshot = messagePageSnapshot(db, { channelId: CH_A, limit: 120 });
@@ -309,17 +312,39 @@ describe('single-parse message hydration parity', () => {
     expect(aborted).toEqual([]);
   });
 
-  it('configures WAL synchronous=NORMAL and busy_timeout=5000 on openDb and restores after rekey', () => {
+  it('configures WAL synchronous=NORMAL on openDb, switches to FULL during DELETE-mode rekey, and restores NORMAL on WAL', () => {
     const path = join(tempDir(), 'pragmas.db');
     const conn = openDb(path);
     try {
       expect(conn.pragma('journal_mode', { simple: true })).toBe('wal');
       expect(conn.pragma('synchronous', { simple: true })).toBe(1); // NORMAL
       expect(conn.pragma('busy_timeout', { simple: true })).toBe(5000);
+
+      // Verify synchronous is FULL (2) at the exact moment rekey executes in DELETE journal mode.
+      const origPragma = conn.pragma.bind(conn);
+      let syncDuringRekey: unknown;
+      conn.pragma = ((sql: string, opts?: Parameters<typeof origPragma>[1]) => {
+        if (sql.startsWith('rekey')) syncDuringRekey = origPragma('synchronous', { simple: true });
+        return origPragma(sql, opts);
+      }) as typeof conn.pragma;
       rekey(conn, 'test_key_pragmas');
+      conn.pragma = origPragma;
+
+      expect(syncDuringRekey).toBe(2); // FULL during DELETE-mode rekey
       expect(conn.pragma('journal_mode', { simple: true })).toBe('wal');
       expect(conn.pragma('synchronous', { simple: true })).toBe(1); // NORMAL restored after WAL switch
-      expect(conn.pragma('busy_timeout', { simple: true })).toBe(5000);
+
+      // If WAL restore fails during rekey, synchronous stays FULL while still in DELETE journal mode.
+      let rekeyed = false;
+      conn.pragma = ((sql: string, opts?: Parameters<typeof origPragma>[1]) => {
+        if (sql.startsWith('rekey')) rekeyed = true;
+        if (rekeyed && sql === 'journal_mode = WAL') throw new Error('disk I/O error');
+        return origPragma(sql, opts);
+      }) as typeof conn.pragma;
+      expect(() => rekey(conn, null)).toThrow('disk I/O error');
+      conn.pragma = origPragma;
+      expect(conn.pragma('journal_mode', { simple: true })).toBe('delete');
+      expect(conn.pragma('synchronous', { simple: true })).toBe(2); // stays FULL in DELETE mode
     } finally {
       conn.close();
     }

@@ -28,7 +28,7 @@ interface Job extends ReadQuery {
   reject(error: unknown): void;
   cleanups: Set<() => void>;
 }
-interface Slot { process: ReadProcess; job?: Job; stopping: boolean; exited: Promise<void> }
+interface Slot { process: ReadProcess; job?: Job; lane?: ReadPriority; stopping: boolean; exited: Promise<void> }
 
 export class ArchiveReadPool {
   private readonly slots = new Set<Slot>();
@@ -98,7 +98,7 @@ export class ArchiveReadPool {
 
   private activeBackgroundSlots(): number {
     let count = 0;
-    for (const slot of this.slots) if (!slot.stopping && slot.job?.lane === 'background') count++;
+    for (const slot of this.slots) if (slot.lane === 'background') count++;
     return count;
   }
 
@@ -118,18 +118,8 @@ export class ArchiveReadPool {
     this.closed = true;
     clearTimeout(this.respawnTimer);
     this.respawnTimer = undefined;
-    const error = new Error('Archive reader is closed');
-    for (const queue of Object.values(this.queues)) for (const job of queue.splice(0)) this.fail(job, error);
-    this.queued.clear();
-    for (const slot of this.slots) {
-      if (slot.job) {
-        this.fail(slot.job, error);
-        slot.job = undefined;
-        this.stop(slot);
-      } else {
-        this.gracefulClose(slot);
-      }
-    }
+    this.cancel(new Error('Archive reader is closed'));
+    for (const slot of this.slots) this.gracefulClose(slot);
     await Promise.all([...this.slots].map((s) => s.exited));
   }
 
@@ -179,9 +169,10 @@ export class ArchiveReadPool {
       if (reply.kind === 'started' || reply.kind === 'closed' || slot.stopping || !slot.job) return;
       const job = slot.job;
       slot.job = undefined;
+      slot.lane = undefined;
       if (reply.kind === 'rows') job.resolve(reply.rows);
       else {
-        if (reply.fatal) this.stop(slot);
+        if (reply.fatal) { slot.lane = job.lane; this.stop(slot); }
         job.reject(Object.assign(new Error(reply.message), { code: reply.code }));
       }
       this.drain();
@@ -223,6 +214,7 @@ export class ArchiveReadPool {
       const job = this.dequeue(allowBackground);
       if (!job) return;
       slot.job = job;
+      slot.lane = job.lane;
       const failed = (error: Error | null): void => {
         if (error && slot!.job === job) { this.fail(job, error); slot!.job = undefined; this.stop(slot!); }
       };

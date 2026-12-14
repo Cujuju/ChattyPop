@@ -79,6 +79,40 @@ describe('archive read lane contracts', () => {
     await expect(queuedBg).resolves.toEqual([{ done: 'background-queued' }]);
   });
 
+  it('keeps the reserved interactive slot free while an aborted background helper is still exiting', async () => {
+    const abortA = new AbortController();
+    const bgA = read('bg-a', 'background', abortA.signal);
+    void read('bg-b', 'background');
+    // Spawn and finish an interactive read so the reserved 3rd slot sits idle.
+    const warmup = read('warmup', 'interactive');
+    const reserved = fixture.children[ARCHIVE_READ_POOL_SIZE - 1]!;
+    reserved.finish();
+    await expect(warmup).resolves.toEqual([{ done: 'warmup' }]);
+
+    const queuedBg = read('bg-queued', 'background');
+    // Delay close on slot A so it remains in the pool as stopping when drain() runs.
+    let finishExit!: () => void;
+    fixture.children[0]!.kill.mockImplementationOnce(() => {
+      finishExit = () => fixture.children[0]!.emit('close');
+      return true;
+    });
+    abortA.abort(new Error('abort bg-a'));
+    await expect(bgA).rejects.toBe(abortA.signal.reason);
+
+    // Queued background work must NOT take the idle reserved slot while slot A is exiting.
+    expect(reserved.sent).toHaveLength(1);
+    const interactive = read('urgent-interactive', 'interactive');
+    expect(reserved.sent.at(-1)!.sql).toBe('urgent-interactive');
+    reserved.finish();
+    await expect(interactive).resolves.toEqual([{ done: 'urgent-interactive' }]);
+
+    // Once slot A exits, background capacity opens and queued background work dispatches onto the idle warm helper.
+    finishExit();
+    expect(reserved.sent.at(-1)!.sql).toBe('bg-queued');
+    reserved.finish();
+    await expect(queuedBg).resolves.toEqual([{ done: 'bg-queued' }]);
+  });
+
   it('closes idle helpers gracefully on pool.close() while killing busy ones', async () => {
     const done = read('quick');
     fixture.children[0]!.finish();

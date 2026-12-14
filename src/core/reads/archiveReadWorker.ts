@@ -19,14 +19,17 @@ import { catchUpPage } from '../rules/catchUpRead';
 
 /** Page cache per warm read worker (16 MiB, negative PRAGMA cache_size is KiB). */
 const READ_WORKER_CACHE_KIB = 16_000;
-/** Wait out transient writer/checkpoint locks instead of failing with SQLITE_BUSY. */
+/** Wait out transient writer/checkpoint locks explicitly, independent of driver defaults. */
 const READ_WORKER_BUSY_TIMEOUT_MS = 5_000;
 /** Release file handles and WAL reader state once a worker sits idle. */
 export const READ_WORKER_IDLE_CLOSE_MS = 30_000;
 /** Cap cached ad-hoc/plugin prepared statements so dynamic SQL cannot grow memory without bound. */
 const MAX_CACHED_STATEMENTS = 128;
-/** SQLite error codes indicating the persistent handle should be reopened rather than reused. */
-const CONNECTION_ERROR_CODES = new Set(['SQLITE_NOTADB', 'SQLITE_CORRUPT', 'SQLITE_IOERR', 'SQLITE_CANTOPEN', 'SQLITE_READONLY_DBMOVED']);
+/** SQLite primary error code prefixes indicating the persistent handle should be reopened (covers extended codes like SQLITE_IOERR_SHMMAP). */
+const CONNECTION_ERROR_PREFIXES = ['SQLITE_NOTADB', 'SQLITE_CORRUPT', 'SQLITE_IOERR', 'SQLITE_CANTOPEN', 'SQLITE_READONLY_DBMOVED'] as const;
+
+const isConnectionError = (code: string | undefined): boolean =>
+  code !== undefined && CONNECTION_ERROR_PREFIXES.some((prefix) => code === prefix || code.startsWith(`${prefix}_`));
 
 const { path, key, idleCloseMs = READ_WORKER_IDLE_CLOSE_MS } = workerData as ReadConnection;
 let db: Database.Database | undefined;
@@ -139,7 +142,7 @@ parentPort!.on('message', async (message: ReadWorkerMessage) => {
     reply = { kind: 'rows', rows };
   } catch (error) {
     const e = error as Error & { code?: string };
-    if (e.code && CONNECTION_ERROR_CODES.has(e.code)) closeDb();
+    if (isConnectionError(e.code)) closeDb();
     reply = { kind: 'error', message: e.message, code: e.code };
   } finally {
     if (db?.open && db.inTransaction) {
