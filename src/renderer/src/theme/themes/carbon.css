@@ -35,11 +35,11 @@
 
   --cp-danger: #ff545c;
   --cp-danger-bg: #330f13;
-  --cp-danger-bg-hover: color-mix(in srgb, #751219 35%, transparent);
+  --cp-danger-bg-hover: color-mix(in srgb, #941720 18%, transparent);
   --cp-danger-border: #632127;
   --cp-success: #2ce65d;
   --cp-success-bg: #0b361a;
-  --cp-success-bg-hover: color-mix(in srgb, #127a39 35%, transparent);
+  --cp-success-bg-hover: color-mix(in srgb, #14853e 18%, transparent);
   --cp-warning: #ffa31a;
 
   --cp-platform-youtube: #ff545c;
