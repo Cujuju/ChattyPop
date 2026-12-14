@@ -14,6 +14,16 @@
 @import './themes/verdigris.css';
 @import './themes/byzantium.css';
 @import './themes/monolith.css';
+@import './themes/mahogany.css';
+@import './themes/garnet.css';
+@import './themes/lapis.css';
+@import './themes/lichen.css';
+@import './themes/tourmaline.css';
+@import './themes/obsidian.css';
+@import './themes/carbon.css';
+@import './themes/basalt.css';
+@import './themes/titanium.css';
+@import './themes/pewter.css';
 @import './themes/paper.css';
 @import './themes/daylight.css';
 /* Phone metrics after the themes: they re-scope size tokens on the phone surface. */

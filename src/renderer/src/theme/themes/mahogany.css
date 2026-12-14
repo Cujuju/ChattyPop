@@ -1,0 +1,83 @@
+/* Mahogany uses warm espresso-walnut, vivid emerald, polished brass and Atkinson Hyperlegible with plush framed cards and solid header tiles. */
+
+[data-theme='mahogany'] {
+  --cp-ground: #0a0705;
+  --cp-surface-0: #0f0b08;
+  --cp-surface-1: #140f0b;
+  --cp-surface-2: #1a130e;
+  --cp-surface-3: #211812;
+  --cp-surface-4: #2b2018;
+  --cp-surface-5: #37291f;
+  --cp-surface-cited: #201810;
+  --cp-mention-bg: color-mix(in srgb, var(--cp-mention) 6%, transparent);
+  --cp-mention-bg-menu: color-mix(in srgb, var(--cp-mention) 9%, transparent);
+  --cp-surface-active: color-mix(in srgb, var(--cp-text-1) 7%, transparent);
+
+  --cp-border: #34271e;
+  --cp-border-subtle: #281e17;
+  --cp-border-faint: #1e1611;
+  --cp-border-strong: #523e30;
+
+  --cp-text-1: #f4ede4;
+  --cp-text-2: #d4c6b8;
+  --cp-text-muted: #ad9c8a;
+  --cp-text-on-accent: #051209;
+
+  --cp-accent: #18db78;
+  --cp-accent-hover: #3ce890;
+  --cp-accent-2: #f2b824;
+  --cp-accent-wash: color-mix(in srgb, var(--cp-accent) 10%, transparent);
+  --cp-accent-wash-strong: color-mix(in srgb, var(--cp-accent) 16%, transparent);
+  --cp-info: #26b8f5;
+  --cp-link-hover: #5ecdf9;
+  --cp-cite-bg: #0c2330;
+  --cp-cite-border: #1e4d66;
+
+  --cp-danger: #ff5852;
+  --cp-danger-bg: #331010;
+  --cp-danger-bg-hover: color-mix(in srgb, #941717 18%, transparent);
+  --cp-danger-border: #632422;
+  --cp-success: #18db78;
+  --cp-success-bg: #0b3620;
+  --cp-success-bg-hover: color-mix(in srgb, #148548 18%, transparent);
+  --cp-warning: #f59f18;
+
+  --cp-platform-youtube: #ff5852;
+  --cp-platform-reddit: #ff8024;
+  --cp-platform-instagram: #f74da6;
+  --cp-platform-tiktok: #10d6ba;
+  --cp-platform-twitch: #be6eff;
+
+  --cp-section-summary: #be6eff;
+  --cp-section-provider: #10d6ba;
+  --cp-section-alerts: #ff5852;
+  --cp-section-links: #26b8f5;
+  --cp-section-chat: #75a3ff;
+  --cp-section-plans: #f59f18;
+  --cp-section-tags: #f74da6;
+  --cp-section-rules: #18db78;
+  --cp-section-stats: #f2c722;
+  --cp-section-tile-mix: 9%;
+
+  --cp-font-sans: 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif;
+  --cp-font-mono: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', Consolas, monospace;
+  --cp-leading-normal: 1.5;
+  --cp-tracking-title: 0.015em;
+
+  --cp-radius-sm: 4px;
+  --cp-radius-md: 6px;
+  --cp-radius-lg: 10px;
+
+  --cp-layout-pad: 8px;
+  --cp-panel-gap: 8px;
+  --cp-panel-radius: 10px;
+  --cp-panel-shadow: 0 4px 16px rgb(10 5 2 / 44%);
+  --cp-header-wash-mix: 10%;
+  --cp-header-wash-end-mix: 4%;
+  --cp-header-tile-mix: 100%;
+  --cp-toolbar-tile-mix: 100%;
+  --cp-header-icon-mix: 0%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 40%, transparent);
+}

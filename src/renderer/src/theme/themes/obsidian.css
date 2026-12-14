@@ -1,0 +1,82 @@
+/* Obsidian uses true OLED pitch-black, stark studio silver-white and IBM Plex in a flush zero-gap hairline grid. */
+
+[data-theme='obsidian'] {
+  --cp-ground: #000000;
+  --cp-surface-0: #060606;
+  --cp-surface-1: #0a0a0a;
+  --cp-surface-2: #101010;
+  --cp-surface-3: #141414;
+  --cp-surface-4: #1d1d1d;
+  --cp-surface-5: #282828;
+  --cp-surface-cited: #161616;
+  --cp-mention-bg: color-mix(in srgb, var(--cp-mention) 6%, transparent);
+  --cp-mention-bg-menu: color-mix(in srgb, var(--cp-mention) 10%, transparent);
+  --cp-surface-active: color-mix(in srgb, var(--cp-text-1) 8%, transparent);
+
+  --cp-border: #262626;
+  --cp-border-subtle: #1b1b1b;
+  --cp-border-faint: #121212;
+  --cp-border-strong: #424242;
+
+  --cp-text-1: #f5f5f5;
+  --cp-text-2: #cccccc;
+  --cp-text-muted: #9e9e9e;
+  --cp-text-on-accent: #050505;
+
+  --cp-accent: #efefef;
+  --cp-accent-hover: #ffffff;
+  --cp-accent-2: #b8b8b8;
+  --cp-accent-wash: color-mix(in srgb, var(--cp-accent) 10%, transparent);
+  --cp-accent-wash-strong: color-mix(in srgb, var(--cp-accent) 16%, transparent);
+  --cp-info: #38b6ff;
+  --cp-link-hover: #70ccff;
+  --cp-cite-bg: #0c2233;
+  --cp-cite-border: #214e70;
+
+  --cp-danger: #ff5257;
+  --cp-danger-bg: #330e11;
+  --cp-danger-bg-hover: color-mix(in srgb, #94171f 18%, transparent);
+  --cp-danger-border: #611f24;
+  --cp-success: #1edb73;
+  --cp-success-bg: #0a331d;
+  --cp-success-bg-hover: color-mix(in srgb, #128548 18%, transparent);
+  --cp-warning: #ffab1a;
+
+  --cp-platform-youtube: #ff5257;
+  --cp-platform-reddit: #ff7d24;
+  --cp-platform-instagram: #ff4fb0;
+  --cp-platform-tiktok: #14d6c8;
+  --cp-platform-twitch: #ba70ff;
+
+  --cp-section-summary: #ba70ff;
+  --cp-section-provider: #14d6c8;
+  --cp-section-alerts: #ff5257;
+  --cp-section-links: #38b6ff;
+  --cp-section-chat: #cfcfcf;
+  --cp-section-plans: #ffab1a;
+  --cp-section-tags: #ff4fb0;
+  --cp-section-rules: #1edb73;
+  --cp-section-stats: #f2cf1d;
+  --cp-section-tile-mix: 10%;
+
+  --cp-font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --cp-font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+  --cp-tracking-label: 0.14em;
+
+  --cp-radius-xs: 0px;
+  --cp-radius-sm: 1px;
+  --cp-radius-md: 2px;
+  --cp-radius-lg: 3px;
+
+  --cp-layout-pad: 0px;
+  --cp-panel-gap: 0px;
+  --cp-panel-divider-w: 1px;
+  --cp-panel-handle: var(--cp-border);
+  --cp-panel-radius: 0px;
+  --cp-header-band: var(--cp-surface-1);
+  --cp-header-wash-mix: 0%;
+  --cp-header-stripe-h: 0px;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-text-1), var(--cp-text-muted));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-text-1) 24%, transparent);
+}

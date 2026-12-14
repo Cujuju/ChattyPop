@@ -1,0 +1,80 @@
+/* Garnet uses deep oxblood burgundy velvet, vivid ruby-carmine, spun gold and IBM Plex with flat jewel-tinted header bands and a 2px top stripe. */
+
+[data-theme='garnet'] {
+  --cp-ground: #0b0407;
+  --cp-surface-0: #10070b;
+  --cp-surface-1: #160a0f;
+  --cp-surface-2: #1c0d14;
+  --cp-surface-3: #231119;
+  --cp-surface-4: #2e1621;
+  --cp-surface-5: #3b1d2b;
+  --cp-surface-cited: #23101a;
+  --cp-mention-bg: color-mix(in srgb, var(--cp-mention) 5%, transparent);
+  --cp-mention-bg-menu: color-mix(in srgb, var(--cp-mention) 8%, transparent);
+  --cp-surface-active: color-mix(in srgb, var(--cp-text-1) 7%, transparent);
+
+  --cp-border: #381b29;
+  --cp-border-subtle: #2b141f;
+  --cp-border-faint: #200f17;
+  --cp-border-strong: #5c2f44;
+
+  --cp-text-1: #f7edf0;
+  --cp-text-2: #d8c3cb;
+  --cp-text-muted: #b396a2;
+  --cp-text-on-accent: #140308;
+
+  --cp-accent: #ff5276;
+  --cp-accent-hover: #ff7592;
+  --cp-accent-2: #f5c220;
+  --cp-accent-wash: color-mix(in srgb, var(--cp-accent) 7%, transparent);
+  --cp-accent-wash-strong: color-mix(in srgb, var(--cp-accent) 12%, transparent);
+  --cp-info: #38aeff;
+  --cp-link-hover: #6ec4ff;
+  --cp-cite-bg: #0f2038;
+  --cp-cite-border: #244775;
+
+  --cp-danger: #ff5258;
+  --cp-danger-bg: #360f15;
+  --cp-danger-bg-hover: color-mix(in srgb, #961724 18%, transparent);
+  --cp-danger-border: #66202a;
+  --cp-success: #1edb78;
+  --cp-success-bg: #0c3622;
+  --cp-success-bg-hover: color-mix(in srgb, #14854b 18%, transparent);
+  --cp-warning: #ff991f;
+
+  --cp-platform-youtube: #ff5258;
+  --cp-platform-reddit: #ff8024;
+  --cp-platform-instagram: #ff4db8;
+  --cp-platform-tiktok: #12d6cf;
+  --cp-platform-twitch: #c270ff;
+
+  --cp-section-summary: #c270ff;
+  --cp-section-provider: #12d6cf;
+  --cp-section-alerts: #ff5276;
+  --cp-section-links: #38aeff;
+  --cp-section-chat: #859eff;
+  --cp-section-plans: #ff991f;
+  --cp-section-tags: #ff4db8;
+  --cp-section-rules: #88de1f;
+  --cp-section-stats: #f5c220;
+  --cp-section-tile-mix: 9%;
+
+  --cp-font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --cp-font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+  --cp-tracking-title: 0.02em;
+
+  --cp-radius-sm: 3px;
+  --cp-radius-md: 5px;
+  --cp-radius-lg: 7px;
+
+  --cp-layout-pad: 6px;
+  --cp-panel-gap: 6px;
+  --cp-panel-radius: 6px;
+  --cp-panel-shadow: 0 4px 18px rgb(14 2 8 / 46%);
+  --cp-header-wash-mix: 14%;
+  --cp-header-wash-end-mix: 14%;
+  --cp-header-stripe-h: 2px;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 15px color-mix(in srgb, var(--cp-accent) 42%, transparent);
+}

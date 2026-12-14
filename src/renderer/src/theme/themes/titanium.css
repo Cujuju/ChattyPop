@@ -1,0 +1,81 @@
+/* Titanium uses brushed cool gunmetal gray, machined laser cyan and emerald with chamfered ringed panels and uniform header bands. */
+
+[data-theme='titanium'] {
+  --cp-ground: #101215;
+  --cp-surface-0: #15181c;
+  --cp-surface-1: #191d22;
+  --cp-surface-2: #1f242a;
+  --cp-surface-3: #242a31;
+  --cp-surface-4: #2b323b;
+  --cp-surface-5: #353d47;
+  --cp-surface-cited: #1d2630;
+  --cp-mention-bg: color-mix(in srgb, var(--cp-mention) 5%, transparent);
+  --cp-mention-bg-menu: color-mix(in srgb, var(--cp-mention) 8%, transparent);
+  --cp-surface-active: color-mix(in srgb, var(--cp-text-1) 7%, transparent);
+
+  --cp-border: #333b45;
+  --cp-border-subtle: #282e36;
+  --cp-border-faint: #1e2329;
+  --cp-border-strong: #4e5968;
+
+  --cp-text-1: #eff3f7;
+  --cp-text-2: #c7cfd9;
+  --cp-text-muted: #a5afbe;
+  --cp-text-on-accent: #051017;
+
+  --cp-accent: #1cd8ff;
+  --cp-accent-hover: #5ce4ff;
+  --cp-accent-2: #24e082;
+  --cp-accent-wash: color-mix(in srgb, var(--cp-accent) 10%, transparent);
+  --cp-accent-wash-strong: color-mix(in srgb, var(--cp-accent) 16%, transparent);
+  --cp-info: #42b8ff;
+  --cp-link-hover: #78ceff;
+  --cp-cite-bg: #0e263b;
+  --cp-cite-border: #23527a;
+
+  --cp-danger: #ff736b;
+  --cp-danger-bg: #361114;
+  --cp-danger-bg-hover: color-mix(in srgb, #961923 18%, transparent);
+  --cp-danger-border: #662429;
+  --cp-success: #24e082;
+  --cp-success-bg: #0c3824;
+  --cp-success-bg-hover: color-mix(in srgb, #148552 18%, transparent);
+  --cp-warning: #ffab1f;
+
+  --cp-platform-youtube: #ff736b;
+  --cp-platform-reddit: #ff852e;
+  --cp-platform-instagram: #ff6cc2;
+  --cp-platform-tiktok: #1cd8ff;
+  --cp-platform-twitch: #c77dff;
+
+  --cp-section-summary: #c77dff;
+  --cp-section-provider: #1cd8ff;
+  --cp-section-alerts: #ff736b;
+  --cp-section-links: #42b8ff;
+  --cp-section-chat: #85abff;
+  --cp-section-plans: #ffab1f;
+  --cp-section-tags: #ff6cc2;
+  --cp-section-rules: #24e082;
+  --cp-section-stats: #f7d222;
+  --cp-section-tile-mix: 8%;
+
+  --cp-font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+  --cp-text-base: 14.5px;
+  --cp-tracking-title: 0.02em;
+
+  --cp-radius-sm: 3px;
+  --cp-radius-md: 5px;
+  --cp-radius-lg: 7px;
+
+  --cp-layout-pad: 6px;
+  --cp-panel-gap: 6px;
+  --cp-panel-radius: 5px;
+  --cp-panel-ring-mix: 16%;
+  --cp-panel-shadow: 0 2px 10px rgb(0 0 0 / 32%);
+  --cp-header-wash-mix: 10%;
+  --cp-header-wash-end-mix: 10%;
+  --cp-header-tile-mix: 22%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 40%, transparent);
+}
