@@ -1,0 +1,71 @@
+/* Basalt uses warm volcanic charcoal-stone, molten cadmium amber, vermilion and Atkinson Hyperlegible with tactile rounded cards and a 2px top stripe. */
+
+[data-theme='basalt'] {
+  --cp-ground: #0e0d0c;
+  --cp-surface-0: #131211;
+  --cp-surface-1: #181715;
+  --cp-surface-2: #1e1c1a;
+  --cp-surface-3: #24221f;
+  --cp-surface-4: #2e2c28;
+  --cp-surface-5: #3a3733;
+  --cp-surface-cited: #2a261f;
+
+  --cp-border: #36332f;
+  --cp-border-subtle: #2a2824;
+  --cp-border-faint: #201e1c;
+  --cp-border-strong: #524d47;
+
+  --cp-text-1: #f4f1ec;
+  --cp-text-2: #d0cbc4;
+  --cp-text-muted: #aca59c;
+  --cp-text-on-accent: #120d04;
+
+  --cp-accent: #ffaa14;
+  --cp-accent-hover: #ffc047;
+  --cp-accent-2: #ff6629;
+  --cp-info: #38b6ff;
+  --cp-link-hover: #70ccff;
+  --cp-cite-bg: #0e2436;
+  --cp-cite-border: #235073;
+
+  --cp-danger: #ff605c;
+  --cp-danger-bg: #401414;
+  --cp-danger-border: #662424;
+  --cp-success: #22db74;
+  --cp-success-bg: #0d3820;
+  --cp-warning: #ffaa14;
+
+  --cp-platform-youtube: #ff605c;
+  --cp-platform-reddit: #ff7d29;
+  --cp-platform-instagram: #ff59b4;
+  --cp-platform-tiktok: #18d9c8;
+  --cp-platform-twitch: #c478ff;
+
+  --cp-section-summary: #c478ff;
+  --cp-section-provider: #18d9c8;
+  --cp-section-alerts: #ff605c;
+  --cp-section-links: #38b6ff;
+  --cp-section-chat: #85abff;
+  --cp-section-plans: #ffaa14;
+  --cp-section-tags: #ff59b4;
+  --cp-section-rules: #8ee024;
+  --cp-section-stats: #f7cf22;
+
+  --cp-font-sans: 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif;
+  --cp-font-mono: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', Consolas, monospace;
+  --cp-leading-normal: 1.5;
+
+  --cp-radius-sm: 4px;
+  --cp-radius-md: 6px;
+  --cp-radius-lg: 10px;
+
+  --cp-layout-pad: 8px;
+  --cp-panel-gap: 8px;
+  --cp-panel-radius: 10px;
+  --cp-panel-shadow: 0 3px 14px rgb(0 0 0 / 42%);
+  --cp-header-wash-mix: 8%;
+  --cp-header-stripe-h: 2px;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 40%, transparent);
+}

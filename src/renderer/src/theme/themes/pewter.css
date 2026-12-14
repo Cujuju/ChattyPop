@@ -1,0 +1,76 @@
+/* Pewter uses elevated matte concrete gray, architectural signal yellow, coral-orange and IBM Plex with airy gallery cards and solid header tiles. */
+
+[data-theme='pewter'] {
+  --cp-ground: #151516;
+  --cp-surface-0: #1a1a1c;
+  --cp-surface-1: #1f1f22;
+  --cp-surface-2: #242428;
+  --cp-surface-3: #29292e;
+  --cp-surface-4: #313137;
+  --cp-surface-5: #3b3b42;
+  --cp-surface-cited: #2e2b21;
+
+  --cp-border: #38383f;
+  --cp-border-subtle: #2d2d33;
+  --cp-border-faint: #232328;
+  --cp-border-strong: #54545e;
+
+  --cp-text-1: #f4f4f6;
+  --cp-text-2: #d0d0d6;
+  --cp-text-muted: #aeafb8;
+  --cp-text-on-accent: #121004;
+
+  --cp-accent: #f5d018;
+  --cp-accent-hover: #ffe047;
+  --cp-accent-2: #ff6f3d;
+  --cp-info: #47baff;
+  --cp-link-hover: #7dd0ff;
+  --cp-cite-bg: #10283d;
+  --cp-cite-border: #25557d;
+
+  --cp-danger: #ff695c;
+  --cp-danger-bg: #421616;
+  --cp-danger-border: #692626;
+  --cp-success: #26de7a;
+  --cp-success-bg: #0d3b24;
+  --cp-warning: #ffaa1f;
+
+  --cp-platform-youtube: #ff695c;
+  --cp-platform-reddit: #ff852e;
+  --cp-platform-instagram: #ff61ba;
+  --cp-platform-tiktok: #1adbd0;
+  --cp-platform-twitch: #cc82ff;
+
+  --cp-section-summary: #cc82ff;
+  --cp-section-provider: #1adbd0;
+  --cp-section-alerts: #ff695c;
+  --cp-section-links: #47baff;
+  --cp-section-chat: #8cb0ff;
+  --cp-section-plans: #ffaa1f;
+  --cp-section-tags: #ff61ba;
+  --cp-section-rules: #8ee324;
+  --cp-section-stats: #f5d018;
+
+  --cp-font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --cp-text-base: 14.5px;
+  --cp-tracking-title: 0.015em;
+
+  --cp-radius-sm: 5px;
+  --cp-radius-md: 7px;
+  --cp-radius-lg: 12px;
+
+  --cp-layout-pad: 10px;
+  --cp-panel-gap: 10px;
+  --cp-panel-radius: 12px;
+  --cp-panel-shadow: 0 4px 16px rgb(0 0 0 / 28%);
+  --cp-header-h: 40px;
+  --cp-header-band: transparent;
+  --cp-header-wash-mix: 0%;
+  --cp-header-lines: inset 0 calc(-1 * var(--cp-border-w)) var(--cp-border);
+  --cp-header-tile-mix: 100%;
+  --cp-toolbar-tile-mix: 100%;
+  --cp-header-icon-mix: 0%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 38%, transparent);
+}

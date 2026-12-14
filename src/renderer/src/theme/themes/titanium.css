@@ -1,0 +1,71 @@
+/* Titanium uses brushed cool gunmetal gray, machined laser cyan and emerald with chamfered ringed panels and uniform header bands. */
+
+[data-theme='titanium'] {
+  --cp-ground: #101215;
+  --cp-surface-0: #15181c;
+  --cp-surface-1: #191d22;
+  --cp-surface-2: #1f242a;
+  --cp-surface-3: #242a31;
+  --cp-surface-4: #2b323b;
+  --cp-surface-5: #353d47;
+  --cp-surface-cited: #202b38;
+
+  --cp-border: #333b45;
+  --cp-border-subtle: #282e36;
+  --cp-border-faint: #1e2329;
+  --cp-border-strong: #4e5968;
+
+  --cp-text-1: #eff3f7;
+  --cp-text-2: #c7cfd9;
+  --cp-text-muted: #a5afbe;
+  --cp-text-on-accent: #051017;
+
+  --cp-accent: #1cd8ff;
+  --cp-accent-hover: #5ce4ff;
+  --cp-accent-2: #24e082;
+  --cp-info: #42b8ff;
+  --cp-link-hover: #78ceff;
+  --cp-cite-bg: #0e263b;
+  --cp-cite-border: #23527a;
+
+  --cp-danger: #ff6962;
+  --cp-danger-bg: #401518;
+  --cp-danger-border: #662429;
+  --cp-success: #24e082;
+  --cp-success-bg: #0c3824;
+  --cp-warning: #ffab1f;
+
+  --cp-platform-youtube: #ff6962;
+  --cp-platform-reddit: #ff852e;
+  --cp-platform-instagram: #ff5cb8;
+  --cp-platform-tiktok: #1cd8ff;
+  --cp-platform-twitch: #c77dff;
+
+  --cp-section-summary: #c77dff;
+  --cp-section-provider: #1cd8ff;
+  --cp-section-alerts: #ff6962;
+  --cp-section-links: #42b8ff;
+  --cp-section-chat: #85abff;
+  --cp-section-plans: #ffab1f;
+  --cp-section-tags: #ff5cb8;
+  --cp-section-rules: #24e082;
+  --cp-section-stats: #f7d222;
+
+  --cp-text-md: 13.5px;
+
+  --cp-radius-sm: 3px;
+  --cp-radius-md: 5px;
+  --cp-radius-lg: 7px;
+
+  --cp-layout-pad: 6px;
+  --cp-panel-gap: 6px;
+  --cp-panel-radius: 5px;
+  --cp-panel-ring-mix: 16%;
+  --cp-panel-shadow: 0 2px 10px rgb(0 0 0 / 32%);
+  --cp-header-wash-mix: 10%;
+  --cp-header-wash-end-mix: 10%;
+  --cp-header-tile-mix: 22%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 40%, transparent);
+}
