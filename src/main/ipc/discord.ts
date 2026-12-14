@@ -72,7 +72,7 @@ export interface DiscordDeps {
   /** The account's chat settings: writes go through it, one at a time. */
   chatSettings: Pick<AccountChatSettings, 'write'>;
   /** Servers and channels from the client's gateway. */
-  directory: Pick<GatewayDirectory, 'guildList' | 'channelsOf'>;
+  directory: Pick<GatewayDirectory, 'guildList' | 'channelsOf'> & Partial<Pick<GatewayDirectory, 'guildOf'>>;
 }
 
 /** A Unicode emoji's name as Discord's favorites store it (its shortcode, as "thumbsup" or "+1"). */
@@ -111,9 +111,14 @@ export function registerDiscordHandlers(d: DiscordDeps): DiscordCalls {
   /** A write the sender kept across calls goes only as the account it names (requireWrittenAs): every step of its job is checked. */
   const writtenAs = (v: unknown): void => requireWrittenAs((v as { accountId?: unknown } | null)?.accountId);
   const tiers = new GuildTiers(d.discord.tap);
+  /** Resolve channel → guild from the gateway directory in memory first, avoiding a core IPC round-trip on cache hit. */
+  const guildOfChannel = (channelId: string): string | null =>
+    d.directory.guildOf
+      ? d.directory.guildOf(channelId)
+      : (d.directory.guildList().find((g) => d.directory.channelsOf(g.id)?.some((c) => c.id === channelId))?.id ?? null);
   /** The larger of the plan and server Boost limits; DMs and unknown channels use the plan limit. */
   const limitFor = async (channelId: string): Promise<number> => {
-    const guildId = (await d.core.call('channelInfo', channelId))?.guildId;
+    const guildId = guildOfChannel(channelId) ?? (await d.core.call('channelInfo', channelId))?.guildId;
     return uploadLimitBytes(session.premiumType, guildId && guildId !== DM_GUILD_ID ? tiers.tier(guildId) : null);
   };
   const uploads = new Uploads(d.discordSession, limitFor, d.attachments);
@@ -172,15 +177,17 @@ export function registerDiscordHandlers(d: DiscordDeps): DiscordCalls {
   const stickerPacks = new StickerPacks();
   const emojiPickerData = new DiscordEmojiPickerData(d.discord.tap, d.owner);
   const expressions = async (guildId: unknown): Promise<ExpressionCatalog> => {
-    // The channel's own server is fetched when the gateway didn't cover it: its emoji and stickers need no Nitro.
-    if (guildId !== DM_GUILD_ID) {
-      const id = snowflakeArg(guildId, 'server');
-      await Promise.all([d.emojiIndex.forGuild(d.owner, id), stickerIndex.forGuild(d.owner, id)]);
-    }
-    const [packs, emojiPicker] = await Promise.all([stickerPacks.get(d.owner).catch((err: unknown) => {
-      diag('sticker-packs-failed', { message: errorMessage(err) });
-      return [];
-    }), emojiPickerData.get(guildId as string)]);
+    const targetGuildId = guildId === DM_GUILD_ID ? DM_GUILD_ID : snowflakeArg(guildId, 'server');
+    // Fetch all independent sources in a single wave: the server's own emoji/stickers (when not covered by gateway), sticker packs, and picker data.
+    const [packs, emojiPicker] = await Promise.all([
+      stickerPacks.get(d.owner).catch((err: unknown) => {
+        diag('sticker-packs-failed', { message: errorMessage(err) });
+        return [];
+      }),
+      emojiPickerData.get(targetGuildId),
+      targetGuildId !== DM_GUILD_ID ? d.emojiIndex.forGuild(d.owner, targetGuildId) : undefined,
+      targetGuildId !== DM_GUILD_ID ? stickerIndex.forGuild(d.owner, targetGuildId) : undefined,
+    ]);
     return { emojis: d.emojiIndex.all(), stickers: stickerIndex.all(), packs, perks: session.perks, emojiPicker };
   };
   const setEmojiFavorite = (change: unknown): Promise<string[]> => emojiPickerData.setFavorite(favoriteChangeArg(change));

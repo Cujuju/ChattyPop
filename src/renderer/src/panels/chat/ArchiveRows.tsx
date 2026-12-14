@@ -1,10 +1,11 @@
 import { Show, createMemo } from 'solid-js';
 import type { ArchiveMessage } from '@shared/contract';
-import { archiveChannelId, archiveDensity, archiveState, atNewest, focusMessageId } from '@/state/archive';
+import { archiveChannelId, archiveDensity, archiveState, atNewest, isFocusedMessage } from '@/state/archive';
 import { isSelected } from '@/state/messageSelection';
-import { createOwnAuthor, editingId, isSelf } from '@/state/ownMessages';
+import { createOwnAuthor, isEditingMessage, isSelf } from '@/state/ownMessages';
 import { outgoing, type Outgoing } from '@/state/outbox';
-import { DayDivider, dayLabel } from '@/ui/DayDivider';
+import { dayLabel, localDayKey } from '@/ui/dates';
+import { DayDivider } from '@/ui/DayDivider';
 import { canGroupMessage, GROUP_GAP_MS } from '@/ui/messageGrouping';
 import type { VirtualLog } from '@/ui/virtualLog';
 import { VirtualRows } from '@/ui/VirtualRows';
@@ -23,13 +24,13 @@ export function createArchiveRows() {
   const ownAuthor = createOwnAuthor(archiveChannelId);
   return createMemo<ArchiveRow[]>(() => {
     const out: ArchiveRow[] = [];
-    let lastDay = '';
+    let lastDayKey: number | null = null;
     let prev: ArchiveMessage | undefined;
     for (const m of archiveState.items) {
-      const label = dayLabel(m.ts);
-      const newDay = label !== lastDay;
-      if (newDay) out.push({ kind: 'day', key: `day-${m.id}`, label, messageId: m.id });
-      lastDay = label;
+      const dayKey = localDayKey(m.ts);
+      const newDay = dayKey !== lastDayKey;
+      if (newDay) out.push({ kind: 'day', key: `day-${m.id}`, label: dayLabel(m.ts), messageId: m.id });
+      lastDayKey = dayKey;
       const grouped = !newDay && canGroupMessage(prev, m);
       out.push({ kind: 'msg', key: m.id, message: m, grouped });
       prev = m;
@@ -72,9 +73,9 @@ export function ArchiveRows(props: { log: VirtualLog<ArchiveRow> }) {
                 message={(row() as Extract<ArchiveRow, { kind: 'msg' }>).message}
                 grouped={(row() as Extract<ArchiveRow, { kind: 'msg' }>).grouped}
                 density={archiveDensity()}
-                focused={focusMessageId() === row().key}
+                focused={isFocusedMessage(row().key)}
                 selected={isSelected(row().key)}
-                editing={editingId() === row().key}
+                editing={isEditingMessage(row().key)}
               />
             }
           >

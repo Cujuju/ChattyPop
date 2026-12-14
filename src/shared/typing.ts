@@ -2,6 +2,8 @@
 
 /** Discord's client drops a typist this long after their last TYPING_START (clients send one about every 8–10 s). */
 export const TYPING_TTL_MS = 10_000;
+/** Typing on renews the indicator this long after the last: inside the TTL, as clients do (about every 8–10 s), so it doesn't lapse. */
+export const TYPING_RENEW_MS = 8_000;
 /** Named typists at most; beyond that Discord says "Several people". */
 const NAMED_TYPISTS_MAX = 3;
 /** Discord's word when no custom typing indicator applies. */

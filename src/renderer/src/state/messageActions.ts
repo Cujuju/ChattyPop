@@ -6,7 +6,7 @@ import { HOST_ATTACHMENT_MENU_ITEMS } from '@shared/anchors';
 import type { ArchiveAttachment, ArchiveMessage, AttachmentNote } from '@shared/contract';
 import { DM_GUILD_ID } from '@shared/discord';
 import { channelJevItems, jevMayRead } from './channelPolicy';
-import { channelById } from './directory';
+import { channelGuildId } from './directory';
 import { openConversation } from './conversation';
 import { canReact } from './reactions';
 import { openPerson } from './person';
@@ -23,7 +23,7 @@ const DISCORD_APP = 'https://discord.com/channels';
 
 /** The message's Discord link (opens it in any Discord client). */
 export function messageLink(m: ArchiveMessage): string {
-  const guildId = channelById(m.channelId)?.guildId ?? DM_GUILD_ID;
+  const guildId = channelGuildId(m.channelId) ?? DM_GUILD_ID;
   return `${DISCORD_APP}/${guildId}/${m.channelId}/${m.id}`;
 }
 

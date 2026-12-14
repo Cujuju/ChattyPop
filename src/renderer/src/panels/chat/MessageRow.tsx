@@ -7,7 +7,7 @@ import { openConversation } from '@/state/conversation';
 import { openMessageMenu } from '@/state/messageActions';
 import { mentionsMe } from '@/state/pings';
 import { openPerson, openPersonFromPlugin } from '@/state/person';
-import { contextMenu, inCompanion } from '@/state/ui';
+import { inCompanion, isContextMenuMessage } from '@/state/ui';
 import { SolidIcon } from '@/ui/solidIcons';
 import styles from './MessageRow.module.css';
 import { today } from '@/state/clock';
@@ -63,7 +63,7 @@ function CompactRow(props: MessageRowProps) {
       data-focused={props.focused}
       data-selected={props.selected === true}
       data-mention={mentionsMe(m())}
-      data-menu={contextMenu()?.messageId === m().id}
+      data-menu={isContextMenuMessage(m().id)}
       aria-label={`${m().author.name}, ${messageTime(m().ts, today())}`}
       {...rowMenuTarget}
       onContextMenu={(e) => openMessageMenu(e, m())}
@@ -112,7 +112,7 @@ function CozyRow(props: MessageRowProps) {
       data-focused={props.focused}
       data-selected={props.selected === true}
       data-mention={mentionsMe(m())}
-      data-menu={contextMenu()?.messageId === m().id}
+      data-menu={isContextMenuMessage(m().id)}
       data-grouped={props.grouped}
       aria-label={`${m().author.name}, ${messageTime(m().ts, today())}`}
       {...rowMenuTarget}
@@ -176,7 +176,7 @@ function createActionBar(props: MessageRowProps) {
     leave: () => void setHovered(false),
     /** Retain focused bars to preserve button focus. */
     focusWithin: (inside: boolean) => void setFocused(inside),
-    shown: () => !inCompanion && props.editing !== true && (hovered() || focused() || contextMenu()?.messageId === props.message.id),
+    shown: () => !inCompanion && props.editing !== true && (hovered() || focused() || isContextMenuMessage(props.message.id)),
   };
 }
 

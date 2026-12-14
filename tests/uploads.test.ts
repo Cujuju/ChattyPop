@@ -253,4 +253,45 @@ describe('upload local copy lifecycle', () => {
     expect(acceptUploads).not.toHaveBeenCalled();
     uploads.release([slot!.token]);
   }));
+
+  it('overlaps local copy writes concurrently with network writes and discards the copy if either fails', () => asOwner(async () => {
+    storeStatus = HTTP_OK;
+    const events: string[] = [];
+    let releaseNet!: () => void;
+    let releaseCopy!: () => void;
+    const copy = {
+      write: vi.fn(() => {
+        events.push('copy-start');
+        return new Promise<void>((resolve) => { releaseCopy = () => { events.push('copy-end'); resolve(); }; });
+      }),
+      discard: vi.fn(async () => { events.push('copy-discard'); }),
+    };
+    const { uploads, api } = setup(100, { uploadCopy: async () => copy as never, acceptUploads: vi.fn(async () => {}), discardCopies: vi.fn(async () => {}) });
+    const [slot] = await uploads.prepare(api, CHANNEL, [{ name: 'a.bin', size: 4 }], ACCOUNT);
+    FakeRequest.hold = true;
+    const origWrite = FakeRequest.prototype.write;
+    FakeRequest.prototype.write = function (chunk: Buffer, _enc: undefined, done: () => void) {
+      events.push('net-start');
+      this.written.push(chunk.length);
+      releaseNet = () => { events.push('net-end'); done(); };
+    };
+    try {
+      const first = uploads.chunk(slot!.token, 0, new Uint8Array([1, 2]));
+      // Both network and local disk copy start before either finishes.
+      expect(events).toEqual(['net-start', 'copy-start']);
+      releaseCopy();
+      releaseNet();
+      await first;
+      // If copy.write rejects on a later chunk, Discord's upload still succeeds and the broken local copy is discarded.
+      copy.write.mockRejectedValueOnce(new Error('ENOSPC'));
+      const second = uploads.chunk(slot!.token, 2, new Uint8Array([3, 4]));
+      releaseNet();
+      await second;
+      expect(copy.discard).toHaveBeenCalledTimes(1);
+      await uploads.finish(slot!.token);
+    } finally {
+      FakeRequest.prototype.write = origWrite;
+      FakeRequest.hold = false;
+    }
+  }));
 });

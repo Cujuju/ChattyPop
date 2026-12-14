@@ -1,7 +1,7 @@
 // Sending a message as the signed-in user, shaped as Discord's web client sends it.
 import { checkPollDraft, pollPayload, type PollDraft } from '@shared/polls';
 import type { DirectMessage, NewThread } from '@shared/commands';
-import { ALT_TEXT_MAX, POST_WINDOW_PASSED, type FileOptions, type KeptAttachment, type OwnerEdit, type OwnerFile, type OwnerForward, type OwnerMessage, type PostedOwnerMessage, type OwnerMessageRef, type OwnerReaction } from '@shared/compose';
+import { ALT_TEXT_MAX, MAX_CONCURRENT_UPLOADS, POST_WINDOW_PASSED, mapConcurrent, type FileOptions, type KeptAttachment, type OwnerEdit, type OwnerFile, type OwnerForward, type OwnerMessage, type PostedOwnerMessage, type OwnerMessageRef, type OwnerReaction } from '@shared/compose';
 import {
   DISCORD_FILES_PER_MESSAGE_MAX,
   DISCORD_TEXT_MAX,
@@ -110,14 +110,15 @@ export async function uploadFiles(api: DiscordWriter, channelId: string, files: 
   const { attachments: slots } = await api.post<{ attachments: UploadSlot[] }>(`channels/${channelId}/attachments`, {
     files: files.map((f, i) => ({ id: String(i), filename: f.name, file_size: f.bytes.length, is_clip: false })),
   });
-  const uploaded: UploadedFile[] = [];
-  for (const slot of slots) {
+  const entries = slots.map((slot) => {
     const f = files[Number(slot.id)];
     if (!f) throw new Error('Discord returned an unexpected upload slot.');
+    return { slot, f };
+  });
+  return mapConcurrent(entries, MAX_CONCURRENT_UPLOADS, async ({ slot, f }) => {
     await api.upload(slot.upload_url, f.bytes);
-    uploaded.push({ id: String(slot.id), filename: f.name, uploaded_filename: slot.upload_filename, ...(f.description ? { description: f.description } : {}) });
-  }
-  return uploaded;
+    return { id: String(slot.id), filename: f.name, uploaded_filename: slot.upload_filename, ...(f.description ? { description: f.description } : {}) };
+  });
 }
 
 const isFile = (f: unknown): f is OwnerFile => {

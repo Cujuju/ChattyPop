@@ -1,6 +1,6 @@
 // Outbox sends serialize per channel. Failures block successors; retries reuse nonces. Queues survive reloads; automatic retries stay within Discord’s nonce-deduplication window.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { POST_WINDOW_PASSED, type OwnerMessage } from '@shared/compose';
+import { POST_WINDOW_PASSED, type OwnerMessage, type OwnerSend } from '@shared/compose';
 import { acceptedMessage } from './postedMessageFixture';
 import { PostingLocked, isPostingLocked } from '@shared/posting';
 import { AUTO_RETRY_MS, NONCE_DEDUPE_MS, SEND_BASE_TIMEOUT_MS, createOutbox, type OutboxJob, type OutboxRecord } from '../src/renderer/src/state/outboxQueue';
@@ -295,5 +295,39 @@ describe('outbox', () => {
     box.retrySend(CHANNEL, headId());
     await settle();
     expect(pending).toHaveLength(0);
+  });
+
+  it('coalesces plain-text send persistence into 2 saves while preserving firstSentAt before send()', async () => {
+    const snapshots: OutboxRecord<string>[][] = [];
+    let sendResolve!: (m: ReturnType<typeof acceptedMessage>) => void;
+    let savedBeforeSend: OutboxRecord<string>[] | undefined;
+    const box = createOutbox<string>({
+      unlocked: () => true,
+      locked: isPostingLocked,
+      send: (m) => {
+        savedBeforeSend = snapshots.at(-1);
+        return new Promise((resolve) => { sendResolve = resolve; void m; });
+      },
+      prepare: async (_c, files) => files,
+      upload: async () => [],
+      uploadGone: () => false,
+      windowPassed: () => false,
+      errorText: (err) => (err as Error).message,
+      unreachable: () => false,
+      restore: () => false,
+      save: (records) => void snapshots.push(records.map((r) => ({ ...r }))),
+      now: () => 123_456,
+    });
+    const m: OwnerSend = { channelId: CHANNEL, text: 'hello', replyTo: null, files: [], stickerId: null, gif: null, nonce: 'n-coalesce', accountId: ACCOUNT };
+    box.enqueue({ channelId: CHANNEL, label: 'hello', message: m, files: [], mentions: {}, draft: 'hello' });
+    // Save #1 happens synchronously before send() with status: sending and firstSentAt populated.
+    expect(snapshots).toHaveLength(1);
+    expect(savedBeforeSend).toHaveLength(1);
+    expect(savedBeforeSend![0]).toMatchObject({ status: 'sending', firstSentAt: 123_456 });
+    sendResolve(acceptedMessage(m));
+    await settle();
+    // Save #2 happens on finish().
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots[1]).toEqual([]);
   });
 });

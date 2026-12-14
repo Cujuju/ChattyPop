@@ -201,3 +201,56 @@ it('abandons an upload removed while preparation is pending', async () => {
   await settle();
   expect(env.prepareUploads).not.toHaveBeenCalled();
 });
+
+it('batches multi-file attach into one prepare + one prepareUploads and uploads concurrently in slot order', async () => {
+  const id = `channel-${channel++}`;
+  let inFlight = 0;
+  let peak = 0;
+  const gates = new Map<string, ReturnType<typeof deferred>>();
+  env.uploadChunk.mockImplementation(async (token: string) => {
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    const g = deferred();
+    gates.set(token, g);
+    await g.promise;
+    inFlight--;
+  });
+  const files = Array.from({ length: 6 }, (_, i) => new File([`body-${i}`], `f${i}.txt`));
+  drafts.attachFiles(id, files);
+  await settle();
+  // One prepare (one uploadLimit) and one prepareUploads for the whole 6-file batch.
+  expect(env.prepare).toHaveBeenCalledTimes(1);
+  expect(env.prepareUploads).toHaveBeenCalledTimes(1);
+  expect(env.prepareUploads.mock.calls[0]![1]).toHaveLength(6);
+  // Bounded concurrency: 4 files upload concurrently, 2 wait until slots free.
+  expect(peak).toBe(4);
+  expect(gates.size).toBe(4);
+  // Finish out of order (t4, t3, t2, t1) to verify slot order is preserved.
+  gates.get('t4')!.resolve();
+  gates.get('t3')!.resolve();
+  await settle();
+  expect(gates.size).toBe(6);
+  expect(peak).toBe(4);
+  for (const g of gates.values()) g.resolve();
+  await settle();
+  send(id);
+  await settle();
+  expect(env.prepareUploads).toHaveBeenCalledTimes(1);
+  expect(env.send.mock.calls[0]![0].uploads).toEqual(['t1', 't2', 't3', 't4', 't5', 't6']);
+});
+
+it('excludes a file removed mid-prepare from the batched upload while still uploading the rest', async () => {
+  const gate = deferred();
+  env.prepare.mockImplementationOnce(async (files: File[]) => { await gate.promise; return files; });
+  const id = `channel-${channel++}`;
+  drafts.attachFiles(id, [new File(['a'], 'a.txt'), new File(['b'], 'b.txt'), new File(['c'], 'c.txt')]);
+  const middle = drafts.draftFiles(id)[1]!;
+  drafts.removeFile(id, middle.id);
+  gate.resolve();
+  await settle();
+  expect(env.prepareUploads).toHaveBeenCalledTimes(1);
+  expect(env.prepareUploads.mock.calls[0]![1].map((f: { name: string }) => f.name)).toEqual(['a.txt', 'c.txt']);
+  send(id);
+  await settle();
+  expect(env.send.mock.calls[0]![0].uploads).toEqual(['t1', 't2']);
+});

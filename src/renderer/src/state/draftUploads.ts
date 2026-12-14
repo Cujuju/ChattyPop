@@ -36,26 +36,50 @@ export function abandonDraftUpload(file: object): void {
   uploads.delete(unwrap(file));
 }
 
-export function startDraftUpload(channelId: string, file: SavedDraftFile): void {
+/** Prepares and uploads a batch of attached files in one uploadLimit + prepareUploads round-trip. */
+export function startDraftUploads(channelId: string, files: readonly SavedDraftFile[]): void {
   const d = deps;
-  if (!d?.unlocked()) return;
+  if (!files.length || !d?.unlocked()) return;
   const accountId = d.accountId();
-  const original = { ...file };
-  const upload: Upload = { channelId, accountId, original, active: true, claimed: false, phase: 'preparing', progress: 0, done: Promise.resolve(null) };
-  uploads.set(unwrap(file), upload);
-  const report = (phase: Phase, progress: number): void => {
-    upload.phase = phase;
-    upload.progress = progress;
-    upload.observer?.(phase, progress);
+  const items = files.map((file) => {
+    const original = { ...file };
+    const upload: Upload = { channelId, accountId, original, active: true, claimed: false, phase: 'preparing', progress: 0, done: Promise.resolve(null) };
+    uploads.set(unwrap(file), upload);
+    return upload;
+  });
+  const report = (targets: readonly Upload[], phase: Phase, progress: number): void => {
+    for (const u of targets) {
+      if (!u.active) continue;
+      u.phase = phase;
+      u.progress = progress;
+      u.observer?.(phase, progress);
+    }
   };
-  upload.done = (async () => {
-    const [prepared] = await d.prepare(channelId, [file.file], (p) => report('preparing', p));
-    if (!upload.active || !d.unlocked()) return null;
-    const ready = { ...original, file: prepared! };
-    report('uploading', 0);
-    const [token] = await d.upload(channelId, accountId, [ready], (p) => report('uploading', p));
-    return upload.active ? { file: ready, token: token! } : null;
-  })().catch(() => null);
+  const batch: Promise<Map<Upload, Result>> = (async () => {
+    const prepared = await d.prepare(channelId, items.map((u) => u.original.file), (p) => report(items, 'preparing', p));
+    if (!d.unlocked()) return new Map();
+    const active: { upload: Upload; ready: SavedDraftFile }[] = [];
+    for (const [i, upload] of items.entries()) {
+      if (!upload.active) continue;
+      active.push({ upload, ready: { ...upload.original, file: prepared[i]! } });
+    }
+    if (!active.length) return new Map();
+    const activeUploads = active.map((a) => a.upload);
+    report(activeUploads, 'uploading', 0);
+    const tokens = await d.upload(channelId, accountId, active.map((a) => a.ready), (p) => report(activeUploads, 'uploading', p));
+    const results = new Map<Upload, Result>();
+    for (const [i, { upload, ready }] of active.entries()) {
+      if (upload.active && tokens[i]) results.set(upload, { file: ready, token: tokens[i]! });
+    }
+    return results;
+  })().catch(() => new Map<Upload, Result>());
+  for (const upload of items) {
+    upload.done = batch.then((results) => (upload.active ? (results.get(upload) ?? null) : null));
+  }
+}
+
+export function startDraftUpload(channelId: string, file: SavedDraftFile): void {
+  startDraftUploads(channelId, [file]);
 }
 
 export async function takeDraftUpload(channelId: string, accountId: string | null, file: SavedDraftFile, progress: (phase: Phase, p: number) => void): Promise<Result | null> {
