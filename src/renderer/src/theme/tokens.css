@@ -173,12 +173,13 @@
   --cp-file-icon-fold-wash: 45%; /* the folded corner, darker than the page as paper's underside */
 
   /* Themes scope panel/header surfaces by importance. Section-dependent tokens store proportions; modules mix panel-resolved --cp-section. */
-  --cp-layout-pad: 0px; /* inset round the whole layout */
-  --cp-panel-gap: 0px; /* space between neighbouring panels; 0: they meet at a divider */
-  --cp-panel-divider-w: var(--cp-border-w); /* line between neighbouring panels */
-  --cp-panel-handle: var(--cp-border); /* resize handle between panels, at rest */
-  --cp-panel-handle-hover: var(--cp-accent);
-  --cp-panel-radius: 0px;
+  /* Panels as lightly rounded cards a narrow gap apart on the ground. */
+  --cp-layout-pad: var(--cp-space-2); /* inset round the whole layout */
+  --cp-panel-gap: var(--cp-space-2); /* space between neighbouring panels; 0: they meet at a divider */
+  --cp-panel-divider-w: 0px; /* line between neighbouring panels; the gap separates them */
+  --cp-panel-handle: transparent; /* resize handle between panels, at rest: the gap shows the ground */
+  --cp-panel-handle-hover: var(--cp-accent); /* also its keyboard focus mark: keep it solid */
+  --cp-panel-radius: var(--cp-radius-md);
   --cp-panel-ring-mix: 0%; /* section share of a 1px ring round the panel */
   --cp-panel-shadow: var(--cp-shadow-none);
   --cp-header-h: var(--cp-panel-header-h);

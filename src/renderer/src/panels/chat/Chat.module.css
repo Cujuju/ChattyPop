@@ -24,10 +24,12 @@
   transform: translateY(-50%);
 }
 
-/* The native Discord view is painted over this. No border or padding: its box is the view's bounds. */
+/* The native Discord view is painted over this. No border or padding: its box is the view's bounds.
+   Its radius is the view's (bindDiscordSlot): a native view rounds every corner alike, so the card's corners stay round. */
 .liveSlot {
   min-width: 0;
   min-height: 0;
+  border-radius: var(--cp-panel-radius);
   background: var(--cp-surface-1);
 }
 
