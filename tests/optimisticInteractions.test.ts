@@ -74,9 +74,10 @@ vi.mock('../src/renderer/src/state/ui', () => ({ inCompanion: true, inPanelWindo
 vi.mock('../src/renderer/src/state/chat', () => ({ chatSource: () => 'archive', setChatSource: () => {} }));
 vi.mock('../src/renderer/src/state/posting', () => ({ closeWhenLocked: () => {}, postingUnlocked: () => true }));
 vi.mock('../src/renderer/src/state/mentions', () => ({ membersVersion: () => 0 }));
-vi.mock('@plugin-sdk/renderer/settings', async () => {
+vi.mock('@plugin-sdk/renderer/settings', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   const { createSignal } = await import('solid-js');
-  return { createSetting: (_key: string, initial: unknown) => [...createSignal(initial), { loaded: Promise.resolve() }] };
+  return { ...actual, createSetting: (_key: string, initial: unknown) => [...createSignal(initial), { loaded: Promise.resolve() }] };
 });
 
 const emit = async (e: AppEvent): Promise<void> => {
