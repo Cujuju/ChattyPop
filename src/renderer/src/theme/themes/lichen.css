@@ -1,0 +1,72 @@
+/* Lichen uses smoked moss-obsidian, electric peridot chartreuse, persimmon and IBM Plex with open ringed modular panels. */
+
+[data-theme='lichen'] {
+  --cp-ground: #070904;
+  --cp-surface-0: #0c0f07;
+  --cp-surface-1: #11150b;
+  --cp-surface-2: #161b0f;
+  --cp-surface-3: #1c2213;
+  --cp-surface-4: #242c19;
+  --cp-surface-5: #2f3921;
+  --cp-surface-cited: #222a16;
+
+  --cp-border: #2c351f;
+  --cp-border-subtle: #222918;
+  --cp-border-faint: #181d11;
+  --cp-border-strong: #465433;
+
+  --cp-text-1: #eff2e6;
+  --cp-text-2: #ccd4bc;
+  --cp-text-muted: #a1ad8e;
+  --cp-text-on-accent: #090e04;
+
+  --cp-accent: #bae817;
+  --cp-accent-hover: #ccf244;
+  --cp-accent-2: #ff851f;
+  --cp-info: #26b6f5;
+  --cp-link-hover: #5ecaf9;
+  --cp-cite-bg: #0c2330;
+  --cp-cite-border: #1e4b63;
+
+  --cp-danger: #ff5757;
+  --cp-danger-bg: #3d1315;
+  --cp-danger-border: #632225;
+  --cp-success: #1dd96e;
+  --cp-success-bg: #0c361d;
+  --cp-warning: #f7ae19;
+
+  --cp-platform-youtube: #ff5757;
+  --cp-platform-reddit: #ff851f;
+  --cp-platform-instagram: #f74db0;
+  --cp-platform-tiktok: #12d4be;
+  --cp-platform-twitch: #bd6eff;
+
+  --cp-section-summary: #bd6eff;
+  --cp-section-provider: #12d4be;
+  --cp-section-alerts: #ff5757;
+  --cp-section-links: #26b6f5;
+  --cp-section-chat: #75a3ff;
+  --cp-section-plans: #ff851f;
+  --cp-section-tags: #f74db0;
+  --cp-section-rules: #bae817;
+  --cp-section-stats: #f5c918;
+
+  --cp-font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --cp-tracking-label: 0.12em;
+
+  --cp-radius-sm: 2px;
+  --cp-radius-md: 4px;
+  --cp-radius-lg: 6px;
+
+  --cp-layout-pad: 8px;
+  --cp-panel-gap: 8px;
+  --cp-panel-radius: 4px;
+  --cp-panel-ring-mix: 22%;
+  --cp-header-band: transparent;
+  --cp-header-wash-mix: 0%;
+  --cp-header-lines: inset 0 calc(-1 * var(--cp-border-w)) var(--cp-border);
+  --cp-header-tile-mix: 24%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 14px color-mix(in srgb, var(--cp-accent) 40%, transparent);
+}

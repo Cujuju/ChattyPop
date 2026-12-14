@@ -84,7 +84,7 @@ export const DEFAULT_CHAT_SOURCE: ChatSource = 'live';
 export const normalizeChatSource = (v: unknown): ChatSource => oneOf(CHAT_SOURCES, v, DEFAULT_CHAT_SOURCE);
 
 /** Built-in themes: each id is a `data-theme` value the renderer's theme CSS styles. */
-export const BUILT_IN_THEME_IDS = ['night', 'spotlight', 'tide', 'cinnabar', 'abyssal', 'verdigris', 'byzantium', 'monolith', 'paper', 'daylight'] as const;
+export const BUILT_IN_THEME_IDS = ['night', 'spotlight', 'tide', 'cinnabar', 'abyssal', 'verdigris', 'byzantium', 'monolith', 'mahogany', 'garnet', 'lapis', 'lichen', 'tourmaline', 'paper', 'daylight'] as const;
 export type BuiltInThemeId = (typeof BUILT_IN_THEME_IDS)[number];
 /** App themes (Settings → Appearance). 'custom' is the owner's gradient (AppearanceSettings.custom) over a built-in base. */
 export const THEME_IDS = [...BUILT_IN_THEME_IDS, 'custom'] as const;
@@ -99,6 +99,11 @@ export const THEME_LABELS: Readonly<Record<ThemeId, string>> = {
   verdigris: 'Verdigris',
   byzantium: 'Byzantium',
   monolith: 'Monolith',
+  mahogany: 'Mahogany',
+  garnet: 'Garnet',
+  lapis: 'Lapis',
+  lichen: 'Lichen',
+  tourmaline: 'Tourmaline',
   paper: 'Paper',
   daylight: 'Daylight',
   custom: 'Custom gradient',

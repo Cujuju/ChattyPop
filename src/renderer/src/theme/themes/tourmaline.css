@@ -1,0 +1,74 @@
+/* Tourmaline uses deep petrol-teal, electric orchid-magenta, citrine gold and Atkinson Hyperlegible with spacious ringed floating cards. */
+
+[data-theme='tourmaline'] {
+  --cp-ground: #040a0c;
+  --cp-surface-0: #061013;
+  --cp-surface-1: #09161a;
+  --cp-surface-2: #0d1d22;
+  --cp-surface-3: #11242b;
+  --cp-surface-4: #172f38;
+  --cp-surface-5: #203d48;
+  --cp-surface-cited: #142c34;
+
+  --cp-border: #1c3842;
+  --cp-border-subtle: #142a32;
+  --cp-border-faint: #0e1e24;
+  --cp-border-strong: #2f5766;
+
+  --cp-text-1: #e8f4f6;
+  --cp-text-2: #bdd3d9;
+  --cp-text-muted: #91b0b8;
+  --cp-text-on-accent: #050d10;
+
+  --cp-accent: #ff45c1;
+  --cp-accent-hover: #ff70cf;
+  --cp-accent-2: #f5ca18;
+  --cp-info: #30b0ff;
+  --cp-link-hover: #66c6ff;
+  --cp-cite-bg: #092336;
+  --cp-cite-border: #1d4e70;
+
+  --cp-danger: #ff596c;
+  --cp-danger-bg: #3b121e;
+  --cp-danger-border: #612034;
+  --cp-success: #1ad976;
+  --cp-success-bg: #093622;
+  --cp-warning: #ff9a1f;
+
+  --cp-platform-youtube: #ff596c;
+  --cp-platform-reddit: #ff8024;
+  --cp-platform-instagram: #ff45c1;
+  --cp-platform-tiktok: #0ad9d9;
+  --cp-platform-twitch: #bc70ff;
+
+  --cp-section-summary: #bc70ff;
+  --cp-section-provider: #0ad9d9;
+  --cp-section-alerts: #ff596c;
+  --cp-section-links: #30b0ff;
+  --cp-section-chat: #73a6ff;
+  --cp-section-plans: #ff9a1f;
+  --cp-section-tags: #ff45c1;
+  --cp-section-rules: #73de22;
+  --cp-section-stats: #f5ca18;
+
+  --cp-font-sans: 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif;
+  --cp-font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+  --cp-text-md: 13.5px;
+  --cp-text-base: 14.5px;
+
+  --cp-radius-sm: 5px;
+  --cp-radius-md: 7px;
+  --cp-radius-lg: 12px;
+
+  --cp-layout-pad: 10px;
+  --cp-panel-gap: 10px;
+  --cp-panel-radius: 12px;
+  --cp-panel-ring-mix: 16%;
+  --cp-panel-shadow: 0 6px 22px rgb(2 10 12 / 48%);
+  --cp-header-h: 40px;
+  --cp-header-wash-mix: 14%;
+  --cp-header-tile-mix: 26%;
+
+  --cp-stroke: linear-gradient(90deg, var(--cp-accent), var(--cp-accent-2));
+  --cp-composer-glow: 0 0 16px color-mix(in srgb, var(--cp-accent) 42%, transparent);
+}
