@@ -105,10 +105,6 @@ export function startDraftUploads(channelId: string, files: readonly SavedDraftF
   for (const video of videos) runGroup(d, channelId, accountId, [video], limitPromise);
 }
 
-export function startDraftUpload(channelId: string, file: SavedDraftFile): void {
-  startDraftUploads(channelId, [file]);
-}
-
 export async function takeDraftUpload(channelId: string, accountId: string | null, file: SavedDraftFile, progress: (phase: Phase, p: number) => void): Promise<Result | null> {
   const upload = uploads.get(unwrap(file));
   if (!upload?.active || upload.claimed || upload.channelId !== channelId || upload.accountId !== accountId || upload.original.file !== file.file || upload.original.description !== file.description || upload.original.spoiler !== file.spoiler) return null;

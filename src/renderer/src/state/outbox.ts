@@ -71,9 +71,43 @@ const isRemoteSurface = (): boolean => {
   const surface = typeof document !== 'undefined' ? document.documentElement?.dataset?.['surface'] : undefined;
   return surface === 'companion' || surface === 'remote';
 };
-/** Scales per-piece stall timeout by active concurrent streams so a ~2 Mbit/s uplink doesn't false-timeout under parallel uploads. */
+/** Scales per-piece stall timeout by the active concurrency cap so a ~2 Mbit/s uplink doesn't false-timeout under parallel uploads. */
 export const pieceTimeoutMs = (concurrency: number): number =>
   SEND_BASE_TIMEOUT_MS + ((UPLOAD_CHUNK_BYTES * Math.max(1, concurrency)) / MIN_UPLOAD_BYTES_PER_S) * MS_PER_S;
+
+/** Page-wide upload semaphore so overlapping early video/image batches share one concurrency ceiling and timeout budget. */
+let activeUploads = 0;
+const uploadWaiters: (() => void)[] = [];
+const uploadConcurrencyLimit = (): number => (isRemoteSurface() ? REMOTE_CONCURRENT_UPLOADS : MAX_CONCURRENT_UPLOADS);
+
+async function acquireUploadSlot(signal: AbortSignal): Promise<() => void> {
+  const limit = uploadConcurrencyLimit();
+  while (activeUploads >= limit) {
+    signal.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      const wake = (): void => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const onAbort = (): void => {
+        const index = uploadWaiters.indexOf(wake);
+        if (index >= 0) uploadWaiters.splice(index, 1);
+        reject(signal.reason);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      uploadWaiters.push(wake);
+    });
+  }
+  signal.throwIfAborted();
+  activeUploads++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeUploads--;
+    uploadWaiters.shift()?.();
+  };
+}
 
 /** `call`, or DesktopUnreachableError once `ms` passes; aborts immediately when `signal` fires. */
 function unstalled<T>(call: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
@@ -93,29 +127,34 @@ function unstalled<T>(call: Promise<T>, ms: number, signal?: AbortSignal): Promi
   });
 }
 
-/** Uploads each file to its Discord slot in UPLOAD_CHUNK_BYTES pieces with bounded file concurrency, as `accountId` only; resolves the slots' tokens. */
+/** Uploads each file to its Discord slot in UPLOAD_CHUNK_BYTES pieces with page-wide bounded concurrency, as `accountId` only; resolves the slots' tokens. */
 export async function uploadFiles(channelId: string, accountId: string | null, files: SavedDraftFile[], progress: (fraction: number) => void): Promise<string[]> {
   if (!files.length) return [];
   const slots = await unstalled(
     api.discord.prepareUploads(channelId, files.map((f) => ({ name: f.file.name, size: f.file.size, description: f.description, spoiler: f.spoiler })), accountId),
     SEND_BASE_TIMEOUT_MS,
   );
-  const concurrency = isRemoteSurface() ? REMOTE_CONCURRENT_UPLOADS : Math.min(MAX_CONCURRENT_UPLOADS, slots.length);
-  const chunkTimeoutMs = pieceTimeoutMs(concurrency);
+  const limit = uploadConcurrencyLimit();
+  const chunkTimeoutMs = pieceTimeoutMs(limit);
   const total = files.reduce((n, f) => n + f.file.size, 0);
   let sent = 0;
-  await mapConcurrent(slots, concurrency, async (slot, i, signal) => {
-    const file = files[i]!.file;
-    for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
+  await mapConcurrent(slots, Math.min(limit, slots.length), async (slot, i, signal) => {
+    const release = await acquireUploadSlot(signal);
+    try {
+      const file = files[i]!.file;
+      for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
+        signal.throwIfAborted();
+        const bytes = new Uint8Array(await file.slice(offset, offset + UPLOAD_CHUNK_BYTES).arrayBuffer());
+        signal.throwIfAborted();
+        await unstalled(api.discord.uploadChunk(slot.token, offset, bytes), chunkTimeoutMs, signal);
+        sent += bytes.length;
+        progress(total ? sent / total : 1);
+      }
       signal.throwIfAborted();
-      const bytes = new Uint8Array(await file.slice(offset, offset + UPLOAD_CHUNK_BYTES).arrayBuffer());
-      signal.throwIfAborted();
-      await unstalled(api.discord.uploadChunk(slot.token, offset, bytes), chunkTimeoutMs, signal);
-      sent += bytes.length;
-      progress(total ? sent / total : 1);
+      await unstalled(api.discord.finishUpload(slot.token), SEND_BASE_TIMEOUT_MS, signal);
+    } finally {
+      release();
     }
-    signal.throwIfAborted();
-    await unstalled(api.discord.finishUpload(slot.token), SEND_BASE_TIMEOUT_MS, signal);
   });
   if (!total) progress(1);
   return slots.map((s) => s.token);

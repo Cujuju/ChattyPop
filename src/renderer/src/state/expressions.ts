@@ -127,7 +127,10 @@ interface EmojiProbeCache {
   hexcodes: readonly string[];
 }
 
-/** Cache signature invalidating when browser/Chromium, host OS version, computed UI font stack, or emojibase dataset size changes. */
+/**
+ * Cache signature invalidating on browser/Chromium, host OS version (Electron windows), `--cp-font-sans`, or dataset size.
+ * Residual: standalone browser/phone pages have no OS version global, so their cache invalidates on browser/font/dataset changes.
+ */
 export function emojiProbeSignature(datasetLength: number): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const os = systemVersion();

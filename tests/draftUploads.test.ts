@@ -313,3 +313,36 @@ it('scales piece timeout with concurrency and aborts sibling chunk loops on firs
   await settle();
   expect(env.finishUpload).not.toHaveBeenCalled();
 });
+
+it('caps total in-flight uploads page-wide across overlapping image and video batches', async () => {
+  const id = `channel-${channel++}`;
+  let inFlight = 0;
+  let peak = 0;
+  const gates: ReturnType<typeof deferred>[] = [];
+  env.uploadChunk.mockImplementation(async () => {
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    const g = deferred();
+    gates.push(g);
+    await g.promise;
+    inFlight--;
+  });
+  drafts.attachFiles(id, [
+    new File(['a'], 'a.png', { type: 'image/png' }),
+    new File(['b'], 'b.png', { type: 'image/png' }),
+    new File(['c'], 'c.png', { type: 'image/png' }),
+    new File(['d'], 'd.png', { type: 'image/png' }),
+    new File(['v1'], 'v1.mp4', { type: 'video/mp4' }),
+    new File(['v2'], 'v2.mp4', { type: 'video/mp4' }),
+  ]);
+  await settle();
+  expect(peak).toBe(4);
+  expect(gates).toHaveLength(4);
+  for (const g of gates.splice(0)) g.resolve();
+  await settle();
+  expect(peak).toBe(4);
+  expect(gates).toHaveLength(2);
+  for (const g of gates.splice(0)) g.resolve();
+  await settle();
+  expect(env.finishUpload).toHaveBeenCalledTimes(6);
+});

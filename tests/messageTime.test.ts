@@ -57,4 +57,26 @@ describe('dayLabel and localDayKey', () => {
     expect(localDayKey(samples[7]!)).toBe(localDayKey(samples[8]!));
     expect(localDayKey(samples[8]!)).not.toBe(localDayKey(samples[9]!));
   });
+
+  it('rebuilds the cached dayLabel formatter when the system time zone changes mid-run', () => {
+    // 2026-06-15T02:30:00Z is June 15 in UTC and June 14 in America/New_York.
+    const instant = Date.UTC(2026, 5, 15, 2, 30);
+    const oldZone = process.env.TZ;
+    try {
+      process.env.TZ = 'UTC';
+      const utcLabel = dayLabel(instant);
+      const utcKey = localDayKey(instant);
+      expect(utcLabel).toBe(new Date(instant).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+
+      process.env.TZ = 'America/New_York';
+      const nyLabel = dayLabel(instant);
+      const nyKey = localDayKey(instant);
+      expect(nyLabel).toBe(new Date(instant).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+      expect(nyLabel).not.toBe(utcLabel);
+      expect(nyKey).not.toBe(utcKey);
+    } finally {
+      if (oldZone === undefined) delete process.env.TZ;
+      else process.env.TZ = oldZone;
+    }
+  });
 });

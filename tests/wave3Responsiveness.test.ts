@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_CONCURRENT_UPLOADS, uploadLimitBytes, type ExpressionCatalog } from '@shared/compose';
 import { DM_GUILD_ID } from '@shared/discord';
 import { SYSTEM_VERSION_GLOBAL } from '@shared/systemVersion';
-import { TYPING_IPC_COALESCE_MS, TYPING_RENEW_MS } from '@shared/typing';
+import { TYPING_IPC_COALESCE_MS, TYPING_RENEW_MS, TYPING_TTL_MS } from '@shared/typing';
 import type { GatewayDispatch } from '../src/main/discord/gatewayTap';
 import { GatewayDirectory } from '../src/main/discord/directory';
 import { uploadFiles as mainUploadFiles } from '../src/main/discord/send';
@@ -100,7 +100,7 @@ describe('draft save debouncing and typing IPC throttle', () => {
     vi.advanceTimersByTime(TYPING_IPC_COALESCE_MS);
     drafts.setDraftText(ch, 'renewed');
     expect(env.typing).toHaveBeenCalledTimes(2);
-    expect(TYPING_IPC_COALESCE_MS).toBeLessThan(TYPING_RENEW_MS);
+    expect(TYPING_RENEW_MS + TYPING_IPC_COALESCE_MS).toBeLessThan(TYPING_TTL_MS);
 
     // Sending via takeDraft(..., true) flushes immediately and clears the coalesce window; if main drops a pre-MESSAGE_CREATE typing call, the next keystroke after 1 s recovers immediately.
     const taken = drafts.takeDraft(ch, null, true);
