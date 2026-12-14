@@ -8,7 +8,7 @@
   --cp-surface-3: #1a1b1f;
   --cp-surface-4: #232429;
   --cp-surface-5: #2e3036;
-  --cp-surface-cited: #1e2420;
+  --cp-surface-cited: #191f1b;
 
   --cp-border: #2a2c32;
   --cp-border-subtle: #1f2126;
@@ -23,16 +23,20 @@
   --cp-accent: #2ce65d;
   --cp-accent-hover: #52f07b;
   --cp-accent-2: #f5c21b;
+  --cp-accent-wash: color-mix(in srgb, var(--cp-accent) 10%, transparent);
+  --cp-accent-wash-strong: color-mix(in srgb, var(--cp-accent) 16%, transparent);
   --cp-info: #2eb5ff;
   --cp-link-hover: #66cbff;
   --cp-cite-bg: #0b2233;
   --cp-cite-border: #1f4d6e;
 
   --cp-danger: #ff545c;
-  --cp-danger-bg: #3d1216;
+  --cp-danger-bg: #330f13;
+  --cp-danger-bg-hover: color-mix(in srgb, #4a161b 85%, transparent);
   --cp-danger-border: #632127;
   --cp-success: #2ce65d;
   --cp-success-bg: #0b361a;
+  --cp-success-bg-hover: color-mix(in srgb, #0f4a24 85%, transparent);
   --cp-warning: #ffa31a;
 
   --cp-platform-youtube: #ff545c;
@@ -50,6 +54,7 @@
   --cp-section-tags: #ff4fb4;
   --cp-section-rules: #2ce65d;
   --cp-section-stats: #f5c21b;
+  --cp-section-tile-mix: 10%;
 
   --cp-font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
 

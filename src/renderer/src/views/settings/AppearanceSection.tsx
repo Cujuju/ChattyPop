@@ -30,7 +30,7 @@ const THEME_HINTS = (): Record<ThemeId, string> => ({
   obsidian: 'True OLED pitch-black with stark studio silver-white, flush zero-gap hairline grid, no header washes and IBM Plex type.',
   carbon: 'Stealth matte carbon-black with electric signal green and gold, tight ringed tiles and IBM Plex type.',
   basalt: 'Warm volcanic charcoal-stone with molten cadmium amber and vermilion, tactile rounded cards, a top stripe and Atkinson Hyperlegible type.',
-  titanium: 'Brushed cool gunmetal gray with machined laser cyan and emerald, chamfered ringed panels and uniform tinted headers.',
+  titanium: 'Brushed cool gunmetal gray with machined laser cyan and emerald, chamfered ringed panels, uniform tinted headers and IBM Plex Mono.',
   pewter: 'Elevated matte concrete gray with architectural signal yellow and coral-orange, airy gallery cards, open headers, solid icon tiles and IBM Plex type.',
   paper: 'Light. Warm off-white with near-black ink and Atkinson Hyperlegible type, a step larger: long reading, little glare.',
   daylight: 'Light. Cool white with crisp, extra-dark text in Segoe UI, a step larger: bright rooms and small type.',
