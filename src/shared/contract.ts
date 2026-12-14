@@ -213,7 +213,7 @@ export interface CoreMethods {
    */
   searchMessages(text: string, limit: number, sort: SearchSort, caller: string): Promise<SearchHit[]>;
   /** One person's footprint in the archive; null when the archive has never seen them. */
-  personProfile(userId: string): PersonProfile | null;
+  personProfile(userId: string): Promise<PersonProfile | null>;
   /** The last Discord profile of a person, as seen in a server (null outside one); null before the first fetch. */
   discordProfile(userId: string, guildId: string | null): DiscordProfile | null;
   /** Main fetched a profile from Discord: cache it (and the names it carries); returns it as the Person window shows it. */

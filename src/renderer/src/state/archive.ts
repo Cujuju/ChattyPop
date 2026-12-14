@@ -15,6 +15,7 @@ import { textOrNull } from '@shared/normalize';
 import { panelShown } from '@plugin-sdk/renderer/panelShown';
 import { createSetting } from '@plugin-sdk/renderer/settings';
 import { sentRows } from './outboxSent';
+import { optimisticRows } from './optimistic';
 
 export type { ArchiveDensity };
 /** Cozy: avatars and author groups. Compact: F2's one-line log. */
@@ -71,11 +72,17 @@ const list = createPagedList<ArchiveMessage>(
   (newest) => query({ channelId: newest.channelId, limit: PAGE_SIZE, after: newest.id }),
 );
 export const archiveState = {
-  get items() { return atNewest() ? sentRows.merge(archiveChannelId(), list.state.items) : list.state.items; },
+  get items() {
+    const base = atNewest() ? sentRows.merge(archiveChannelId(), list.state.items) : list.state.items;
+    return optimisticRows.apply(base);
+  },
   get loading() { return list.state.loading; },
   get reachedStart() { return list.state.reachedStart; },
 };
-containedRoot(() => createEffect(() => sentRows.reconcile(list.state.items)));
+containedRoot(() => createEffect(() => {
+  sentRows.reconcile(list.state.items);
+  optimisticRows.syncArchived(list.state.items);
+}));
 /** Prepends the previous page; returns how many messages were added (the view keeps its scroll anchor). */
 export const loadOlder = list.loadOlder;
 
@@ -87,6 +94,7 @@ const windowReads = new Map<string, Promise<boolean>>();
 /** Loads `channelId`'s newest page, or the page around `around`; resolves false when a later load superseded it. */
 async function loadWindow(channelId: string, around: string | null): Promise<boolean> {
   let reachesNewest = true;
+  const seq = optimisticRows.startRead();
   const read = list.reload(async () => {
     const page = await api.core.messageWindow({ channelId, limit: PAGE_SIZE, ...(around ? { around } : {}) });
     reachesNewest = page.reachesNewest;
@@ -95,7 +103,10 @@ async function loadWindow(channelId: string, around: string | null): Promise<boo
   windowReads.set(channelId, read);
   try {
     const loaded = await read;
-    if (loaded) setAtNewest(reachesNewest);
+    if (loaded) {
+      setAtNewest(reachesNewest);
+      optimisticRows.confirmChannel(channelId, list.state.items.map((m) => m.id), seq);
+    }
     return loaded;
   } finally {
     if (windowReads.get(channelId) === read) windowReads.delete(channelId);
@@ -176,8 +187,9 @@ onAppEvent('privacy-changed', async () => {
   if (archiveChannelId() !== channelId) return;
   if (!channelById(channelId)) {
     setArchiveChannelId(null); // the Archive view opens the first visible channel
+    const seq = optimisticRows.startRead();
     // A reload, so reads begun before privacy changed can't restore the hidden channel's messages.
-    await list.reload(async () => ({ items: [], reachedStart: true }));
+    if (await list.reload(async () => ({ items: [], reachedStart: true }))) optimisticRows.confirmChannel(null, [], seq);
     return;
   }
   await loadWindow(channelId, focusMessageId());
@@ -212,13 +224,14 @@ onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'reactions', 'polls', 
     // Rows appended after this one, and the newest page, are read after the change: already current.
     const last = list.state.items.at(-1);
     let fresh: ArchiveMessage | null = null;
-    if (changed && atNewest()) {
+    // A name or role change restyles any author or mention, so every row is read; else only named rows and replies quoting them.
+    const named = e.kinds.has('names') ? null : e.messagesChanged(channelId);
+    // Pure in-place updates naming their rows skip catch-up and newest-page reads; rereadRows refreshes them directly.
+    if (changed && atNewest() && (e.kinds.has('messages') || named === null)) {
       const reached = await catchUp(channelId);
       if (!reached || !insertOnly) fresh = await refreshNewest(channelId);
     }
     if (e.kinds.has('names') || (changed && !insertOnly)) {
-      // A name or role change restyles any author or mention, so every row is read; else only named rows and replies quoting them.
-      const named = e.kinds.has('names') ? null : e.messagesChanged(channelId);
       const touched = (m: ArchiveMessage): boolean => !named || named.has(m.id) || (m.replyToId !== null && named.has(m.replyToId));
       await rereadRows(channelId, (m) => (!last || !messageBefore(last, m)) && (!fresh || messageBefore(m, fresh)) && touched(m));
     }
@@ -230,9 +243,11 @@ async function catchUp(channelId: string): Promise<boolean> {
   if (!list.state.items.length) return false;
   for (let pages = 0; pages < MAX_CATCH_UP_PAGES; pages++) {
     if (archiveChannelId() !== channelId) return false;
+    const seq = optimisticRows.startRead();
     const added = await list.loadNewer();
     // Null: another read is appending already (it carries on), or a reload superseded this one.
     if (added === null) return false;
+    if (added > 0) optimisticRows.confirmRows(list.state.items.slice(-added).map((m) => m.id), seq);
     if (added < PAGE_SIZE) return true;
   }
   setAtNewest(false);
@@ -242,12 +257,14 @@ async function catchUp(channelId: string): Promise<boolean> {
 /** Re-reads the newest page in place (edits, deletions, rows inserted among them); resolves with its oldest row once applied, else null. */
 async function refreshNewest(channelId: string): Promise<ArchiveMessage | null> {
   let oldest: ArchiveMessage | null = null;
+  const seq = optimisticRows.startRead();
   await list.update(() => query({ channelId, limit: PAGE_SIZE }), (latest, loaded) => {
     const first = latest[0];
     const last = loaded.at(-1);
     // A page starting past the last loaded row would leave out the rows between them.
     if (archiveChannelId() !== channelId || !atNewest() || !first || (last && messageBefore(last, first))) return [...loaded];
     oldest = first;
+    optimisticRows.confirmRows(latest.map((m) => m.id), seq);
     return [...loaded.filter((m) => messageBefore(m, first)), ...latest];
   });
   return oldest;
@@ -257,9 +274,11 @@ async function refreshNewest(channelId: string): Promise<ArchiveMessage | null> 
 async function rereadRows(channelId: string, pick: (m: ArchiveMessage) => boolean): Promise<void> {
   const ids = list.state.items.filter(pick).map((m) => m.id);
   if (!ids.length) return;
+  const seq = optimisticRows.startRead();
   const chunks = Array.from({ length: Math.ceil(ids.length / PAGE_SIZE) }, (_, i) => ids.slice(i * PAGE_SIZE, (i + 1) * PAGE_SIZE));
   await list.update(async () => (await Promise.all(chunks.map((c) => api.core.messagesByIds(c)))).flat(), (rows, items) => {
     if (archiveChannelId() !== channelId) return [...items];
+    optimisticRows.confirmRows(ids, seq);
     const byId = new Map(rows.map((m) => [m.id, m]));
     return items.map((m) => byId.get(m.id) ?? m);
   });
@@ -269,7 +288,9 @@ async function rereadRows(channelId: string, pick: (m: ArchiveMessage) => boolea
 export async function loadNewer(): Promise<void> {
   const channelId = archiveChannelId();
   if (!channelId || atNewest()) return;
+  const seq = optimisticRows.startRead();
   const added = await list.loadNewer();
+  if (added !== null && added > 0) optimisticRows.confirmRows(list.state.items.slice(-added).map((m) => m.id), seq);
   if (added === null || added >= PAGE_SIZE || archiveChannelId() !== channelId) return;
   // New posts are now this window's to show; any that arrived since that read are appended next.
   setAtNewest(true);

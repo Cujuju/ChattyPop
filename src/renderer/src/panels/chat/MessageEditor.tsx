@@ -1,6 +1,6 @@
 import { Show, createSignal, onMount } from 'solid-js';
 import { customEmojiMarkup, type CustomEmoji } from '@shared/emoji';
-import { cancelEdit, editSession, editText, saveEdit, setEditText } from '@/state/ownMessages';
+import { cancelEdit, editError, editSession, editText, saveEdit, setEditText } from '@/state/ownMessages';
 import { inCompanion } from '@/state/ui';
 import { look } from '@/theme/look';
 import { createAction } from '@/ui/action';
@@ -96,10 +96,12 @@ export function MessageEditor(props: { guildId: string }) {
           Save
         </button>
       </div>
-      <Show when={action.error()}>
-        <p class="cp-error" role="alert">
-          {action.error()}
-        </p>
+      <Show when={action.error() ?? editError()}>
+        {(err) => (
+          <p class="cp-error" role="alert">
+            {err()}
+          </p>
+        )}
       </Show>
     </div>
   );

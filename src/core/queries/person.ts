@@ -27,6 +27,22 @@ export function personProfile(db: Db, userId: string): PersonProfile | null {
        FROM messages m WHERE ${theirs}`,
     )
     .get({ user: userId }) as PersonProfile['totals'] & { firstTs: number | null; lastTs: number | null };
+  // With nothing hidden, channel_authors answers top channels from its index without scanning messages.
+  const nothingHidden = db.prepare('SELECT 1 FROM hidden_ids LIMIT 1').get() === undefined;
+  const channels = (nothingHidden
+    ? db.prepare(
+        `SELECT ca.channel_id AS channelId, COALESCE(c.name, ca.channel_id) AS channelName, g.id AS guildId, g.name AS guildName, g.icon AS guildIcon,
+                ca.messages AS count, ca.last_ts AS lastTs
+         FROM channel_authors ca LEFT JOIN channels c ON c.id = ca.channel_id LEFT JOIN guilds g ON g.id = c.guild_id
+         WHERE ca.author_id = @user ORDER BY ca.messages DESC, ca.last_ts DESC LIMIT @limit`,
+      )
+    : db.prepare(
+        `SELECT m.channel_id AS channelId, COALESCE(c.name, m.channel_id) AS channelName, g.id AS guildId, g.name AS guildName, g.icon AS guildIcon,
+                COUNT(*) AS count, MAX(m.ts) AS lastTs
+         FROM messages m LEFT JOIN channels c ON c.id = m.channel_id LEFT JOIN guilds g ON g.id = c.guild_id
+         WHERE ${theirs} GROUP BY m.channel_id ORDER BY count DESC, lastTs DESC LIMIT @limit`,
+      )
+  ).all({ user: userId, limit: PERSON_TOP_CHANNELS }) as PersonProfile['channels'];
   return {
     id: user.id,
     username: user.username,
@@ -49,14 +65,7 @@ export function personProfile(db: Db, userId: string): PersonProfile | null {
     totals: { messages: totals.messages, edited: totals.edited, deleted: totals.deleted, links: totals.links, attachments: totals.attachments },
     firstTs: totals.firstTs,
     lastTs: totals.lastTs,
-    channels: db
-      .prepare(
-        `SELECT m.channel_id AS channelId, COALESCE(c.name, m.channel_id) AS channelName, g.id AS guildId, g.name AS guildName, g.icon AS guildIcon,
-                COUNT(*) AS count, MAX(m.ts) AS lastTs
-         FROM messages m LEFT JOIN channels c ON c.id = m.channel_id LEFT JOIN guilds g ON g.id = c.guild_id
-         WHERE ${theirs} GROUP BY m.channel_id ORDER BY count DESC, lastTs DESC LIMIT @limit`,
-      )
-      .all({ user: userId, limit: PERSON_TOP_CHANNELS }) as PersonProfile['channels'],
+    channels,
     links: db
       .prepare(
         // One row per link at their latest share of it (SQLite fills bare columns from the MAX row).

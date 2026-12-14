@@ -283,6 +283,8 @@ export const LATER_MIGRATIONS: readonly Migration[] = [
   INSERT INTO settings (key, value) SELECT 'archive.mentionFillAfterSeq', '0' WHERE EXISTS (SELECT 1 FROM messages)
     ON CONFLICT (key) DO UPDATE SET value = excluded.value;
   `,
+  // Author-sorted reads, per-author channel ranking, covering notable lookups, and normalized owner reactions.
+  ownReactionsAndIndexes,
 ];
 
 /**
@@ -452,4 +454,53 @@ export function parkSummarySettings(db: Db): void {
   db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('legacy.summarySettings', ?)")
     .run(JSON.stringify({ skipObviousFiller, jevRouting }));
   db.prepare("UPDATE settings SET value = ? WHERE key = 'ai'").run(JSON.stringify(rest));
+}
+
+/** Adds hot-path indexes and the normalized own_reactions table, seeded once from stored payloads. */
+export function ownReactionsAndIndexes(db: Db): void {
+  db.exec(`
+    CREATE INDEX messages_author_ts ON messages(author_id, ts);
+    CREATE INDEX channel_authors_author ON channel_authors(author_id, messages DESC, last_ts DESC);
+    CREATE INDEX jev_judgments_subject_msg ON jev_judgments(subject, message_id, label, value);
+    DROP INDEX IF EXISTS jev_judgments_subject;
+    CREATE TABLE own_reactions (
+      message_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      emoji_key TEXT NOT NULL,
+      emoji_id TEXT,
+      emoji_name TEXT NOT NULL,
+      animated INTEGER NOT NULL DEFAULT 0,
+      ts INTEGER NOT NULL,
+      PRIMARY KEY (message_id, emoji_key)
+    ) WITHOUT ROWID;
+    CREATE INDEX own_reactions_ts ON own_reactions(ts DESC, channel_id, emoji_id, emoji_name, animated);
+    CREATE TRIGGER messages_own_reactions_ad AFTER DELETE ON messages BEGIN
+      DELETE FROM own_reactions WHERE message_id = OLD.id;
+    END;
+    CREATE TRIGGER messages_own_reactions_prune AFTER UPDATE OF pruned_at ON messages WHEN NEW.pruned_at IS NOT NULL BEGIN
+      DELETE FROM own_reactions WHERE message_id = OLD.id;
+    END;
+  `);
+  const rows = db.prepare(
+    `SELECT id, channel_id, ts, raw_json FROM messages
+     WHERE raw_json IS NOT NULL AND (typeof(raw_json) = 'blob' OR instr(raw_json, '"reactions"') > 0)`,
+  ).iterate() as Iterable<{ id: string; channel_id: string; ts: number; raw_json: string | Buffer }>;
+  const found: [string, string, string, string | null, string, number, number][] = [];
+  for (const row of rows) {
+    // Skip JSON.parse for decompressed payloads without owner reactions; damaged payloads read as none.
+    const text = rawJsonText(row.raw_json);
+    if (!text || !text.includes('"reactions"') || !text.includes('"me"')) continue;
+    const reactions = parseRawJson<{ reactions?: unknown }>(text)?.reactions;
+    if (!Array.isArray(reactions)) continue;
+    for (const r of reactions as { me?: unknown; emoji?: { id?: unknown; name?: unknown; animated?: unknown } }[]) {
+      if (r?.me !== true || !r.emoji || typeof r.emoji.name !== 'string') continue;
+      const emojiId = typeof r.emoji.id === 'string' && r.emoji.id ? r.emoji.id : null;
+      found.push([row.id, row.channel_id, emojiId ?? r.emoji.name, emojiId, r.emoji.name, r.emoji.animated === true ? 1 : 0, row.ts]);
+    }
+  }
+  // This driver forbids writes while an iterator is active.
+  const insert = db.prepare(
+    'INSERT OR IGNORE INTO own_reactions (message_id, channel_id, emoji_key, emoji_id, emoji_name, animated, ts) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
+  for (const item of found) insert.run(...item);
 }

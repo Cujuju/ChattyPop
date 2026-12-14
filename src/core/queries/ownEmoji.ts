@@ -4,8 +4,7 @@ import type { ArchiveEmoji } from '@shared/contract';
 import { CUSTOM_EMOJI } from '@shared/emoji';
 import type { UsedEmoji } from '@shared/compose';
 import type { Db } from '../db';
-import { payloadSql } from './messageContent';
-import { visibleMessageSql } from './privacy';
+import { visibleMessageRefSql, visibleMessageSql } from './privacy';
 
 /** Newest own messages read: recent habits, and the scan stays small however long the archive grows. */
 const SCANNED_MESSAGES_MAX = 5000;
@@ -35,20 +34,21 @@ export function ownEmoji(db: Db, authorId: string, limit: number): UsedEmoji[] {
     .map((c) => c.emoji);
 }
 
-/** Newest messages read for the owner's reactions: anyone's, since the owner reacts to others' messages. */
-const SCANNED_FOR_REACTIONS_MAX = 20_000;
+/** Newest owner reactions read: recent habits, keeping the scan bounded however long the archive grows. */
+const RECENT_OWN_REACTIONS_MAX = 20_000;
 
 /** Ranks owner reactions by usage, then recency, limited to limit. Super reactions lack me and do not count. */
 export function ownReactions(db: Db, limit: number): ArchiveEmoji[] {
   const rows = db
     .prepare(
-      `SELECT json_extract(r.value, '$.emoji.id') AS emojiId, json_extract(r.value, '$.emoji.name') AS emojiName,
-              MAX(json_extract(r.value, '$.emoji.animated')) AS animated, COUNT(*) AS uses, MAX(m.ts) AS last
-       FROM (SELECT m.ts, m.raw_json FROM messages m WHERE ${visibleMessageSql('m')} ORDER BY m.ts DESC LIMIT ?) m,
-            json_each(${payloadSql('m')}, '$.reactions') r
-       WHERE json_extract(r.value, '$.me') = 1 AND emojiName IS NOT NULL
-       GROUP BY COALESCE(emojiId, emojiName) ORDER BY uses DESC, last DESC LIMIT ?`,
+      `SELECT r.emoji_id AS emojiId, r.emoji_name AS emojiName,
+              MAX(r.animated) AS animated, COUNT(*) AS uses, MAX(r.ts) AS last
+       FROM (SELECT r.emoji_key, r.emoji_id, r.emoji_name, r.animated, r.ts
+             FROM own_reactions r
+             WHERE ${visibleMessageRefSql('r.channel_id', 'r.message_id')}
+             ORDER BY r.ts DESC LIMIT ?) r
+       GROUP BY r.emoji_key ORDER BY uses DESC, last DESC LIMIT ?`,
     )
-    .all(SCANNED_FOR_REACTIONS_MAX, limit) as { emojiId: string | null; emojiName: string; animated: number | null }[];
+    .all(RECENT_OWN_REACTIONS_MAX, limit) as { emojiId: string | null; emojiName: string; animated: number }[];
   return rows.map((r) => ({ id: r.emojiId, name: r.emojiName, animated: r.animated === 1 }));
 }

@@ -7,6 +7,7 @@ import { directory } from '../queries/directory';
 import { unjudged } from '../conversations/unjudged';
 import { messageSnapshotByIds, messagePageSnapshot, messageWindowSnapshot } from '../queries/messages';
 import { ownEmoji, ownReactions } from '../queries/ownEmoji';
+import { personProfile } from '../queries/person';
 import { statusMetadata } from '../archiveStatus';
 import { linkPreviews } from '../queries/linkPreviews';
 import { archivePayloads } from '../plugins/archivePayloads';
@@ -114,6 +115,11 @@ parentPort!.on('message', async (message: ReadWorkerMessage) => {
         case 'directory': rows = directory(conn, host.unseen, host.self, host.reader, host.notable); break;
         case 'unjudged': rows = unjudged(conn, host.now, host.limit); break;
         case 'ownReactions': rows = ownReactions(conn, host.limit); break;
+        case 'personProfile': {
+          const profile = personProfile(conn, host.userId);
+          rows = profile ? [profile] : [];
+          break;
+        }
         case 'status': rows = [statusMetadata(conn)]; break;
         case 'linkPreviews': rows = [...linkPreviews(conn, host.ids, host.scope)]; break;
         case 'ownEmoji': rows = ownEmoji(conn, host.authorId, host.limit); break;

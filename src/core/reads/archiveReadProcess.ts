@@ -11,7 +11,8 @@ process.on('message', (message: ReadConnection | ReadWorkerMessage) => {
     worker.on('message', (reply: ReadReply) => {
       if (reply.kind === 'rows') {
         // Worker structured clone turns SQLite blobs into Uint8Arrays; preserve the synchronous API's Buffer results.
-        for (const row of reply.rows as Record<string, unknown>[]) {
+        for (const row of reply.rows as (Record<string, unknown> | null)[]) {
+          if (!row || typeof row !== 'object') continue;
           for (const [key, value] of Object.entries(row)) if (value instanceof Uint8Array) row[key] = Buffer.from(value);
         }
       }

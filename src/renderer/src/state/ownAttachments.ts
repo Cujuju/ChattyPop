@@ -57,6 +57,6 @@ export const deletesMessage = (t: MessageAttachment): boolean =>
 
 /** Removes the attachment from its message; the archive keeps it, marked removed. Rejects with Discord's reason. */
 export async function confirmDeleteAttachment(t: MessageAttachment): Promise<void> {
-  if (deletesMessage(t)) return confirmDelete(t.message);
+  if (deletesMessage(t)) return confirmDelete(t.message, { notify: false });
   await api.discord.edit({ channelId: t.message.channelId, messageId: t.message.id, attachments: kept(t.message).filter((a) => a.id !== t.attachment.id) });
 }

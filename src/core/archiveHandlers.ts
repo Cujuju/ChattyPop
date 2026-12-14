@@ -1,10 +1,12 @@
 // Core methods over the archive itself: directory, channels, ingest and sync, message pages.
+import { aiSettingsFrom } from '@shared/aiProviders';
 import { changedMessages, wholeChannel, type NoteArchiveChange } from '@shared/archiveChanges';
 import { noteMessageChanges, utcDay } from './archiveChangeSource';
 import { DM_GUILD_ID, snowflakeToMs } from '@shared/discord';
 import type { AppEvent, CoreMethods } from '@shared/contract';
+import { SETTINGS_KEYS } from '@shared/settings';
 import type { Archive } from './archive';
-import type { Db } from './db';
+import { getSetting, type Db } from './db';
 import { applyGatewayEvent, type GatewayDeps } from './gatewayEvents';
 import { readHost } from './reads/archiveReads';
 import { directoryMatch } from './queries/directory';
@@ -108,7 +110,8 @@ export function archiveHandlers(o: {
   return {
     directory: () => {
       const db = o.ready().db;
-      return readHost<DirectoryGuild>(db, { kind: 'directory', unseen: o.lastSeenAt(), self: o.selfId(), reader: reader(db), notable: directoryMatch() }, undefined, 'interactive');
+      const notable = aiSettingsFrom(getSetting(db, SETTINGS_KEYS.ai)).jev.catchUpBadges ? directoryMatch() : null;
+      return readHost<DirectoryGuild>(db, { kind: 'directory', unseen: o.lastSeenAt(), self: o.selfId(), reader: reader(db), notable }, undefined, 'interactive');
     },
     channelUnread: (channelId, sinceId, localReadId) => {
       const db = o.ready().db;

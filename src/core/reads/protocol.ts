@@ -6,9 +6,10 @@ export interface ReadConnection { path: string; key: string | null; idleCloseMs?
 export interface ReadFold { table: string; keys: string[]; values: Record<string, 'sum' | 'max' | 'min' | 'latest' | 'earliest'>; orderBy?: string }
 export interface FoldResult { keys: Record<string, unknown>[]; rows: Record<string, unknown>[] }
 export interface ReadCompute { source: string; partition: unknown; data: unknown; fold?: ReadFold }
-export type HostRead = { kind: 'directory'; unseen: number; self: string | null; reader: string | null; notable: { sql: string; params: Record<string, unknown> } }
+export type HostRead = { kind: 'directory'; unseen: number; self: string | null; reader: string | null; notable: { sql: string; params: Record<string, unknown> } | null }
   | { kind: 'unjudged'; now: number; limit: number }
   | { kind: 'ownReactions'; limit: number }
+  | { kind: 'personProfile'; userId: string }
   | { kind: 'status' }
   | { kind: 'ownEmoji'; authorId: string; limit: number }
   | { kind: 'ownCommands'; userId: string; limit: number }

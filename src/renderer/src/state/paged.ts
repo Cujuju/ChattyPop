@@ -212,9 +212,11 @@ export function createPagedList<T extends { id: string | number }>(
       if (mine !== generation || turn < appliedUpdate) return false;
       activeSignal.throwIfAborted();
       appliedUpdate = turn;
-      const next = apply(result, state.items);
-      if (Array.isArray(next)) setItems(next);
-      else batchWrites(() => { setItems(next.items); setState('reachedStart', next.reachedStart); });
+      batchWrites(() => {
+        const next = apply(result, state.items);
+        if (Array.isArray(next)) setItems(next);
+        else { setItems(next.items); setState('reachedStart', next.reachedStart); }
+      });
       return true;
     } catch (error) {
       if (!activeSignal.aborted) throw error;

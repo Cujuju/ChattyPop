@@ -6,8 +6,8 @@ import type { UsedEmoji } from '@shared/compose';
 import type { ArchiveEmoji, ArchiveMessage } from '@shared/contract';
 import { normalizeUnicodeReaction } from '@shared/discord';
 import { failureNotice } from './dialogs';
-import { refreshLoaded } from './archive';
 import { onAppEvent } from './events';
+import { optimisticRows, reactionKey } from './optimistic';
 
 /** A picked or often-used emoji as a reaction (id null: Unicode, its text the name). */
 export const asReaction = (e: UsedEmoji): ArchiveEmoji => ('unicode' in e ? { id: null, name: normalizeUnicodeReaction(e.unicode), animated: false } : { id: e.custom.id, name: e.custom.name, animated: e.custom.animated });
@@ -37,15 +37,30 @@ export const reactedWith = (m: ArchiveMessage, emoji: ArchiveEmoji): boolean =>
 /** Discord takes no reactions on a deleted message. */
 export const canReact = (m: ArchiveMessage): boolean => m.deletedAt === null;
 
-/** Toggles owner reactions; main ingests changes before resolving. All failures alert because chips/pickers lack error rows. */
+/** Serializes rapid toggles of the same (message, emoji) so Discord receives them in click order. */
+const reactionQueues = new Map<string, Promise<void>>();
+
+/** Toggles owner reactions optimistically; main emits live archive-changed on success, and errors roll back and alert. */
 export function react(m: ArchiveMessage, emoji: ArchiveEmoji, add: boolean): void {
-  Promise.resolve()
+  const queueKey = `${m.id}:${reactionKey(emoji)}`;
+  const op = optimisticRows.beginReaction(m.channelId, m.id, emoji, add);
+  const previous = reactionQueues.get(queueKey);
+  const start = previous ? previous.catch(() => undefined) : Promise.resolve();
+  const next = start
     .then(() => api.discord.react({ channelId: m.channelId, messageId: m.id, emoji, add }))
     .then(() => {
       if (add) refreshOwnReactions();
-      return refreshLoaded([m.id]);
+      optimisticRows.settleReaction(m.id, emoji, op);
     })
-    .catch(failureNotice(`Couldn't ${add ? 'add' : 'remove'} the reaction`));
+    .catch((err) => {
+      if (optimisticRows.rollbackReaction(m.id, emoji, op)) {
+        failureNotice(`Couldn't ${add ? 'add' : 'remove'} the reaction`)(err);
+      }
+    })
+    .finally(() => {
+      if (reactionQueues.get(queueKey) === next) reactionQueues.delete(queueKey);
+    });
+  reactionQueues.set(queueKey, next);
 }
 
 /** The reaction picker: which message, opened at this point (the pointer, or the long press). */
