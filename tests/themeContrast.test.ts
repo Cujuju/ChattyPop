@@ -18,7 +18,7 @@ function declarations(css: string, selector: string): Map<string, string> {
 
 /** A theme's tokens: the defaults with its own block over them, `var()` chains followed to a hex colour. */
 function palette(id: string): (token: string) => string {
-  const defaults = declarations(readFileSync(resolve(THEME_DIR, 'tokens.css'), 'utf8'), "[data-theme='night']");
+  const defaults = declarations(readFileSync(resolve(THEME_DIR, 'tokens.css'), 'utf8'), '[data-theme]');
   const own = id === DEFAULT_APPEARANCE_SETTINGS.theme ? new Map() : declarations(readFileSync(resolve(THEME_DIR, `themes/${id}.css`), 'utf8'), `[data-theme='${id}']`);
   const merged = new Map([...defaults, ...own]);
   const hex = (token: string): string => {
@@ -53,6 +53,8 @@ const CODE_COLORS = [
 const PAIRS: [string, string][] = [
   ...['--cp-text-1', '--cp-text-2', '--cp-text-muted'].flatMap((t) => SURFACES.map((s): [string, string] => [t, s])),
   ['--cp-text-on-accent', '--cp-accent'],
+  ['--cp-section-summary', '--cp-surface-1'],
+  ['--cp-section-provider', '--cp-surface-1'],
   ['--cp-info', '--cp-cite-bg'],
   ['--cp-danger', '--cp-danger-bg'],
   ['--cp-success', '--cp-success-bg'],

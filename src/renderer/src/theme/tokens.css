@@ -10,9 +10,9 @@
 /* platform colours on surface-3 / 4: youtube 6.3 / 5.7, reddit 7.5 / 6.7, instagram 8.1 / 7.3, tiktok 11.0 / 9.9, twitch 7.6 / 6.8 */
 /* Section/header badge contrasts exceed 7:1 on default surfaces. */
 
-/* Default night theme scopes to root or data-theme=night previews. Other theme files override tokens selected by Appearance settings. */
+/* Every theme starts from Night Console, so previews never inherit another theme's type or palette. */
 :root,
-[data-theme='night'] {
+[data-theme] {
   /* Native controls, scrollbars and form widgets follow this; light themes set light. */
   --cp-color-scheme: dark;
 
