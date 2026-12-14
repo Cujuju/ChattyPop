@@ -1,7 +1,7 @@
 import type { ArchiveReply } from '@shared/contract';
 import type { Db } from '../db';
 import { inListSql, listParam } from './idList';
-import { displayNameSql, roleColorSql } from './names';
+import { displayNameSql, resolveAuthorStyles } from './names';
 import { VISIBLE_REPLY_SOURCE_SQL } from './privacy';
 export * from '@shared/messageExtras';
 
@@ -13,10 +13,13 @@ interface ReplySnapshot {
   author?: { id: string; username: string; global_name?: string | null; avatar?: string | null };
 }
 
-const parseSnapshot = (json: string | null): ReplySnapshot | null => {
-  if (!json) return null;
+const parseSnapshot = (ref: unknown): ReplySnapshot | null => {
+  if (!ref) return null;
+  if (typeof ref === 'object' && !Array.isArray(ref)) return ref as ReplySnapshot;
+  if (typeof ref !== 'string') return null;
   try {
-    return JSON.parse(json) as ReplySnapshot;
+    const parsed = JSON.parse(ref) as unknown;
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as ReplySnapshot) : null;
   } catch {
     return null; // malformed snapshot: no reply line
   }
@@ -26,22 +29,33 @@ const parseSnapshot = (json: string | null): ReplySnapshot | null => {
  * Reply lines for a page: the archive's copy of each replied-to message when we have it (current name and text),
  * else the snapshot Discord embedded in the reply. Sources privacy mode hides get no line (VISIBLE_REPLY_SOURCE_SQL).
  */
-export function repliesFor(db: Db, refs: { replyToId: string; refJson: string | null }[]): Map<string, ArchiveReply> {
+export function repliesFor(db: Db, refs: { replyToId: string; refJson?: string | null; ref?: unknown }[]): Map<string, ArchiveReply> {
   const out = new Map<string, ArchiveReply>();
   if (!refs.length) return out;
   const visible = db.prepare(`SELECT ${VISIBLE_REPLY_SOURCE_SQL}`).pluck();
   const snapshots = new Map<string, ReplySnapshot | null>();
-  for (const r of refs) if (!snapshots.get(r.replyToId)) snapshots.set(r.replyToId, parseSnapshot(r.refJson));
+  for (const r of refs) if (!snapshots.get(r.replyToId)) snapshots.set(r.replyToId, parseSnapshot(r.ref !== undefined ? r.ref : r.refJson));
   const ids = [...snapshots].flatMap(([id, s]) => (visible.get({ id, channel: s?.channel_id ?? '', text: s?.content ?? '' }) === 1 ? [id] : []));
   if (!ids.length) return out;
   const rows = db
     .prepare(
-      `SELECT m.id, m.author_id AS authorId, m.content, u.avatar, ${displayNameSql('m.author_id', 'm.channel_id')} AS authorName,
-              ${roleColorSql('m.author_id', 'm.channel_id')} AS authorColor
+      `SELECT m.id, m.channel_id AS channelId, m.author_id AS authorId, m.content, u.username, u.global_name AS globalName, u.avatar
        FROM messages m LEFT JOIN users u ON u.id = m.author_id WHERE ${inListSql('m.id')}`,
     )
-    .all(listParam(ids)) as { id: string; authorId: string; content: string; avatar: string | null; authorName: string; authorColor: number | null }[];
-  for (const r of rows) out.set(r.id, { messageId: r.id, authorId: r.authorId, authorName: r.authorName, authorColor: r.authorColor, avatar: r.avatar, content: r.content, mentions: {} });
+    .all(listParam(ids)) as { id: string; channelId: string; authorId: string; content: string; username: string | null; globalName: string | null; avatar: string | null }[];
+  const styleFor = resolveAuthorStyles(db, rows);
+  for (const r of rows) {
+    const style = styleFor(r.channelId, r.authorId);
+    out.set(r.id, {
+      messageId: r.id,
+      authorId: r.authorId,
+      authorName: style.nick ?? r.globalName ?? r.username ?? r.authorId,
+      authorColor: style.color,
+      avatar: r.avatar,
+      content: r.content,
+      mentions: {},
+    });
+  }
   for (const id of ids) {
     const m = snapshots.get(id);
     if (out.has(id) || !m?.author) continue;

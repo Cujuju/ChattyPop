@@ -1,12 +1,12 @@
 import { fork } from 'node:child_process';
-import { renameSync } from 'node:fs';
+import { renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { compressRawJson, openDb, rekey, setSetting, type Db } from '../src/core/db';
 import { archiveRead, pluginDb, type ArchiveRead, type PluginDb } from '../src/core/plugins/pluginDb';
 import { createArchiveRefViews } from '../src/core/plugins/archiveRefs';
-import { archiveReadPrivacyChanged, closeArchiveReads } from '../src/core/reads/archiveReads';
-import { ArchiveReadPool, ARCHIVE_READ_POOL_SIZE } from '../src/core/reads/pool';
+import { archiveReadPrivacyChanged, closeArchiveReads, computeArchive, readHost } from '../src/core/reads/archiveReads';
+import { ARCHIVE_READ_BACKGROUND_SLOTS, ArchiveReadPool, ARCHIVE_READ_POOL_SIZE } from '../src/core/reads/pool';
 import { definePlugin, pluginTable, visibleTable } from '@plugin-sdk/shared';
 import { seedArchiveViews } from './archiveViewsFixture';
 import { tempDb, tempDir } from './helpers';
@@ -146,6 +146,84 @@ describe('off-thread plugin archive reads', () => {
       rekey(encrypted, 'replacement_key');
       expect(await read('SELECT 9 AS answer')).toEqual([{ answer: 9 }]);
     } finally { await closeArchiveReads(encrypted); encrypted.close(); }
+    // Graceful close released all handles so the encrypted file can be moved and deleted.
+    renameSync(path, `${path}.moved`);
+    rmSync(`${path}.moved`);
+  });
+
+  it('reuses a warm connection, releases read transactions for WAL checkpoints, and rolls back on errors', async () => {
+    const path = join(tempDir(), 'warm.db');
+    const warmDb = openDb(path);
+    const read = archiveRead(() => warmDb);
+    try {
+      // Configure pragmas on the warm read worker and verify reuse across multiple queries.
+      expect(await read('SELECT cache_size FROM pragma_cache_size')).toEqual([{ cache_size: -16000 }]);
+      expect(await read('SELECT timeout FROM pragma_busy_timeout')).toEqual([{ timeout: 5000 }]);
+      expect(await read('SELECT query_only FROM pragma_query_only')).toEqual([{ query_only: 1 }]);
+
+      // While warm, a writer write + WAL TRUNCATE checkpoint succeeds because no read transaction lingers.
+      warmDb.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('warm-probe', '1')").run();
+      expect(warmDb.pragma('wal_checkpoint(TRUNCATE)')).toEqual([{ busy: 0, checkpointed: 0, log: 0 }]);
+
+      // Verify the connection actually stayed open (SQLite refuses WAL -> DELETE while a reader handle is open).
+      warmDb.pragma('busy_timeout = 0');
+      let stayedWal = false;
+      try {
+        stayedWal = warmDb.pragma('journal_mode = DELETE', { simple: true }) === 'wal';
+      } catch {
+        stayedWal = true;
+      } finally {
+        warmDb.pragma('busy_timeout = 5000');
+      }
+      expect(stayedWal).toBe(true);
+
+      // A failing compute transaction rolls back in finally so WAL checkpoints remain unblocked.
+      const failingCompute = async () => { throw new Error('boom inside transaction'); };
+      await expect(computeArchive(warmDb, { source: failingCompute.toString(), partition: {}, data: undefined })).rejects.toThrow('boom inside transaction');
+      warmDb.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('after-fail', '2')").run();
+      expect(warmDb.pragma('wal_checkpoint(TRUNCATE)')).toEqual([{ busy: 0, checkpointed: 0, log: 0 }]);
+      expect(await read("SELECT value FROM settings WHERE key = 'after-fail'")).toEqual([{ value: '2' }]);
+    } finally {
+      await closeArchiveReads(warmDb);
+      warmDb.close();
+    }
+  });
+
+  it('closes the persistent SQLite handle after the idle timer and reopens cleanly on the next query', async () => {
+    const path = join(tempDir(), 'idle-close.db');
+    const idleDb = openDb(path);
+    const IDLE_MS = 120;
+    const pool = new ArchiveReadPool({ path, key: null, idleCloseMs: IDLE_MS }, ENTRY);
+    try {
+      expect(await pool.read('SELECT 1 AS ok', [])).toEqual([{ ok: 1 }]);
+      await delay(IDLE_MS * 3);
+      // Once idle-closed, the worker holds no open handle, so WAL -> DELETE succeeds immediately.
+      idleDb.pragma('busy_timeout = 0');
+      expect(idleDb.pragma('journal_mode = DELETE', { simple: true })).toBe('delete');
+      idleDb.pragma('journal_mode = WAL');
+      idleDb.pragma('busy_timeout = 5000');
+      // The same worker transparently reopens the database on the next query.
+      expect(await pool.read('SELECT 2 AS ok', [])).toEqual([{ ok: 2 }]);
+    } finally {
+      await pool.close();
+      idleDb.close();
+    }
+  });
+
+  it('keeps interactive host reads fast while all background slots are occupied by heavy scans', async () => {
+    const control = new AbortController();
+    const heavies = Array.from({ length: ARCHIVE_READ_BACKGROUND_SLOTS }, (_, i) =>
+      outcome(readRows(HEAVY.replace('sum(x)', 'sum(x) + ?'), [i], { signal: control.signal })),
+    );
+    await delay(HEAD_START_MS);
+    const start = performance.now();
+    const [page] = await readHost(db, { kind: 'messagePage', query: { channelId: 'c-open', limit: 20 } }, undefined, 'interactive');
+    const interactiveMs = performance.now() - start;
+    expect(page).toBeDefined();
+    expect(interactiveMs).toBeLessThan(SHUTDOWN_BUDGET_MS);
+    control.abort(new Error('Stop heavy background scans'));
+    const outcomes = await Promise.all(heavies);
+    expect(outcomes.every((r) => r === control.signal.reason)).toBe(true);
   });
 
   it('works in the real Electron utility process with a direct native worker and killable readers', async () => {

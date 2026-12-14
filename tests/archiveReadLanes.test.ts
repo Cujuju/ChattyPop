@@ -1,21 +1,26 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReadPriority } from '../src/shared/readPriority';
-import type { ReadQuery } from '../src/core/reads/protocol';
+import type { ReadControl, ReadQuery } from '../src/core/reads/protocol';
 
 const fixture = vi.hoisted(() => ({ children: [] as FakeChild[] }));
 class FakeChild extends EventEmitter {
   sent: ReadQuery[] = [];
+  closedGracefully = false;
   stderr = new EventEmitter();
   kill = vi.fn(() => { queueMicrotask(() => this.emit('close')); return true; });
-  send(message: ReadQuery, done: (error: Error | null) => void): void {
+  send(message: ReadQuery | ReadControl, done: (error: Error | null) => void): void {
     if ('sql' in message) this.sent.push(message);
+    else if ('kind' in message && message.kind === 'close') {
+      this.closedGracefully = true;
+      queueMicrotask(() => this.emit('close'));
+    }
     done(null);
   }
   finish(): void { this.emit('message', { kind: 'rows', rows: [{ done: this.sent.at(-1)!.sql }] }); }
 }
 vi.mock('../src/core/reads/helperProcess', () => ({ forkReadHelper: () => { const child = new FakeChild(); fixture.children.push(child); return child; } }));
-const { ArchiveReadPool, ARCHIVE_READ_RESPAWN_DELAY_MS, ARCHIVE_READ_INTERACTIVE_BURST } = await import('../src/core/reads/pool');
+const { ArchiveReadPool, ARCHIVE_READ_BACKGROUND_SLOTS, ARCHIVE_READ_POOL_SIZE, ARCHIVE_READ_RESPAWN_DELAY_MS, ARCHIVE_READ_INTERACTIVE_BURST } = await import('../src/core/reads/pool');
 let pool: InstanceType<typeof ArchiveReadPool>;
 const jobs: Promise<unknown>[] = [];
 const read = (sql: string, lane: ReadPriority = 'background', signal?: AbortSignal) => {
@@ -26,6 +31,7 @@ const read = (sql: string, lane: ReadPriority = 'background', signal?: AbortSign
 beforeEach(() => { fixture.children.length = 0; pool = new ArchiveReadPool({ path: 'unused', key: null }, 'unused-entry'); });
 afterEach(async () => { await pool.close(); await Promise.all(jobs.splice(0)); });
 const occupy = () => { void read('active-a'); void read('active-b'); };
+const occupyAll = () => { occupy(); void read('active-interactive', 'interactive'); };
 
 describe('archive read lane contracts', () => {
   it('settles every shared consumer when one fulfillment aborts another', async () => {
@@ -44,7 +50,7 @@ describe('archive read lane contracts', () => {
   });
 
   it('dispatches interactive work ahead of queued background work', async () => {
-    occupy();
+    occupyAll();
     void read('background');
     const visible = read('interactive', 'interactive');
     const child = fixture.children[0]!;
@@ -53,6 +59,39 @@ describe('archive read lane contracts', () => {
     child.finish();
     await expect(visible).resolves.toEqual([{ done: 'interactive' }]);
     expect(child.sent.at(-1)!.sql).toBe('background');
+  });
+
+  it('reserves an interactive slot so busy background reads never block interactive queries', async () => {
+    occupy();
+    const queuedBg = read('background-queued');
+    expect(fixture.children).toHaveLength(ARCHIVE_READ_BACKGROUND_SLOTS);
+    const interactive = read('channel-switch', 'interactive');
+    expect(fixture.children).toHaveLength(ARCHIVE_READ_POOL_SIZE);
+    const reserved = fixture.children[ARCHIVE_READ_POOL_SIZE - 1]!;
+    expect(reserved.sent.at(-1)!.sql).toBe('channel-switch');
+    reserved.finish();
+    await expect(interactive).resolves.toEqual([{ done: 'channel-switch' }]);
+    // Background work must not steal the reserved interactive slot while background slots are full.
+    expect(reserved.sent).toHaveLength(1);
+    fixture.children[0]!.finish();
+    expect(fixture.children[0]!.sent.at(-1)!.sql).toBe('background-queued');
+    fixture.children[0]!.finish();
+    await expect(queuedBg).resolves.toEqual([{ done: 'background-queued' }]);
+  });
+
+  it('closes idle helpers gracefully on pool.close() while killing busy ones', async () => {
+    const done = read('quick');
+    fixture.children[0]!.finish();
+    await expect(done).resolves.toEqual([{ done: 'quick' }]);
+    void read('stuck');
+    // Slot 0 reused for 'stuck' (busy); spawn a second slot and let it become idle.
+    const second = read('second');
+    fixture.children[1]!.finish();
+    await expect(second).resolves.toEqual([{ done: 'second' }]);
+    await pool.close();
+    expect(fixture.children[0]!.kill).toHaveBeenCalledOnce();
+    expect(fixture.children[1]!.closedGracefully).toBe(true);
+    expect(fixture.children[1]!.kill).not.toHaveBeenCalled();
   });
 
   it('shares an identical queued promise within its lane', () => {
@@ -72,7 +111,7 @@ describe('archive read lane contracts', () => {
   });
 
   it('bounds background starvation while interactive reads keep arriving', () => {
-    occupy();
+    occupyAll();
     void read('background');
     for (let i = 0; i <= ARCHIVE_READ_INTERACTIVE_BURST; i++) void read(`visible-${i}`, 'interactive');
     const child = fixture.children[0]!;

@@ -2,7 +2,7 @@ import type { MessagePageQuery } from '@shared/contract';
 import type { ArchiveToolScope } from '../ai/archiveTools';
 import type { CatchUpCursor } from '../rules/catchUpRead';
 
-export interface ReadConnection { path: string; key: string | null }
+export interface ReadConnection { path: string; key: string | null; idleCloseMs?: number }
 export interface ReadFold { table: string; keys: string[]; values: Record<string, 'sum' | 'max' | 'min' | 'latest' | 'earliest'>; orderBy?: string }
 export interface FoldResult { keys: Record<string, unknown>[]; rows: Record<string, unknown>[] }
 export interface ReadCompute { source: string; partition: unknown; data: unknown; fold?: ReadFold }
@@ -19,7 +19,9 @@ export type HostRead = { kind: 'directory'; unseen: number; self: string | null;
   | { kind: 'linkPreviews'; ids: number[]; scope?: ArchiveToolScope }
   | { kind: 'messages' | 'payloads' | 'parts'; ids: string[] };
 export interface ReadQuery { sql: string; params: readonly unknown[] | Record<string, unknown>; compute?: ReadCompute; host?: HostRead }
-export type ReadReply = { kind: 'started' } | { kind: 'rows'; rows: unknown[] } | { kind: 'error'; message: string; code?: string; fatal?: boolean };
+export type ReadControl = { kind: 'close' };
+export type ReadWorkerMessage = ReadQuery | ReadControl;
+export type ReadReply = { kind: 'started' } | { kind: 'rows'; rows: unknown[] } | { kind: 'error'; message: string; code?: string; fatal?: boolean } | { kind: 'closed' };
 
 /** Whitespace, SQL comments and empty statements skipped by SQLite. */
 const TRIVIA = String.raw`(?:\s|--[^\n]*(?:\n|$)|/\*[\s\S]*?(?:\*/|$)|;)*`;

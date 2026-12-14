@@ -3,6 +3,7 @@ import { existsSync, statSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { describe, expect, it, vi } from 'vitest';
 import { compressRawJson, readStatus, setSetting } from '../src/core/db';
+import { SINGLE_PAGE_DECORATION_LIMIT } from '../src/core/queries/messageDecorations';
 import { messagePage, messageWindow } from '../src/core/queries/messages';
 import { ownEmoji, ownReactions } from '../src/core/queries/ownEmoji';
 import { messagePageAsync, messageWindowAsync, ownEmojiAsync, ownReactionsAsync } from '../src/core/queries/hostAsync';
@@ -96,10 +97,11 @@ describe('heavy host read paths', () => {
     } finally { coreSql.mockRestore(); corePragma.mockRestore(); await closeArchiveReads(db); db.close(); }
   });
 
-  it('yields between live enrichment batches and refuses pages invalidated during those turns', async () => {
+  it('yields between live enrichment batches for multi-page windows and refuses pages invalidated during those turns', async () => {
+    const multiPageRows = SINGLE_PAGE_DECORATION_LIMIT + PAGE_ROWS;
     const db = tempDb(); seedArchive(db, [{ id: 'c' }]);
     const put = db.prepare("INSERT INTO messages (id, channel_id, author_id, ts, content) VALUES (?, 'c', 'u', ?, '')");
-    db.transaction(() => { for (let n = 0; n < PAGE_ROWS; n++) put.run(String(n), n); })();
+    db.transaction(() => { for (let n = 0; n < multiPageRows; n++) put.run(String(n), n); })();
     try {
       for (const reason of ['privacy', 'cancel']) {
         const control = new AbortController();
@@ -112,7 +114,7 @@ describe('heavy host read paths', () => {
           return new Map();
         });
         try {
-          await expect(messagePageAsync(db, { channelId: 'c', limit: PAGE_ROWS }, control.signal))
+          await expect(messagePageAsync(db, { channelId: 'c', limit: multiPageRows }, control.signal))
             .rejects.toThrow(reason === 'privacy' ? 'Archive visibility changed' : 'Page superseded');
         } finally { dispose(); }
       }

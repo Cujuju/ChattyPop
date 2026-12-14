@@ -1,15 +1,21 @@
 import { forkReadHelper, type ReadProcess } from './helperProcess';
 import { serialize } from 'node:v8';
 import type { ReadPriority } from '@shared/readPriority';
-import type { HostRead, ReadCompute, ReadConnection, ReadQuery, ReadReply } from './protocol';
+import type { HostRead, ReadCompute, ReadConnection, ReadControl, ReadQuery, ReadReply } from './protocol';
 import type { ReadDiag } from './helperEntry';
 
-/** Two concurrent readers allow unrelated lookups without multiplying archive scans across every plugin. */
-export const ARCHIVE_READ_POOL_SIZE = 2;
+/** Two concurrent background readers allow unrelated plugin/rollup lookups without multiplying archive scans. */
+export const ARCHIVE_READ_BACKGROUND_SLOTS = 2;
+/** Reserve one slot for interactive reads so background scans never stall channel switches or directory reads. */
+export const ARCHIVE_READ_INTERACTIVE_RESERVED_SLOTS = 1;
+/** Total reader slots across background capacity and the reserved interactive slot. */
+export const ARCHIVE_READ_POOL_SIZE = ARCHIVE_READ_BACKGROUND_SLOTS + ARCHIVE_READ_INTERACTIVE_RESERVED_SLOTS;
 /** Admit one waiting background query after eight interactive dispatches, bounding starvation without preempting native reads. */
 export const ARCHIVE_READ_INTERACTIVE_BURST = 8;
 /** Limit repeated abort/crash process churn; replacements are demand-driven after exit, and failed jobs are never retried. */
 export const ARCHIVE_READ_RESPAWN_DELAY_MS = 50;
+/** Wait briefly for an idle helper to close its SQLite handle cleanly before falling back to SIGKILL. */
+const ARCHIVE_READ_CLOSE_GRACE_MS = 500;
 /** Keep the end of a failed helper's error output: a startup error's cause fits; a long log can't grow core memory. */
 export const ARCHIVE_READ_STDERR_TAIL_CHARS = 2_000;
 
@@ -82,6 +88,7 @@ export class ArchiveReadPool {
         const slot = [...this.slots].find((s) => s.job === job);
         if (slot) { slot.job = undefined; this.stop(slot); }
         this.fail(job, signal.reason);
+        if (slot) this.drain();
       };
       job.cleanups.add(cleanup);
       signal.addEventListener('abort', abort, { once: true });
@@ -89,9 +96,17 @@ export class ArchiveReadPool {
     });
   }
 
-  private dequeue(): Job | undefined {
+  private activeBackgroundSlots(): number {
+    let count = 0;
+    for (const slot of this.slots) if (!slot.stopping && slot.job?.lane === 'background') count++;
+    return count;
+  }
+
+  private dequeue(allowBackground: boolean): Job | undefined {
     const { interactive, background } = this.queues;
-    const lane = background.length && (!interactive.length || this.interactiveBurst >= ARCHIVE_READ_INTERACTIVE_BURST) ? 'background' : 'interactive';
+    const lane: ReadPriority = allowBackground && background.length && (!interactive.length || this.interactiveBurst >= ARCHIVE_READ_INTERACTIVE_BURST)
+      ? 'background'
+      : 'interactive';
     const job = this.queues[lane].shift();
     if (!job) return;
     this.queued.delete(job.key);
@@ -103,7 +118,18 @@ export class ArchiveReadPool {
     this.closed = true;
     clearTimeout(this.respawnTimer);
     this.respawnTimer = undefined;
-    this.cancel(new Error('Archive reader is closed'));
+    const error = new Error('Archive reader is closed');
+    for (const queue of Object.values(this.queues)) for (const job of queue.splice(0)) this.fail(job, error);
+    this.queued.clear();
+    for (const slot of this.slots) {
+      if (slot.job) {
+        this.fail(slot.job, error);
+        slot.job = undefined;
+        this.stop(slot);
+      } else {
+        this.gracefulClose(slot);
+      }
+    }
     await Promise.all([...this.slots].map((s) => s.exited));
   }
 
@@ -111,13 +137,30 @@ export class ArchiveReadPool {
     for (const queue of Object.values(this.queues)) for (const job of queue.splice(0)) this.fail(job, error);
     this.queued.clear();
     for (const slot of this.slots) {
-      if (slot.job) this.fail(slot.job, error);
+      if (!slot.job) continue;
+      this.fail(slot.job, error);
       slot.job = undefined;
       this.stop(slot);
     }
   }
 
   private fail(job: Job, error: unknown): void { job.reject(error); }
+
+  private gracefulClose(slot: Slot): void {
+    if (slot.stopping) return;
+    slot.stopping = true;
+    const fallback = setTimeout(() => slot.process.kill('SIGKILL'), ARCHIVE_READ_CLOSE_GRACE_MS);
+    fallback.unref();
+    void slot.exited.then(() => clearTimeout(fallback));
+    try {
+      slot.process.send({ kind: 'close' } satisfies ReadControl, (error) => {
+        if (error) { clearTimeout(fallback); slot.process.kill('SIGKILL'); }
+      });
+    } catch {
+      clearTimeout(fallback);
+      slot.process.kill('SIGKILL');
+    }
+  }
 
   private stop(slot: Slot): void {
     if (slot.stopping) return;
@@ -133,7 +176,7 @@ export class ArchiveReadPool {
     child.stderr?.on('data', (data) => { stderr = (stderr + String(data)).slice(-ARCHIVE_READ_STDERR_TAIL_CHARS); });
     this.slots.add(slot);
     child.on('message', (reply: ReadReply) => {
-      if (reply.kind === 'started' || slot.stopping || !slot.job) return;
+      if (reply.kind === 'started' || reply.kind === 'closed' || slot.stopping || !slot.job) return;
       const job = slot.job;
       slot.job = undefined;
       if (reply.kind === 'rows') job.resolve(reply.rows);
@@ -162,7 +205,10 @@ export class ArchiveReadPool {
 
   private drain(): void {
     if (this.closed) return;
-    while (this.queued.size) {
+    while (true) {
+      const allowBackground = this.activeBackgroundSlots() < ARCHIVE_READ_BACKGROUND_SLOTS;
+      const hasEligible = this.queues.interactive.length > 0 || (allowBackground && this.queues.background.length > 0);
+      if (!hasEligible) return;
       let slot = [...this.slots].find((s) => !s.stopping && !s.job);
       if (!slot && this.slots.size < ARCHIVE_READ_POOL_SIZE) {
         const wait = this.respawnAt - performance.now();
@@ -171,10 +217,11 @@ export class ArchiveReadPool {
           return;
         }
         try { slot = this.spawn(); }
-        catch (error) { this.fail(this.dequeue()!, error); continue; }
+        catch (error) { this.fail(this.dequeue(allowBackground)!, error); continue; }
       }
       if (!slot) return;
-      const job = this.dequeue()!;
+      const job = this.dequeue(allowBackground);
+      if (!job) return;
       slot.job = job;
       const failed = (error: Error | null): void => {
         if (error && slot!.job === job) { this.fail(job, error); slot!.job = undefined; this.stop(slot!); }
