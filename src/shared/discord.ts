@@ -241,7 +241,7 @@ type DmRanked = { id: string; dm?: { lastMessageId: string | null } };
 /** Discord's DM order: newest message first; a DM without one ranks by its own id (when it was made). */
 export const byDmActivity = (a: DmRanked, b: DmRanked): number => compareSnowflakes(b.dm?.lastMessageId ?? b.id, a.dm?.lastMessageId ?? a.id);
 
-/** Drops redundant emoji selectors (emojibase's ⭐️ → ⭐), preserving selectors after text-default characters. */
+/** Drops redundant emoji selectors (⭐️ → ⭐), preserving selectors after text-default characters. Stored rules and older data may carry them. */
 export const normalizeUnicodeReaction = (name: string): string => name.replace(/(\p{Emoji_Presentation})\uFE0F/gu, '$1');
 
 /** The emoji as Discord's reaction URL takes it: canonical Unicode, or name:id for a custom one, URL-encoded. */
