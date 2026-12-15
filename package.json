@@ -58,7 +58,7 @@
     "@capacitor/status-bar": "8.0.4",
     "@types/node": "^24.13.6",
     "@types/nspell": "^2.1.6",
-    "electron": "45.3.3",
+    "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "electron-vite": "5.0.0",
     "eslint-plugin-solid": "0.18.1",
