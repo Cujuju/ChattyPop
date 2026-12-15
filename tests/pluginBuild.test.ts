@@ -138,6 +138,20 @@ describe('an installed-plugin build without a checkout', () => {
     expect(manifest).toMatchObject({ id: 'fixture', version: APP_VERSION, node: { shared: 'node/shared.js' }, hostImports: { '@plugin-sdk/shared': ['definePlugin'] } });
   }, BUILD_TIMEOUT_MS);
 
+  it('records only the value names it imports: type-only host imports are erased', async () => {
+    await publishHostModules();
+    const manifest = await buildFixture({
+      'shared/index.ts': [
+        "import type { PanelDecl } from '@plugin-sdk/shared';",
+        "import { type PluginDescriptor, definePlugin } from '@plugin-sdk/shared';",
+        'export const panels: PanelDecl[] = [];',
+        "const plugin: PluginDescriptor = definePlugin({ manifest: { id: 'fixture', name: 'Fixture', version: __APP_VERSION__, description: '' } });",
+        'export default plugin;',
+      ].join('\n'),
+    });
+    expect(manifest.hostImports).toEqual({ '@plugin-sdk/shared': ['definePlugin'] });
+  }, BUILD_TIMEOUT_MS);
+
   it('needs the host modules published to read the descriptor', async () => {
     await expect(buildFixture({})).rejects.toThrow(/hasn't published/);
   }, BUILD_TIMEOUT_MS);

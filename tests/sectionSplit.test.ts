@@ -84,7 +84,7 @@ beforeAll(async () => {
       { find: /^solid-js\/web$/, replacement: join(ROOT, 'node_modules/solid-js/web/dist/web.js') },
     ] },
     ssr: { noExternal: true },
-    build: { ssr: ENTRY, outDir: output, rollupOptions: { output: { entryFileNames: 'sectionSplit.mjs' } } },
+    build: { ssr: ENTRY, outDir: output, rolldownOptions: { output: { entryFileNames: 'sectionSplit.mjs' } } },
   });
   ({ mount } = await import(pathToFileURL(join(output, 'sectionSplit.mjs')).href));
 });

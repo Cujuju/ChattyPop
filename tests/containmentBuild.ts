@@ -30,7 +30,7 @@ export async function buildContainment<T>(source: string, stubs: Record<string, 
       { find: /^solid-js\/web$/, replacement: join(ROOT, 'node_modules/solid-js/web/dist/web.js') },
     ] },
     ssr: { noExternal: true },
-    build: { ssr: ENTRY, outDir: output, rollupOptions: { output: { entryFileNames: 'containment.mjs' } } },
+    build: { ssr: ENTRY, outDir: output, rolldownOptions: { output: { entryFileNames: 'containment.mjs' } } },
   });
   return import(pathToFileURL(join(output, 'containment.mjs')).href) as Promise<T>;
 }

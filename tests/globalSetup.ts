@@ -47,7 +47,7 @@ export default async function setup(project: TestProject): Promise<() => void> {
     plugins: [bundledPlugins(repo, 'node', NO_PLUGIN_SOURCE)],
     resolve: { alias: { '@shared': join(repo, 'src/shared'), '@plugin-sdk': join(repo, 'src/plugin-sdk') } },
     build: { ssr: true, target: 'node24', outDir: join(repo, 'out/read-tests'), emptyOutDir: false,
-      rollupOptions: { input: {
+      rolldownOptions: { input: {
         archiveReadProcess: join(repo, 'src/core/reads/archiveReadProcess.ts'),
         archiveReadWorker: join(repo, 'src/core/reads/archiveReadWorker.ts'),
         archiveReadProbe: join(repo, 'tests/archiveReadProbe.ts'),

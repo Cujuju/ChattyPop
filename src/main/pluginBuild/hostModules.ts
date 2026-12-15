@@ -1,12 +1,10 @@
-// Generates host namespace shims to avoid duplicate SDK/Solid runtimes. Synthetic exports resolve imported names from ASTs without output-relative external paths.
+// Generates host namespace shims to avoid duplicate SDK/Solid runtimes. Each shim exports the names its importer reads, without output-relative external paths.
 import { isBuiltin } from 'node:module';
 import { isAbsolute, relative, sep } from 'node:path';
-import type { Plugin, Rollup } from 'vite';
+import type { Plugin } from 'vite';
 import { HOST_MODULES, HOST_MODULES_KEY, type HostModuleId, type Platform } from '../../shared/installedPlugins';
 
 const SHIM_PREFIX = '\0chattypop-host:';
-/** The shim's export that its synthetic named exports read. */
-const NAMESPACE = '__hostNamespace';
 /** The host's own modules, which a plugin reaches only through the SDK. */
 const HOST_INTERNAL = /^(?:@shared|@core|@main|@)(?:\/|$)|^electron(?:\/|$)/;
 /** Host package roots whose other modules must not bundle duplicate runtimes. */
@@ -17,13 +15,18 @@ const inside = (dir: string, file: string): boolean => {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 };
 
-/** The shim's source: the host's namespace for `id`, or an error naming it when the host didn't publish one. */
-const shimSource = (id: string): string => {
+/** A shim's id: the host module and the names its importer reads. Rolldown has no syntheticNamedExports, so a shim lists its exports. */
+const shimId = (id: string, names: readonly string[]): string => `${SHIM_PREFIX}${JSON.stringify([id, names])}`;
+const parseShim = (shim: string): [id: string, names: string[]] => JSON.parse(shim.slice(SHIM_PREFIX.length)) as [string, string[]];
+
+/** The shim's source: its names read from the host's namespace, or an error naming the module when the host didn't publish one. */
+const shimSource = (shim: string): string => {
+  const [id, names] = parseShim(shim);
   const key = `Symbol.for(${JSON.stringify(HOST_MODULES_KEY.description)})`;
   return [
     `const ns = globalThis[${key}]?.[${JSON.stringify(id)}];`,
     `if (!ns) throw new Error(${JSON.stringify(`ChattyPop didn't provide ${id} to this plugin.`)});`,
-    `export const ${NAMESPACE} = ns;`,
+    ...names.map((n, i) => `const e${i} = ns[${JSON.stringify(n)}];\nexport { e${i} as ${JSON.stringify(n)} };`),
   ].join('\n');
 };
 
@@ -40,6 +43,8 @@ export function hostModulesPlugin(platform: Platform, pluginDir: string, imports
     for (const n of names) set.add(n);
     imports.set(id, set);
   };
+  /** Host imports by importer, then host module: the names each shim must export. */
+  const named = new Map<string, Map<string, Set<string>>>();
   return {
     name: 'chattypop-installed-host-modules',
     enforce: 'pre',
@@ -47,7 +52,7 @@ export function hostModulesPlugin(platform: Platform, pluginDir: string, imports
       if (!importer) return null;
       const from = name(importer);
       if (HOST_INTERNAL.test(source)) throw new Error(`${from} imports ${source}, a host internal: an installed plugin imports only @plugin-sdk/*, its own folder and packages.`);
-      if (provided.includes(source)) return { id: `${SHIM_PREFIX}${source}`, syntheticNamedExports: NAMESPACE, moduleSideEffects: false };
+      if (provided.includes(source)) return { id: shimId(source, [...(named.get(importer)?.get(source) ?? [])].sort()), moduleSideEffects: false };
       if (HOST_PACKAGES.some((p) => source === p || source.startsWith(`${p}/`))) {
         const other = (Object.keys(HOST_MODULES) as Platform[]).find((p) => p !== platform && (HOST_MODULES[p] as readonly string[]).includes(source));
         throw new Error(other
@@ -64,21 +69,34 @@ export function hostModulesPlugin(platform: Platform, pluginDir: string, imports
       if (file && isAbsolute(file) && !inside(pluginDir, file)) throw new Error(`${from} imports ${source}, outside the plugin folder.`);
       return resolved;
     },
-    load: (id) => (id.startsWith(SHIM_PREFIX) ? shimSource(id.slice(SHIM_PREFIX.length)) : null),
-    moduleParsed(info: Rollup.ModuleInfo) {
-      if (info.id.startsWith(SHIM_PREFIX) || !info.ast) return;
-      const from = name(info.id);
+    load: (id) => (id.startsWith(SHIM_PREFIX) ? shimSource(id) : null),
+    // Post order: Vite's plugins have compiled TS, JSX and CSS to JS; Rolldown resolves the module's imports after this.
+    transform: {
+      order: 'post',
+      handler(code, id, { moduleType }) {
+        if (id.startsWith(SHIM_PREFIX) || moduleType !== 'js') return null;
+        const from = name(id);
+        const own = new Map<string, Set<string>>();
+        for (const node of this.parse(code).body as unknown as Node[]) {
+          const source = (node['source'] as { value?: unknown } | null | undefined)?.value;
+          if (typeof source !== 'string' || !provided.includes(source)) continue;
+          const hostId = source as HostModuleId;
+          if (node.type === 'ExportAllDeclaration') record(from, hostId, ['*']);
+          const specifiers = (node['specifiers'] ?? []) as Node[];
+          const names = specifiers.map((s) =>
+            s.type === 'ImportNamespaceSpecifier' ? '*' : s.type === 'ImportDefaultSpecifier' ? 'default' : nameOf((s.type === 'ImportSpecifier' ? s['imported'] : s['local']) as Node));
+          record(from, hostId, names);
+          const set = own.get(source) ?? new Set<string>();
+          for (const n of names) set.add(n);
+          own.set(source, set);
+        }
+        named.set(id, own);
+        return null;
+      },
+    },
+    moduleParsed(info) {
       const dynamic = info.dynamicallyImportedIds.find((id) => id.startsWith(SHIM_PREFIX));
-      if (dynamic) throw new Error(`${from} imports ${dynamic.slice(SHIM_PREFIX.length)} dynamically: import it statically, by name.`);
-      for (const node of info.ast.body as unknown as Node[]) {
-        const source = (node['source'] as { value?: unknown } | null | undefined)?.value;
-        if (typeof source !== 'string' || !provided.includes(source)) continue;
-        const id = source as HostModuleId;
-        if (node.type === 'ExportAllDeclaration') record(from, id, ['*']);
-        const specifiers = (node['specifiers'] ?? []) as Node[];
-        record(from, id, specifiers.map((s) =>
-          s.type === 'ImportNamespaceSpecifier' ? '*' : s.type === 'ImportDefaultSpecifier' ? 'default' : nameOf((s.type === 'ImportSpecifier' ? s['imported'] : s['local']) as Node)));
-      }
+      if (dynamic) throw new Error(`${name(info.id)} imports ${parseShim(dynamic)[0]} dynamically: import it statically, by name.`);
     },
   };
 }
