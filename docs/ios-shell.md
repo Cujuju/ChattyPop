@@ -63,7 +63,8 @@ reconciliation is a subsequent phase.
    - The display mode is computed once and set as `html[data-display]` before render.
    - CSS, the installed check and the install banner use that mode. The shell counts as installed.
    - Push reports `unsupported` in a shell built before phase D.
-5. **Native (`ios/App/App`):** `ShellViewController: CAPBridgeViewController`, set as the root in `SceneDelegate`. It:
+5. **Native (`ios/App/App`):** `ShellViewController: CAPBridgeViewController`, hosted by `CapacitorView` in the SwiftUI
+   `App.swift` (Capacitor 9's entry point). It:
    - observes `WKHTTPCookieStore` for the pairing cookie on the server host;
    - mirrors `{origin, token}` into the shared Keychain item and deletes the item when the cookie goes away.
 
@@ -113,8 +114,8 @@ Replaces phase A's build-time address.
    - Inside the shell, the page stays as it is (typed or prefilled code).
    - The button can't know whether the app is installed. The page says what it's for.
 3. **Native:**
-   - `SceneDelegate` sends links to `ShellViewController`, both at launch (`connectionOptions.urlContexts`) and while
-     running (`openURLContexts`).
+   - `App.swift`'s `.onOpenURL` sends links to `ShellViewController`, both at launch and while running. A link that
+     arrives before a bridge is on screen waits for the next one to appear.
    - A valid link is:
      - scheme `chattypop`, host `pair`;
      - an `origin` that's `https`, has a host ending in `.ts.net` (Tailscale Serve is the only way the desktop is
@@ -122,8 +123,8 @@ Replaces phase A's build-time address.
      - a `code` of digits only. The server checks the code itself.
    - Links are **always confirmed**: "Pair with ‹host›?", adding "This replaces ‹old host›." when one is saved. Any
      website or app can fire the link, and Tailscale Funnel makes `*.ts.net` hosts public.
-   - Once confirmed, the origin is saved in `UserDefaults` (it isn't secret) and the root is rebuilt as a new
-     `ShellViewController`.
+   - Once confirmed, the origin is saved in `UserDefaults` (it isn't secret) and `App.swift` starts a new session, whose
+     new view identity rebuilds `CapacitorView` as a new `ShellViewController`.
    - `ShellViewController.instanceDescriptor()` sets `serverURL` from the saved origin. The page then gets the
      Capacitor bridge and `errorPath` exactly as it would with `server.url`, and the app loads `/pair?code=…` first.
    - With no saved origin, the bundled `index.html` shows "Scan the pairing QR on your PC with the Camera".
@@ -159,7 +160,8 @@ Replaces phase A's build-time address.
 6. **Native:** `AppDelegate` forwards the registration callbacks to the plugin, and `App.entitlements` carries
    `aps-environment`.
    - A tap that launches the app arrives in the scene's `connectionOptions.notificationResponse`, before Capacitor's
-     notification delegate exists. `ShellViewController.capacitorDidLoad` hands it to the bridge's router.
+     notification delegate exists. `SceneDelegate` (SwiftUI doesn't surface connection options) passes it to
+     `ShellViewController`, which hands it to the loaded bridge's router.
 
 ## Phase E — camera and network
 1. **Camera:** a plugin's `<input type="file" accept="image/*,video/*" capture>` opens WKWebView's own camera. Info.plist
