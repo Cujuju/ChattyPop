@@ -5,7 +5,7 @@
   "ignorePatterns": ["**/node_modules/**", "**/dist/**", "**/out/**", "**/*.d.ts", "**/.*/**"],
   "overrides": [
     {
-      // Solid correctness (same rule set as MoManga): eslint-plugin-solid runs inside oxlint; ESLint is only its runtime library.
+      // Solid correctness (same rule set as MoManga): eslint-plugin-solid runs inside oxlint, without ESLint installed.
       "files": ["src/renderer/**/*.{ts,tsx}", "src/plugin-sdk/**/*.{ts,tsx}"],
       "jsPlugins": ["eslint-plugin-solid"],
       "rules": {
