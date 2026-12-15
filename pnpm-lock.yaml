@@ -209,8 +209,8 @@ importers:
         specifier: link:../solidjs-toolkit/packages/hooks
         version: link:../solidjs-toolkit/packages/hooks
       '@cujuju/solidjs-pill-number-picker':
-        specifier: 0.5.1
-        version: 0.5.1(@cujuju/solidjs-hooks@solidjs-toolkit+packages+hooks)(solid-js@1.9.18)
+        specifier: 0.6.1
+        version: 0.6.1(@cujuju/solidjs-hooks@solidjs-toolkit+packages+hooks)(solid-js@1.9.18)
       '@cujuju/solidjs-seg-buttons':
         specifier: 0.3.0
         version: 0.3.0(solid-js@1.9.18)
@@ -218,8 +218,8 @@ importers:
         specifier: link:../solidjs-toolkit/packages/tiling-window-manager
         version: link:../solidjs-toolkit/packages/tiling-window-manager
       '@cujuju/solidjs-virtual-log':
-        specifier: 0.2.0
-        version: 0.2.0(solid-js@1.9.18)
+        specifier: 0.3.0
+        version: 0.3.0(solid-js@1.9.18)
       better-sqlite3-multiple-ciphers:
         specifier: 13.0.3
         version: 13.0.3
@@ -457,10 +457,10 @@ packages:
     peerDependencies:
       solid-js: '>=1.7.0'
 
-  '@cujuju/solidjs-pill-number-picker@0.5.1':
-    resolution: {integrity: sha512-bVp2S6EiXlOtjGLaAYccmx8d6Kq3Pe4dGSjJMytnhIjoxacqQGGbnTKt64kSAQhlWzLlfqzsaSAArbtNsi7CkA==}
+  '@cujuju/solidjs-pill-number-picker@0.6.1':
+    resolution: {integrity: sha512-wnT/2ipJI1tu/tZ0NGIY6bE5XuYyLK14HPkahFf2BwDOJTYx9VF0+mt2ucYCxhGrqk4Ob4TxQhd1enRbRivayg==}
     peerDependencies:
-      '@cujuju/solidjs-hooks': ^2.1.0
+      '@cujuju/solidjs-hooks': ^2.3.0
       solid-js: '>=1.7.0'
 
   '@cujuju/solidjs-seg-buttons@0.3.0':
@@ -468,8 +468,8 @@ packages:
     peerDependencies:
       solid-js: '>=1.7.0'
 
-  '@cujuju/solidjs-virtual-log@0.2.0':
-    resolution: {integrity: sha512-xVUa4F1N83pq3+gjrZ7Lrv3aj4bsHAgqJHT60lpw6edEihv9WuFHVZkg4JBQbI2XghLQbQ1P+OSAL0PZY016RQ==}
+  '@cujuju/solidjs-virtual-log@0.3.0':
+    resolution: {integrity: sha512-jGzCjOO9fS4Wx6Ud46Uc1QmjIwty+NodbS8gHIEuv0+TTNvgaRkRt4bJUfPG9rVUZeMiXIopPLETRzF3vDiZhA==}
     peerDependencies:
       solid-js: '>=1.7.0'
 
@@ -3553,7 +3553,7 @@ snapshots:
     dependencies:
       solid-js: 1.9.18
 
-  '@cujuju/solidjs-pill-number-picker@0.5.1(@cujuju/solidjs-hooks@solidjs-toolkit+packages+hooks)(solid-js@1.9.18)':
+  '@cujuju/solidjs-pill-number-picker@0.6.1(@cujuju/solidjs-hooks@solidjs-toolkit+packages+hooks)(solid-js@1.9.18)':
     dependencies:
       '@cujuju/solidjs-hooks': link:../solidjs-toolkit/packages/hooks
       solid-js: 1.9.18
@@ -3562,7 +3562,7 @@ snapshots:
     dependencies:
       solid-js: 1.9.18
 
-  '@cujuju/solidjs-virtual-log@0.2.0(solid-js@1.9.18)':
+  '@cujuju/solidjs-virtual-log@0.3.0(solid-js@1.9.18)':
     dependencies:
       solid-js: 1.9.18
 
