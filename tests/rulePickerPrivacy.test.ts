@@ -73,7 +73,7 @@ beforeAll(async () => {
       { find: /^solid-js\/web$/, replacement: join(ROOT, 'node_modules/solid-js/web/dist/web.js') },
     ] },
     ssr: { noExternal: true },
-    build: { ssr: ENTRY, outDir: output, rollupOptions: { output: { entryFileNames: 'rulePicker.mjs' } } },
+    build: { ssr: ENTRY, outDir: output, rolldownOptions: { output: { entryFileNames: 'rulePicker.mjs' } } },
   });
   ({ mount, emit } = await import(pathToFileURL(join(output, 'rulePicker.mjs')).href));
 });

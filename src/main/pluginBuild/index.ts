@@ -88,7 +88,7 @@ async function buildPlatform(platform: Platform, pluginDir: string, outDir: stri
       copyPublicDir: false,
       reportCompressedSize: false,
       cssCodeSplit: true,
-      rollupOptions: {
+      rolldownOptions: {
         input,
         // The loader reads each entry's exports: keep them exactly.
         preserveEntrySignatures: 'strict',

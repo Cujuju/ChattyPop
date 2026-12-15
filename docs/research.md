@@ -96,8 +96,8 @@ Topics are UI-created: name, keywords/regex, optional natural-language descripti
 | solid-js | **1.9.15** | 2.0 is RC (rc.9). Ecosystem still pins ^1.x. |
 | @solidjs/router | 1.0.0 | Peer `solid-js ^1.8.6`. |
 | @cujuju/solidjs-virtual-log | link (toolkit) | Virtualized chat and the Links panel: bottom-anchored, never writes the scroll offset mid-gesture (iOS momentum). Replaced @tanstack/solid-virtual. |
-| vite / electron-vite | **7.3.6 / 5.0.0** | electron-vite 5 supports vite ≤7. Vite 8 needs electron-vite 6 **beta**. |
-| vite-plugin-solid | 2.11.14 | |
+| vite / electron-vite | **8.4.2 / 6.0.0** | Vite 8 bundles with Rolldown and transforms with Oxc; electron-vite 6 supports it. |
+| vite-plugin-solid | 2.11.17 | |
 | TypeScript | 7.0.2 | Native compiler. Type-check only; Vite transpiles. *Spike: toolchain compatibility.* |
 | electron-builder | 26.15.3 | Personal use: unsigned NSIS/portable is fine. |
 | @anthropic-ai/claude-agent-sdk | 0.3.282 | The `claude` plugin's package (Plugins-Public), not the app's since plugins left the app. |

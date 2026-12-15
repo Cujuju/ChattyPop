@@ -106,7 +106,7 @@ beforeAll(async () => {
       { find: /^solid-js\/web$/, replacement: join(ROOT, 'node_modules/solid-js/web/dist/web.js') },
     ] },
     ssr: { noExternal: true },
-    build: { ssr: ENTRY, outDir: output, rollupOptions: { output: { entryFileNames: 'personTabs.mjs' } } },
+    build: { ssr: ENTRY, outDir: output, rolldownOptions: { output: { entryFileNames: 'personTabs.mjs' } } },
   });
   ({ mount } = await import(pathToFileURL(join(output, 'personTabs.mjs')).href));
 });

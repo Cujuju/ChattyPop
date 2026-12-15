@@ -1,7 +1,7 @@
 // Generates process-specific virtual modules for selected development plugins. Excluded plugins ship no code.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
-import { parseAst, runnerImport, transformWithEsbuild, type Plugin } from 'vite';
+import { parseSync, runnerImport, transformWithOxc, type Plugin } from 'vite';
 import { INSTALLED_PAGE_SHELL } from './src/shared/installedBrowser';
 import { HOST_MODULES, SHARED_HOST_MODULE, type Platform, type TierHostModuleId } from './src/shared/installedPlugins';
 
@@ -179,8 +179,10 @@ const exportedName = (n: AstNode): string => (n.type === 'Identifier' ? n.name! 
 
 /** Lists runtime TypeScript exports. Erases types and rejects export *. */
 async function exportNames(file: string): Promise<string[]> {
-  const { code } = await transformWithEsbuild(readFileSync(file, 'utf8'), file, { loader: 'ts' });
-  return (parseAst(code).body as AstNode[]).flatMap((node): string[] => {
+  const { code } = await transformWithOxc(readFileSync(file, 'utf8'), file, { lang: 'ts' });
+  const { program, errors } = parseSync(file, code, { lang: 'js' });
+  if (errors.length) throw new Error(`${file}: ${errors.map((e) => e.message).join('; ')}`);
+  return (program.body as unknown as AstNode[]).flatMap((node): string[] => {
     if (node.type === 'ExportDefaultDeclaration') return ['default'];
     if (node.type === 'ExportAllDeclaration') {
       if (node.exported) return [exportedName(node.exported)];

@@ -43,7 +43,7 @@ export default defineConfig(({ command }) => {
         // Source installs load plugin-build tools on demand as external packages.
         // The updater is bundled: a linked package isn't in the packaged app's node_modules.
         externalizeDeps: { include: ['vite', 'vite-plugin-solid'], exclude: ['@cujuju/electron-updates'] },
-        rollupOptions: {
+        rolldownOptions: {
           // core runs in utilityProcess. index selects installed plugins before loading app; adjacent app and core entries preserve relative paths.
           input: {
             index: resolve(import.meta.dirname, 'src/main/index.ts'),
@@ -60,7 +60,7 @@ export default defineConfig(({ command }) => {
     preload: {
       resolve: { alias: { '@shared': shared } },
       build: {
-        rollupOptions: {
+        rolldownOptions: {
           // One entry for every window (the app's, a client's server windows and its connect page): a sandboxed
           // preload can't load a second file, so it must not split into chunks. It picks its role from its arguments.
           // Sandboxed preloads must be CommonJS.
@@ -91,7 +91,7 @@ export default defineConfig(({ command }) => {
       plugins: [solid(), bundledPlugins(import.meta.dirname, 'browser', plugins), pagesPlugin(rendererRoot, plugins)],
       define: versionDefine,
       build: {
-        rollupOptions: {
+        rolldownOptions: {
           // The app's page, and each included plugin's own page (<id>.html, e.g. the phone companion's).
           input: {
             index: resolve(rendererRoot, 'index.html'),
