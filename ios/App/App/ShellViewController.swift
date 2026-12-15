@@ -43,12 +43,20 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
     private var emojiPairing: EmojiPairingContext?
     private let network = ShellNetworkMonitor()
     private let attachmentViewer = ShellAttachmentViewer()
-    /// Launch notification retained until Capacitor’s first bridge forwards it to the push delegate.
-    static var launchNotification: UNNotificationResponse?
+    /// The bridge on screen. The app has one scene (UIApplicationSupportsMultipleScenes is false).
+    private static weak var current: ShellViewController?
+    /// Launch notification retained until a loaded bridge forwards it to the push delegate.
+    private static var launchNotification: UNNotificationResponse?
+    /// Pairing link retained until a bridge is on screen to present its confirmation.
+    private static var pendingLink: URL?
     /// Uses the default dark backdrop until the page publishes its own. The underlying window remains visible around the keyboard’s rounded corners.
-    static let ground = UIColor(red: 9 / 255, green: 11 / 255, blue: 16 / 255, alpha: 1)
+    private static let ground = UIColor(red: 9 / 255, green: 11 / 255, blue: 16 / 255, alpha: 1)
+    private var backdrop = ShellViewController.ground
     private var origin: URL?
-    private var pairingURL: URL?
+    /// Page opened first instead of the saved origin's root, after a confirmed pairing link.
+    var pairingURL: URL?
+    /// Replaces this bridge with a new session opening the confirmed pairing page.
+    var paired: ((URL) -> Void)?
     private var cookieStore: WKHTTPCookieStore?
     private var cookieRevision = 0
     private var cookieLookupInFlight = false
@@ -100,31 +108,61 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         return (origin, pageURL)
     }
 
-    static func handleLink(_ url: URL, in window: UIWindow) {
-        guard let link = pairingLink(url) else { return }
-        DispatchQueue.main.async { [weak window] in
-            guard let window, let presenter = window.rootViewController,
+    /// Confirms a pairing link on the bridge on screen, or on the next one to appear (a link that launched the app).
+    static func handleLink(_ url: URL) {
+        guard pairingLink(url) != nil else { return }
+        if let current, current.viewIfLoaded?.window != nil { current.offerPairing(url) } else { pendingLink = url }
+    }
+
+    private func offerPairing(_ url: URL) {
+        guard let link = Self.pairingLink(url) else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let presenter = self.view.window?.rootViewController,
                   presenter.presentedViewController == nil else { return }
-            let oldHost = savedOrigin?.host
+            let oldHost = Self.savedOrigin?.host
             let message = oldHost.map { "This replaces \($0)." }
             let alert = UIAlertController(title: "Pair with \(link.origin.host!)?", message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Pair", style: .default) { [weak window] _ in
-                guard let window else { return }
+            alert.addAction(UIAlertAction(title: "Pair", style: .default) { [weak self] _ in
+                guard let self else { return }
                 // Revokes the previous PC’s push registration before changing pairings.
-                if let previous = try? SharedPairing.read() { unsubscribe(from: previous) }
+                if let previous = try? SharedPairing.read() { Self.unsubscribe(from: previous) }
                 do {
                     try SharedPairing.write(nil)
                 } catch {
                     NSLog("Could not clear companion pairing in the shared Keychain.")
                 }
-                UserDefaults.standard.set(link.origin.absoluteString, forKey: originKey)
-                (window.rootViewController as? ShellViewController)?.emojiCache?.close()
-                let controller = ShellViewController()
-                controller.pairingURL = link.page
-                window.rootViewController = controller
+                UserDefaults.standard.set(link.origin.absoluteString, forKey: Self.originKey)
+                self.emojiCache?.close()
+                self.paired?(link.page)
             })
             presenter.present(alert, animated: true)
+        }
+    }
+
+    /// Takes the notification tap that launched the app, before or after the first bridge loads.
+    static func receiveLaunchNotification(_ response: UNNotificationResponse) {
+        launchNotification = response
+        current?.forwardLaunchNotification()
+    }
+
+    /// The push plugin retains notification taps until the page listener subscribes.
+    private func forwardLaunchNotification() {
+        guard let response = Self.launchNotification, let bridge else { return }
+        Self.launchNotification = nil
+        bridge.notificationRouter.userNotificationCenter(UNUserNotificationCenter.current(), didReceive: response, withCompletionHandler: {})
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        applyBackdrop()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if let url = Self.pendingLink {
+            Self.pendingLink = nil
+            offerPairing(url)
         }
     }
 
@@ -194,13 +232,10 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
-        view.backgroundColor = Self.ground
+        Self.current = self
+        view.backgroundColor = backdrop
         installKeyboardContainer()
-        // The push plugin retains notification taps until the page listener subscribes.
-        if let response = Self.launchNotification, let bridge {
-            Self.launchNotification = nil
-            bridge.notificationRouter.userNotificationCenter(UNUserNotificationCenter.current(), didReceive: response, withCompletionHandler: {})
-        }
+        forwardLaunchNotification()
         guard let webView else { return }
         let attachments = ShellAttachmentNavigationPlugin()
         attachments.open = { [weak self] action in self?.openAttachment(action) ?? false }
@@ -352,9 +387,19 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
               let g = (rgb["g"] as? NSNumber)?.doubleValue,
               let b = (rgb["b"] as? NSNumber)?.doubleValue else { return }
         let channel = { (v: Double) in CGFloat(min(max(v, 0), 255) / 255) }
-        let color = UIColor(red: channel(r), green: channel(g), blue: channel(b), alpha: 1)
-        view.backgroundColor = color
-        view.window?.backgroundColor = color
+        backdrop = UIColor(red: channel(r), green: channel(g), blue: channel(b), alpha: 1)
+        applyBackdrop()
+    }
+
+    /// Tints this view, the SwiftUI hosts around it and the window, so no host's default background shows past the page.
+    private func applyBackdrop() {
+        view.backgroundColor = backdrop
+        var host = parent
+        while let controller = host {
+            controller.view.backgroundColor = backdrop
+            host = controller.parent
+        }
+        view.window?.backgroundColor = backdrop
     }
 
     /// Same scheme, host and effective port as the saved origin, which validatedOrigin limits to https. A nil or 0 port is https's default.
