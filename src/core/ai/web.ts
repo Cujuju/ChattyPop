@@ -8,6 +8,12 @@ export const WEB_QUERY_MAX_CHARS = 500;
 /** Long enough for real page URLs with query strings; bounds what one approved URL can carry. */
 export const WEB_URL_MAX_CHARS = 2048;
 
+/** `text` as an http(s) URL; null otherwise. */
+function webUrl(text: string): URL | null {
+  const url = URL.canParse(text) ? new URL(text) : null;
+  return url && (url.protocol === 'http:' || url.protocol === 'https:') ? url : null;
+}
+
 /** The action as the provider receives it; throws TypeError naming what is wrong. Search queries are trimmed; URLs normalized. */
 export function webAction(value: unknown): WebAction {
   const a = value as Partial<{ kind: unknown; query: unknown; url: unknown }> | null;
@@ -18,11 +24,11 @@ export function webAction(value: unknown): WebAction {
     return { kind: 'search', query };
   }
   if (a?.kind === 'fetch') {
-    const text = typeof a.url === 'string' ? a.url.trim() : '';
-    if (text.length > WEB_URL_MAX_CHARS) throw new TypeError(`A web page URL is at most ${WEB_URL_MAX_CHARS} characters.`);
-    const url = URL.canParse(text) ? new URL(text) : null;
-    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) throw new TypeError('A web page URL must be an http or https address.');
+    const url = webUrl(typeof a.url === 'string' ? a.url.trim() : '');
+    if (!url) throw new TypeError('A web page URL must be an http or https address.');
     if (url.username || url.password) throw new TypeError('A web page URL may not carry a user name or password.');
+    // The normalized form is what is approved and sent, so the cap applies to it (percent-encoding can lengthen it).
+    if (url.href.length > WEB_URL_MAX_CHARS) throw new TypeError(`A web page URL is at most ${WEB_URL_MAX_CHARS} characters.`);
     return { kind: 'fetch', url: url.href };
   }
   throw new TypeError("A web action's kind is search or fetch.");
@@ -67,8 +73,9 @@ function sources(value: unknown): WebSource[] {
   const found = new Map<string, WebSource>();
   for (const entry of Array.isArray(value) ? value : []) {
     const s = entry as Partial<WebSource> | null;
-    if (typeof s?.url !== 'string' || !s.url || found.has(s.url)) continue;
-    found.set(s.url, { url: s.url, title: typeof s.title === 'string' && s.title ? s.title : null });
+    const url = typeof s?.url === 'string' ? webUrl(s.url.trim())?.href : undefined;
+    if (!url || found.has(url)) continue;
+    found.set(url, { url, title: typeof s!.title === 'string' && s!.title ? s!.title : null });
   }
   return [...found.values()];
 }

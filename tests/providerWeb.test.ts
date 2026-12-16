@@ -43,7 +43,9 @@ describe('provider web contract', () => {
     for (const bad of [
       { kind: 'search', query: ' ' }, { kind: 'search', query: 'x'.repeat(WEB_QUERY_MAX_CHARS + 1) },
       { kind: 'fetch', url: 'file:///etc/passwd' }, { kind: 'fetch', url: 'not a url' }, { kind: 'fetch', url: 'https://u:p@example.com/' },
-      { kind: 'fetch', url: `https://example.com/${'x'.repeat(WEB_URL_MAX_CHARS)}` }, { kind: 'browse', url: 'https://example.com/' }, null,
+      { kind: 'fetch', url: `https://example.com/${'x'.repeat(WEB_URL_MAX_CHARS)}` },
+      // Within the cap as typed, over it once percent-encoded: the encoded form is what is sent.
+      { kind: 'fetch', url: `https://example.com/${'字'.repeat(WEB_URL_MAX_CHARS / 4)}` }, { kind: 'browse', url: 'https://example.com/' }, null,
     ]) expect(() => webAction(bad), JSON.stringify(bad)).toThrow(TypeError);
   });
 
@@ -72,7 +74,7 @@ describe('provider web contract', () => {
   });
 
   it('keeps only well-formed, distinct provider sources and redacts a key an error echoes', async () => {
-    const h = start(async () => ({ text: 't', sources: [{ url: 'https://a/', title: '' }, { url: 'https://a/', title: 'dup' }, { title: 'no url' }, 7] as never }));
+    const h = start(async () => ({ text: 't', sources: [{ url: 'https://a/', title: '' }, { url: 'https://a/', title: 'dup' }, { title: 'no url' }, { url: 'no URL' }, { url: ' ' }, { url: 'javascript:alert(1)' }, 7] as never }));
     await expect(h.get('probe').web!({ action: { kind: 'search', query: 'q' } })).resolves.toEqual({ text: 't', sources: [{ url: 'https://a/', title: null }] });
     const failing = start(async () => { throw new Error('bad key secret-key-123'); });
     await expect(failing.get('probe').web!({ action: { kind: 'search', query: 'q' } })).rejects.toThrow('bad key [API key]');
