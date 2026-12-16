@@ -2,7 +2,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { NONE_STARTED, kindUnavailable, type PluginStates } from '@shared/ruleAvailability';
 import { HOST } from '@shared/ruleKinds/catalog';
-import { ruleKind, type RuleKindLookup } from '@shared/ruleKinds';
+import { ruleKind, ruleKinds, type RuleKindLookup, type RuleSection, type RuleSections } from '@shared/ruleKinds';
 import { validateActionInterval } from '@shared/ruleKinds/intervals';
 import type { RawUser } from '@shared/discord';
 import type { PluginRange } from '@shared/plugins';
@@ -176,8 +176,11 @@ export class RuleKinds {
   private readonly acting = new AsyncLocalStorage<boolean>();
   private fireTrigger: ((type: string, e: TriggerEvent) => void) | null = null;
 
-  /** `kindOf`: the declared kinds registrations must match; this build's registry by default. */
-  constructor(private readonly kindOf: RuleKindLookup = ruleKind) {}
+  /** `kindOf`: the declared kinds registrations must match, and `ordered` the same kinds in editor order; this build's registry by default. */
+  constructor(
+    readonly kindOf: RuleKindLookup = ruleKind,
+    readonly ordered: <S extends RuleSection>(section: S) => readonly RuleSections[S][] = ruleKinds,
+  ) {}
 
   /** Attaches the engine's direct-history reader. */
   bindHistory(read: (type: string, id: number) => RuleHistory | null): void {

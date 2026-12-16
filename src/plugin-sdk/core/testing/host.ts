@@ -32,6 +32,7 @@ import { previousSeenAt, recordSeen } from '@core/lastSeen';
 import { addedTextArrival, textMessage } from '@core/queries/messageText';
 import { RuleKinds } from '@core/rules/kinds';
 import { ruleKindLookup } from '@shared/ruleKinds';
+import { orderedRuleKinds } from '@shared/ruleKinds/order';
 import { pluginHandlers } from '@core/serviceHandlers';
 import { PhoneHub, type PhoneGateway } from '@main/phone/hub';
 import { ARRIVAL } from '@core/arrival';
@@ -120,7 +121,7 @@ function start<D extends PluginDescriptor>(definition: CorePlugin<D> | D, o: Tes
   let lastSeen = 0;
   let self: string | null = o.self ?? null;
   const bundled: BundledDeps = {
-    rules: new RuleKinds(ruleKindLookup(installed)),
+    rules: new RuleKinds(ruleKindLookup(installed), (section) => orderedRuleKinds(section, installed)),
     ready: () => db,
     archive: () => archive,
     mediaDir: join(dir, 'media'),
