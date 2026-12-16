@@ -77,11 +77,36 @@ export interface CompletionResult {
   apiCostUsd?: number;
 }
 
+/** search: the provider searches the web for a query. fetch: it reads one public page. */
+export type WebKind = 'search' | 'fetch';
+/** The exact text the owner approved; the provider receives nothing else from the caller. */
+export type WebAction = { kind: 'search'; query: string } | { kind: 'fetch'; url: string };
+/** A page the provider reports it used; title null when it named none. */
+export interface WebSource {
+  url: string;
+  title: string | null;
+}
+export interface WebRequest {
+  action: WebAction;
+  model?: string;
+  effort?: string;
+  signal?: AbortSignal;
+}
+/** The provider model's answer from what it found, and the pages it cites (provider-reported, never inferred). */
+export interface WebResult {
+  text: string;
+  sources: WebSource[];
+  usage?: TokenUsage;
+  apiCostUsd?: number;
+}
+
 export interface LlmProvider {
   readonly id: ProviderId;
   /** Largest prompt, in characters, a completion sends in one call (chunking boundary). */
   readonly maxInputChars: number;
   complete(req: CompletionRequest): Promise<CompletionResult>;
+  /** One isolated call whose only tool is the provider's own web search or fetch. Required for the kinds its declaration's `web` names. */
+  web?(req: WebRequest): Promise<WebResult>;
   /** Subscription usage windows; null when the account has none (API key, local). */
   planUsage?(): Promise<PlanUsageWindow[] | null>;
   /** Models the user can pick from. */

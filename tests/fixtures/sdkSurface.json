@@ -1,5 +1,5 @@
 {
-  "version": "4.19.0",
+  "version": "4.20.0",
   "modules": {
     "@plugin-sdk/shared": [
       "ACCOUNT_AUTHS",
@@ -198,6 +198,8 @@
       "TOOL_CALLS_SPENT",
       "TOOL_NAME_PATTERN",
       "USER_MENTION",
+      "WEB_QUERY_MAX_CHARS",
+      "WEB_URL_MAX_CHARS",
       "X_POST_URL_PREFIX",
       "X_STATUS_PATH",
       "actionRange",
@@ -258,7 +260,8 @@
       "toolScopeSql",
       "toolTextField",
       "toolTime",
-      "toolTimeFields"
+      "toolTimeFields",
+      "webAction"
     ],
     "@plugin-sdk/main": [
       "IS_WINDOWS",
@@ -1003,6 +1006,11 @@
       "ToolOutcome",
       "ToolRunner",
       "TriggerEvent",
+      "WebAction",
+      "WebKind",
+      "WebRequest",
+      "WebResult",
+      "WebSource",
       "WindowEvent"
     ],
     "@plugin-sdk/main": [
