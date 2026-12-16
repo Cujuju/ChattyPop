@@ -29,6 +29,7 @@ export class RuleService {
       },
       ruleId: (key) => managedRuleId(db, key),
     });
+    engine.kinds.bindWrites(this);
   }
 
   /** Tells rule-kind owners a stored rule changed, with its spec after the edit. */

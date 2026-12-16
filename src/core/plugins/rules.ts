@@ -12,6 +12,7 @@ import type { ManagedRule } from '../rules/managed';
 import { servicesLive, type Registrations } from './api';
 import type { RuleRuns } from './bundled';
 import { registration } from './registrationCheck';
+import { ruleEdits, type RuleEdits } from './ruleEdits';
 
 type ActionReturn<D, T extends string> = D extends { rules: { actions: readonly (infer K)[] } }
   ? Extract<K, { type: T }> extends { phase: 'match' } ? ActionResult : ActionResult | Promise<ActionResult>
@@ -66,6 +67,8 @@ export interface PluginRules<D extends PluginDescriptor> extends RuleRuns {
     /** The id of one of this plugin's managed rules, or null before it is created. */
     ruleId(local: string): number | null;
   };
+  /** Changes to the owner's rules, for a plugin whose descriptor sets \ditsRules\. */
+  edits: RuleEdits;
   windows: {
     /** Where the plugin's coverage of every channel in `q`, without a gap from `q.sinceTs`, ends; null for none. */
     coveredUntil(fn: (q: CoverageQuery) => number | null): void;
@@ -110,6 +113,7 @@ export function pluginRules<D extends PluginDescriptor>(
   };
   return {
     ...runs,
+    edits: ruleEdits(plugin, kinds, live),
     read: () => {
       if (!live()) return [];
       try {

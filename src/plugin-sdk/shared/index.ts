@@ -21,6 +21,7 @@ export type {
   RuleOutcome,
   RuleRun,
 } from '@shared/rules';
+export type { RuleChange, CheckedRuleChange, AppliedRuleChange, RuleKindInfo } from '@shared/ruleEdits';
 
 export type {
   Adoption,

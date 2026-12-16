@@ -15,6 +15,7 @@ export const probe = definePlugin({
     version: '1',
     description: '',
   },
+  editsRules: true,
   rules: {
     triggers: [defineRuleTrigger({
       ...base,

@@ -36,6 +36,7 @@ import { pluginHandlers } from '@core/serviceHandlers';
 import { PhoneHub, type PhoneGateway } from '@main/phone/hub';
 import { ARRIVAL } from '@core/arrival';
 import { channelPolicy, rawMessage, seedArchive } from './archive';
+import { storedRuleWrites } from './ruleWrites';
 import { coreLink, unlinkCore, type CorePort } from '../../shared/testing/ports';
 import type { TestOptions, TestPlugin, TestPluginFn } from './types';
 
@@ -142,6 +143,7 @@ function start<D extends PluginDescriptor>(definition: CorePlugin<D> | D, o: Tes
     send: o.network ?? (() => Promise.reject(new Error('This test gives the plugin no network.'))),
   };
   const kinds = bundled.rules;
+  kinds.bindWrites(storedRuleWrites(db, kinds, emit, now));
   host = new PluginHost(join(dir, 'plugins'), { db, emit, strictSyncReads: true, changed: noteChanged, ai: scopedCompletion(() => db, registry, ai), decider: () => jevFor('pluginDecide'), bundled }, cores, installed);
   if (fresh) {
     for (const [key, value] of Object.entries(o.profile?.settings ?? {})) setSetting(db, key, value);
