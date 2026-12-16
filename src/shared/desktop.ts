@@ -1,5 +1,4 @@
 // Desktop settings cover tray, sign-in startup, shortcuts and updates. Main stores them in profile files before archive startup.
-import type { UpdateStatus } from '@cujuju/electron-updates';
 import { bool, isObj } from './normalize';
 import type { UnreadTotals } from './unread';
 import { UPDATE_CHANNELS, type UpdateChannel } from './updateFeed';
@@ -153,8 +152,16 @@ const DESKTOP_WORDS: Record<DesktopPlatform, DesktopWords> = {
 
 export const desktopWords = (platform: DesktopPlatform = 'windows'): DesktopWords => DESKTOP_WORDS[platform];
 
-/** Where updating stands. Builds not installed from a release (dev runs) can't update. */
-export type { UpdateStatus };
+/** Where updating stands. Builds not installed from a release (dev runs) can't update. The updater's status, declared here for browser code; a test pins it. */
+export type UpdateStatus =
+  | { state: 'unavailable'; reason: string }
+  | { state: 'idle' }
+  | { state: 'checking' }
+  | { state: 'up-to-date'; checkedAt: string }
+  | { state: 'available'; version: string; nightly: boolean }
+  | { state: 'downloading'; version: string; nightly: boolean; percent: number }
+  | { state: 'ready'; version: string; nightly: boolean }
+  | { state: 'error'; message: string };
 
 /** The status before main's updater exists. */
 export const NO_UPDATER: UpdateStatus = { state: 'unavailable', reason: 'Installed builds only.' };
