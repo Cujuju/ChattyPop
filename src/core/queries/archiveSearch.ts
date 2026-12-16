@@ -50,7 +50,7 @@ export function metadataSearchScope(scope: { sql: string; params: (string | numb
 
 /**
  * Matches any distinctive word, best match first (ties by id, so pages never overlap), deduplicated across indexes.
- * Ignores stopwords and short words; no distinctive words means no hits. Filter tokens remain literal text.
+ * Ignores stopwords and single characters (ftsQuery); no distinctive words means no hits. Filter tokens remain literal text.
  */
 export function archiveSearch(db: Db, query: string, opts: ArchiveSearchOptions, sources?: AiSources): ArchiveSearchHit[] {
   if (!Number.isInteger(opts.limit) || opts.limit < 1 || opts.limit > ARCHIVE_SEARCH_MAX) {

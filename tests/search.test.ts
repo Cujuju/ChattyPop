@@ -244,3 +244,30 @@ describe('search reads what a message links to', () => {
     expect(fts()).toBe(0);
   });
 });
+
+describe('search finds short words', () => {
+  let db: Db;
+  const hits = (q: string): string[] =>
+    searchMessages(db, q, 50, 'newest').map((h) => h.snippet.replaceAll(SEARCH_MATCH_START, '').replaceAll(SEARCH_MATCH_END, '')).sort();
+
+  beforeEach(() => {
+    db = tempDb();
+    seedArchive(db, [{ id: 'c1', name: 'general' }]).ingestMessages([
+      rawMessage('c1', sept(1), 'AI is here'),
+      rawMessage('c1', sept(2), 'the air is cold'),
+      rawMessage('c1', sept(3), 'aim higher'),
+      rawMessage('c1', sept(4), 'release notes'),
+    ], ARRIVAL.gateway);
+  });
+
+  it('matches a one- or two-letter final word whole, not as the start of longer words', () => {
+    expect(hits('ai')).toEqual(['AI is here']);
+    expect(hits('AI?')).toEqual(['AI is here']);
+    expect(hits('cold ai')).toEqual([]);
+  });
+
+  it('still matches a final word of three or more letters as a prefix while typing', () => {
+    expect(hits('rel')).toEqual(['release notes']);
+    expect(hits('ai')).not.toContain('aim higher');
+  });
+});

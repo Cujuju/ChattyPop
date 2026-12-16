@@ -9,7 +9,7 @@ import { CONTENT_SQL, rawJsonSql } from './messageContent';
 import { mentionsFrom } from './messageExtras';
 import { displayNameSql } from './names';
 import { visibleMessageSql } from './privacy';
-import { searchIndexUnion } from './searchIndexes';
+import { ftsTerm, searchIndexUnion } from './searchIndexes';
 import { SETS, denseTerms, measuredTerms, mentionDensitySql, mentionsSql, namedLikeSql, type MentionReads } from './searchMentions';
 
 /**
@@ -21,11 +21,11 @@ const FIRST_MATCH = new RegExp(SEARCH_MATCH_START);
 /** Time direction per sort; relevance has no score without words, so a filter-only search lists newest first. */
 const TIME_ORDER: Readonly<Record<SearchSort, 'ASC' | 'DESC'>> = { newest: 'DESC', oldest: 'ASC', relevance: 'DESC' };
 
-/** Builds literal quoted FTS5 word phrases requiring all words. Final in-progress words match prefixes; operators and punctuation remain literal. */
+/** Literal quoted FTS5 phrases requiring all words; the final, in-progress word may match as a prefix (ftsTerm). */
 export function ftsQuery(text: string): string | null {
   const words = text.split(/\s+/).filter(Boolean);
   if (!words.length) return null;
-  return words.map((w, i) => `"${w.replace(/"/g, '""')}"${i === words.length - 1 ? '*' : ''}`).join(' ');
+  return words.map((w, i) => ftsTerm(w, i === words.length - 1)).join(' ');
 }
 
 const HAS_CLAUSES: Readonly<Record<HasKind, string>> = {

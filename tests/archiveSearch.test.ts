@@ -68,11 +68,15 @@ describe('plugin archive search', () => {
     expect(h.search('launch date').map((r) => r.messageId)).toEqual([messageId(6), messageId(5)]);
   });
 
-  it('returns no hits for stopwords and short words only', () => {
+  it('returns no hits for stopwords and single letters only, and finds a two-letter word whole', () => {
     const h = start();
-    h.t.archive.arrive([{ id: messageId(5), channelId: 'c1', ts: START + 4, content: 'What did the AI do?' }]);
+    h.t.archive.arrive([
+      { id: messageId(5), channelId: 'c1', ts: START + 4, content: 'What did the AI do?' },
+      { id: messageId(6), channelId: 'c1', ts: START + 5, content: 'fresh air' },
+    ]);
     expect(h.search('what did the')).toEqual([]);
-    expect(h.search('AI do')).toEqual([]);
+    expect(h.search('a I do')).toEqual([]);
+    expect(h.search('AI do').map((r) => r.messageId)).toEqual([messageId(5)]);
   });
 
   it('evaluates privacy on each search, including hidden references in visible messages', () => {

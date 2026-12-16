@@ -1,3 +1,4 @@
+import { ftsTerm } from '../queries/searchIndexes';
 import type { ChatTurn, CompletionRequest, CompletionTool } from './types';
 
 export { TOOL_NAME_PATTERN } from '@shared/aiToolNames';
@@ -93,17 +94,17 @@ export function historyTranscript(history: readonly ChatTurn[] | undefined, prom
 
 /** Caps query breadth at twelve distinctive words. */
 const FTS_WORDS_MAX = 12;
-/** Skips short, low-information query words. */
-const FTS_WORD_MIN_CHARS = 3;
-/** Common question words excluded from full-text queries. */
+/** Skips single letters; two-letter words (AI, JS, Go) stay unless they are stopwords. */
+const FTS_WORD_MIN_CHARS = 2;
+/** Common question and function words excluded from full-text queries. */
 const FTS_STOPWORDS = new Set(
-  'the and for are was were what when where which who whom whose why how did does has have had not but you your our their they them this that these those with from into about any all can could would should will just been being there here then than also its it\'s say said tell know'.split(' '),
+  'am an as at be by do he if in is it me my of on or so to up us we the and for are was were what when where which who whom whose why how did does has have had not but you your our their they them this that these those with from into about any all can could would should will just been being there here then than also its it\'s say said tell know'.split(' '),
 );
 
-/** Distinctive words as quoted, prefix-matched FTS5 terms joined by OR; null when none remain. */
+/** Distinctive words as quoted FTS5 terms joined by OR (ftsTerm: longer words match as prefixes); null when none remain. */
 export function ftsQuery(text: string): string | null {
   const words = [...new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u))]
-    .filter((word) => word.length >= FTS_WORD_MIN_CHARS && !FTS_STOPWORDS.has(word))
+    .filter((word) => [...word].length >= FTS_WORD_MIN_CHARS && !FTS_STOPWORDS.has(word))
     .slice(0, FTS_WORDS_MAX);
-  return words.length ? words.map((word) => `"${word}"*`).join(' OR ') : null;
+  return words.length ? words.map((word) => ftsTerm(word, true)).join(' OR ') : null;
 }
