@@ -100,7 +100,7 @@ export {
   type WebResult,
   type WebSource,
 } from '@core/ai/types';
-export { WEB_QUERY_MAX_CHARS, WEB_URL_MAX_CHARS, webAction } from '@core/ai/web';
+export { WEB_QUERY_MAX_CHARS, WEB_URL_MAX_CHARS, assertPublicHost, webAction } from '@core/ai/web';
 export type { PriceAtApiRates, PricedUsage } from '@core/ai/apiRates';
 export { sessionModels } from '@core/ai/modelCache';
 export type { OpenRouterKeyReader } from '@core/ai/registry';

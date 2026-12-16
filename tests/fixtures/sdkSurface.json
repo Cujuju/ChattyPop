@@ -204,6 +204,7 @@
       "X_STATUS_PATH",
       "actionRange",
       "answerStream",
+      "assertPublicHost",
       "assertRange",
       "boundDecider",
       "carriedQuestion",
