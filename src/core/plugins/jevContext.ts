@@ -20,7 +20,7 @@ import { pluginQuestion } from './questions';
 export interface RangeJudgments {
   /** Drops stored answers for `subject`, whose question changed. */
   forget(subject: string): void;
-  /** Judges `m` now, however old; resolves with the fresh answers by subject and the request's cost. */
+  /** Use archive view `text` as content and `linked` unchanged for freshness checks. Returns fresh answers by subject and request cost. */
   judgeNow(decider: PluginDecider, m: TextMessage, questions: Record<string, Question>, opts?: JudgeOptions): Promise<{ answers: Answers; costUsd: number | null }>;
 }
 
