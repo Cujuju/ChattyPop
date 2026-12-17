@@ -6,7 +6,7 @@ import { isRefused, refusable, scopedDecider, type Refused } from '../ai/readSco
 import { isLocalOnly } from '../channelPolicy';
 import type { PluginDb } from '../plugins/pluginDb';
 import { archiveReplyTargets, type ReplyTarget } from '../plugins/archiveReplies';
-import { LINKED_TEXT_SQL, MESSAGE_TEXT_SQL } from '../queries/messageText';
+import { RULE_LINKED_TEXT_SQL, MESSAGE_TEXT_SQL } from '../queries/messageText';
 import { plainNameSql } from '../queries/names';
 import { visibleMessageSql, withinSelectedScopeSql } from '../queries/privacy';
 import type { TextMessage } from '../arrival';
@@ -60,7 +60,7 @@ export class MessageJudge {
 
   /** Fire-and-forget judgment with text-certain answers. Returns false if nothing settles; otherwise invokes exactly one fresh-answer or failure callback. */
   judge(jev: DecisionProvider, m: TextMessage, questions: Record<string, Question>, onAnswers: (a: Answers) => void, onFailed: () => void, certain: Answers = {}, fresh: Fresh = ALWAYS_FRESH): boolean {
-    if (!m.content || m.ts < Date.now() - MEANING_LOOKBACK_MS) return false;
+    if ((!m.content && !m.linked) || m.ts < Date.now() - MEANING_LOOKBACK_MS) return false;
     // Every message-level Jev call passes here: a local-AI-only channel's text never goes to Jev (OpenRouter).
     const asked = isLocalOnly(this.db, m.channelId) ? {} : questions;
     if (!Object.keys(asked).length && !Object.keys(certain).length) return false;
@@ -89,7 +89,7 @@ export class MessageJudge {
    * A message the archive doesn't hold has no newer text.
    */
   isCurrent(m: TextMessage): boolean {
-    const now = this.db.prepare(`SELECT ${MESSAGE_TEXT_SQL} AS content, ${LINKED_TEXT_SQL} AS linked FROM messages m WHERE m.id = ?`).get(m.id) as
+    const now = this.db.prepare(`SELECT ${MESSAGE_TEXT_SQL} AS content, ${RULE_LINKED_TEXT_SQL} AS linked FROM messages m WHERE m.id = ?`).get(m.id) as
       | Pick<TextMessage, 'content' | 'linked'>
       | undefined;
     return !now || (now.content === m.content && now.linked === m.linked);

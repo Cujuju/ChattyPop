@@ -8,9 +8,13 @@ export interface TextMessage {
   authorId: string;
   ts: number;
   content: string;
-  /** Text of the posts and pages it links to (previews, fetched X posts), one per line; '' when none. */
+  /** Discord cards and fetched posts, including embeds without a URL. Empty when none. */
   linked: string;
 }
+
+/** The complete text a keyword pattern sees, without synthetic labels or empty lines. */
+export const ruleText = (m: Pick<TextMessage, 'content' | 'linked'>): string =>
+  m.content && m.linked ? `${m.content}\n${m.linked}` : m.content || m.linked;
 
 /** Only recent gateway text and recent live checks notify or run live-only actions. Backfill, catch-up and re-asks populate the inbox. */
 export const LIVE_WINDOW_MS = 2 * MS_PER_MIN;

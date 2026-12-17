@@ -10,11 +10,9 @@ import { queryMatch, queryRequest, specMatch } from '../jev/queries';
 import { customQuestion, QUERY } from '../jev/questions';
 import type { MatchContext, RuleKinds } from './kinds';
 
-function textHit(pattern: PreparedText, { m, facts }: MatchContext) {
-  if (!m.content) return null;
-  const raw = pattern.check(m.content);
-  const result = raw.reason ? pattern.check(facts.readableText()) : raw;
-  if (result.reason) return null;
+function textHit(pattern: PreparedText, { facts }: MatchContext) {
+  const result = facts.checkText(pattern);
+  if (!result) return null;
   const highlight = result.alert ? Object.assign(new RegExp(pattern.re), { excerpt: result.alert }) : pattern.re;
   return { kind: 'pattern' as const, probability: null, highlight };
 }

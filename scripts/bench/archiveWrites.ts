@@ -1,6 +1,6 @@
 import { testPlugin } from '@plugin-sdk/core/testing';
 import { attachments, links, stats, seed, CHANNEL } from 'write-bench-plugins';
-import { textedLinkCount } from '@core/queries/messageText';
+import { RULE_LINKED_TEXT_SQL, ruleLinkedText } from '@core/queries/messageText';
 import { ArchiveMessages } from '@core/archiveMessages';
 import { ARRIVAL } from '@core/arrival';
 import { snowflakeFromMs, type RawMessage } from '@shared/discord';
@@ -67,7 +67,7 @@ export async function main() {
       let prepareMs = 0, executionMs = 0, prepares = 0, executions = 0;
       const prepare = db.prepare.bind(db);
       db.prepare = ((sql: string) => {
-        const tracked = sql.startsWith('SELECT COUNT(text)');
+        const tracked = sql.startsWith(`SELECT ${RULE_LINKED_TEXT_SQL}`);
         const start = performance.now(), statement = prepare(sql);
         if (!tracked) return statement;
         prepares++; prepareMs += performance.now() - start;
@@ -81,8 +81,8 @@ export async function main() {
       const timing = turn(() => archive.ingestMessages(messages, ARRIVAL.sync));
       console.log(JSON.stringify({ benchmark: 'unchanged-refetch', run, messages: messages.length, ...timing, prepares, executions, prepareMs, executionMs }));
       db.prepare = prepare;
-      const count = textedLinkCount(db, messages[0]!.id);
-      if (count !== 1) throw new Error(`Expected linked text, got ${count}`);
+      const linked = ruleLinkedText(db, messages[0]!.id);
+      if (linked !== 'Preview text') throw new Error(`Expected linked text, got ${linked}`);
     } finally { db.close(); await t.dispose(); }
   }
 }

@@ -6,9 +6,10 @@ import { MS_PER_DAY } from '@shared/units';
 import type { Db } from './db';
 import { inPlacesSql } from './queries/channelScope';
 import { containsAnySql } from './queries/messageContent';
-import { MESSAGE_TEXT_SQL } from './queries/messageText';
+import type { TextMessage } from './arrival';
+import { HAS_RULE_TEXT_SQL, TEXT_MESSAGE_COLUMNS } from './queries/messageText';
 import { displayNameSql } from './queries/names';
-import { readableText } from './queries/readableText';
+import { factsReader } from './rules/compile';
 import { visibleMessageSql } from './queries/privacy';
 import { snippet } from './queries/snippet';
 
@@ -23,20 +24,23 @@ const PREVIEW_HITS = 25;
 export function previewPattern(db: Db, pattern: string | TextMatch, where: RulePlaces, contains: ContentKind[] | null, now = Date.now()): PatternPreview {
   const sinceTs = now - PREVIEW_DAYS * MS_PER_DAY;
   if (typeof pattern === 'string' && !pattern.trim()) return { hits: [], matched: 0, scanned: 0, sinceTs };
-  const { re, check } = prepareText(typeof pattern === 'string' ? { pattern, spec: null } : pattern);
+  const prepared = prepareText(typeof pattern === 'string' ? { pattern, spec: null } : pattern);
   const scope = inPlacesSql('m.channel_id', where);
   const rows = db
     .prepare(
-      `SELECT m.id, m.channel_id AS channelId, c.name AS channelName, ${displayNameSql('m.author_id', 'm.channel_id')} AS authorName, m.ts, ${MESSAGE_TEXT_SQL} AS content
+      `SELECT ${TEXT_MESSAGE_COLUMNS}, c.name AS channelName, ${displayNameSql('m.author_id', 'm.channel_id')} AS authorName
        FROM messages m JOIN channels c ON c.id = m.channel_id LEFT JOIN users u ON u.id = m.author_id
-       WHERE m.ts >= ? AND ${visibleMessageSql('m')} AND ${MESSAGE_TEXT_SQL} != '' ${scope ? `AND ${scope.sql}` : ''} ${contains?.length ? `AND ${containsAnySql(contains)}` : ''}
+       WHERE m.ts >= ? AND ${visibleMessageSql('m')} AND ${HAS_RULE_TEXT_SQL} ${scope ? `AND ${scope.sql}` : ''} ${contains?.length ? `AND ${containsAnySql(contains)}` : ''}
        ORDER BY m.ts DESC LIMIT ?`,
     )
-    .all(sinceTs, ...(scope?.params ?? []), PREVIEW_SCAN_MAX) as { id: string; channelId: string; channelName: string; authorName: string; ts: number; content: string }[];
-  // As rules match: the text as written, or as read (MessageFacts.readableText); hits show it as read.
-  const matching = rows.map((r) => ({ ...r, readable: readableText(db, r.channelId, r.content) })).filter((r) => !check(r.content, now).reason || !check(r.readable, now).reason);
+    .all(sinceTs, ...(scope?.params ?? []), PREVIEW_SCAN_MAX) as (TextMessage & { channelName: string; authorName: string })[];
+  const facts = factsReader(db);
+  const matching = rows.flatMap((r) => {
+    const f = facts(r);
+    return f.checkText(prepared, now) ? [{ ...r, readable: f.readableText() }] : [];
+  });
   return {
-    hits: matching.slice(0, PREVIEW_HITS).map((r) => ({ messageId: r.id, channelId: r.channelId, channelName: r.channelName, authorName: r.authorName, ts: r.ts, text: snippet(r.readable, re) })),
+    hits: matching.slice(0, PREVIEW_HITS).map((r) => ({ messageId: r.id, channelId: r.channelId, channelName: r.channelName, authorName: r.authorName, ts: r.ts, text: snippet(r.readable, prepared.re) })),
     matched: matching.length,
     scanned: rows.length,
     sinceTs,

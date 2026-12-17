@@ -80,7 +80,7 @@ export class RuleMatcher {
       }
     });
     // Jev judges text; a message without any is matched directly or not at all.
-    const req = m.content ? this.request(eventId, m, askJev ? ask : [], ctx, null, askJev) : null;
+    const req = m.content || m.linked ? this.request(eventId, m, askJev ? ask : [], ctx, null, askJev) : null;
     const settle = () => this.engine.kinds.settle({ eventId, m, answers: null });
     const asked =
       req !== null &&
@@ -255,7 +255,7 @@ export class RuleMatcher {
           for (const a of r.spec.actions) fired.add(a.type);
         }
       });
-      const req = m.content ? this.request(eventId, m, ask, ctx, judged) : null;
+      const req = m.content || m.linked ? this.request(eventId, m, ask, ctx, judged) : null;
       if (req) due.push({ m, req });
       else this.engine.kinds.settle({ eventId, m, answers: null });
     }

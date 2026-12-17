@@ -8,7 +8,7 @@ import { deriveMessage } from './derive/deriveMessage';
 import { queueConversationLinks, queueMessageRelink } from './conversations/store';
 import { mergeFullPayload, olderVersion } from './messageVersion';
 import { guildOf, putMember, sameAuthorIdentity, upsertUser, type UserMergeMode } from './people';
-import { addedTextArrival, textMessage, textedLinkCount } from './queries/messageText';
+import { addedTextArrival, textMessage, ruleLinkedText } from './queries/messageText';
 import { ARRIVAL, type Arrival, type Arrived, type TextMessage } from './arrival';
 import { syncOwnReactions, type StoredReaction } from './reactions';
 import { writeStatement } from './writeStatements';
@@ -85,7 +85,7 @@ export class ArchiveMessages {
         // Fetched before an edit the archive already holds (a history page delivered late).
         if (existing && olderVersion(editedTs, existing.edited_ts)) continue;
         const changed = !existing || existing.content !== m.content;
-        const texted = !changed && this.onLinkedText ? textedLinkCount(this.db, m.id) : undefined;
+        const priorLinked = !changed && this.onLinkedText ? ruleLinkedText(this.db, m.id) : undefined;
         let before: object | null = null;
         let payloadChanged = true;
         let appendOnly = false;
@@ -115,7 +115,7 @@ export class ArchiveMessages {
             } else if (payloadChanged) refresh.run(editedTs, raw, m.id); // unchanged rows keep their compression
           }
         }
-        const writesBefore = !payloadChanged && texted !== undefined ? totalChanges?.get() : undefined;
+        const writesBefore = !payloadChanged && priorLinked !== undefined ? totalChanges?.get() : undefined;
         // Derived first: matching reads the message's attachments and links.
         const derived = deriveMessage(this.db, m, m.author.id, {
           storedTs: existing?.ts ?? seenAt, priorMedia: inserted, reportRelatedLinks: payloadChanged,
@@ -130,8 +130,8 @@ export class ArchiveMessages {
         // Before matching: image text still to come is pending when rules look.
         this.onShown?.(m.id);
         if (changed) this.onText?.(this.stored(m.id), { via, at: now, edit: !!existing });
-        else if (texted !== undefined && (writesBefore === undefined || totalChanges?.get() !== writesBefore)) {
-          this.noteLinkedText(m.id, texted, now);
+        else if (priorLinked !== undefined && (writesBefore === undefined || totalChanges?.get() !== writesBefore)) {
+          this.noteLinkedText(m.id, priorLinked, now);
         }
       }
       // The conversation linker starts after this synchronous transaction.
@@ -165,7 +165,7 @@ export class ArchiveMessages {
       const merged = JSON.stringify(mergedObj);
       const editedTs = u.edited_timestamp ? Date.parse(u.edited_timestamp) : row.edited_ts;
       const edited = typeof u.content === 'string' && u.content !== row.content ? u.content : null;
-      const texted = edited === null && this.onLinkedText ? textedLinkCount(this.db, u.id) : undefined;
+      const priorLinked = edited === null && this.onLinkedText ? ruleLinkedText(this.db, u.id) : undefined;
       if (edited !== null) this.reviseContent(u.id, row, edited, editedTs, merged, Date.now());
       // Same text: the version still advances, so a snapshot older than this update stays stale.
       else writeStatement(this.db, 'UPDATE messages SET edited_ts = ?, raw_json = ? WHERE id = ?').run(editedTs, merged, u.id);
@@ -173,7 +173,7 @@ export class ArchiveMessages {
       if ('reactions' in u) syncOwnReactions(this.db, u.id, u.channel_id, row.ts, (mergedObj as { reactions?: StoredReaction[] }).reactions, true);
       this.onShown?.(u.id);
       if (edited !== null) this.onText?.(this.stored(u.id), { via: ARRIVAL.gateway, at: Date.now(), edit: true });
-      else if (texted !== undefined) this.noteLinkedText(u.id, texted, Date.now());
+      else if (priorLinked !== undefined) this.noteLinkedText(u.id, priorLinked, Date.now());
     })();
     if (kinds) {
       const before = parseRawJson<object>(row.raw_json) ?? {};
@@ -190,11 +190,10 @@ export class ArchiveMessages {
     return m;
   }
 
-  /** After a re-derive that left a message's own text alone: passes it on when more of its links now have text than `texted`. */
-  private noteLinkedText(id: string, texted: number, at: number): void {
-    if (this.onLinkedText && textedLinkCount(this.db, id) > texted) {
-      this.onLinkedText(this.stored(id), addedTextArrival(this.db, id, at));
-    }
+  /** A later card or a fuller preview can supply the first match even when the body is unchanged. */
+  private noteLinkedText(id: string, priorLinked: string, at: number): void {
+    const m = this.stored(id);
+    if (m.linked && m.linked !== priorLinked) this.onLinkedText?.(m, addedTextArrival(this.db, id, at));
   }
 
   /** Only called for opted-in messages. A mention alone never proves server membership. */

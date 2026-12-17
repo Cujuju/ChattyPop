@@ -5,7 +5,7 @@ import { errorMessage } from '@shared/errors';
 import { recordedKind, type RuleAction } from '@shared/rules';
 import { MESSAGE_TRIGGER } from '@shared/ruleKinds/host';
 import { ruleKind } from '@shared/ruleKinds';
-import type { Hit } from './hit';
+import { matchedMessage, type Hit } from './hit';
 import { isLive, type LiveAt, type TextMessage } from '../arrival';
 import type { Db } from '../db';
 import type { ActionResult, RuleActions } from './actions';
@@ -109,7 +109,7 @@ export class RuleEngine {
       for (const a of r.spec.actions) this.record(runId, a, { outcome: 'skipped', detail: limitSkipped(limit) });
       return false;
     }
-    const run = { rule: r, runId, history: false, event: { kind: 'message' as const, eventId, m, hit, live, liveAt } };
+    const run = { rule: r, runId, history: false, event: { kind: 'message' as const, eventId, m: matchedMessage(m, hit), hit, live, liveAt } };
     for (const a of r.spec.actions.filter((a) => ruleKind('actions', a.type)?.phase === 'match'))
       this.runMatch(a, { ...run, actionId: a.id });
     void this.runAfter(r, run);
@@ -122,7 +122,7 @@ export class RuleEngine {
       rule: r,
       runId: null,
       history: true,
-      event: { kind: 'message', eventId, m, hit, live: false, liveAt: null },
+      event: { kind: 'message', eventId, m: matchedMessage(m, hit), hit, live: false, liveAt: null },
     };
     for (const a of r.spec.actions.filter(
       (a) => ruleKind('actions', a.type)?.history && ruleKind('actions', a.type)?.phase === 'match',

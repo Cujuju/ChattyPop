@@ -43,7 +43,7 @@ export async function checkMessage(
 ): Promise<JevCheckResult> {
   if (ask) validateJevSpec(ask);
   const m = textMessage(db, messageId); // with its transcripts, as every other Jev path reads it
-  if (!m || !m.content.trim()) throw new Error('That message has no text to check.');
+  if (!m || (!m.content.trim() && !m.linked.trim())) throw new Error('That message has no text to check.');
   assertHostedMayRead(db, m.channelId);
   const labels = new Map<string, string>();
   const questions: Record<string, Question> = {};

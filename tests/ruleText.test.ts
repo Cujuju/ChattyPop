@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { buildPattern, EMPTY_PATTERN_SPEC } from '@shared/keywordPattern';
+import { ruleSubject } from '@shared/rules';
+import { ARRIVAL } from '../src/core/arrival';
+import { storeDerivedText, storeLinkText } from '../src/core/derivedText';
+import { previewPattern } from '../src/core/patternPreview';
+import { addedTextArrival, textMessage } from '../src/core/queries/messageText';
+import { settleAsync } from './helpers';
+import { probeRule, ruleHarness, runsOf, type Harness } from './ruleHarness';
+
+const URL = 'https://x.com/i/status/123';
+const BOT = { id: 'bot', username: 'Twitter', bot: true };
+let h: Harness;
+beforeEach(() => { h = ruleHarness(); });
+
+const watch = (pattern: string) => h.rules.create(probeRule({ text: { pattern, spec: null } }));
+const preview = (pattern: string) => previewPattern(h.db, pattern, {}, null).hits;
+const checkAdded = (id: string, askJev = true) =>
+  h.matcher.check(textMessage(h.db, id)!, addedTextArrival(h.db, id, Date.now()), askJev);
+
+describe('rule text', () => {
+  it('matches the bot card, not a bare share of the same URL, in live runs, history and preview', () => {
+    const id = watch('quartz');
+    h.say(URL);
+    const bot = h.say('', { extra: { author: BOT, embeds: [{ url: URL, description: 'quartz rally' }] } });
+    expect(runsOf(h, id)).toEqual([[bot.id, true, ['done']]]);
+    expect(preview('quartz')).toMatchObject([{ messageId: bot.id, text: 'quartz rally' }]);
+    const history = h.engine.kinds.history('ruleprobe.instant', id)!.matches();
+    expect(history.map(({ m }) => m.content)).toEqual(['quartz rally']);
+    expect(h.probe.runs[0]?.event).toMatchObject({ m: { content: 'quartz rally' } });
+  });
+
+  it('reads an embed without a URL and checks all required and excluded terms across the message', () => {
+    const pattern = buildPattern({ ...EMPTY_PATTERN_SPEC, allOf: ['watch', 'quartz'], noneOf: ['sold'] });
+    const id = watch(pattern);
+    const card = { title: 'Market', fields: [{ name: 'Mineral', value: 'quartz' }] };
+    const hit = h.say('watch', { extra: { embeds: [card] } });
+    h.say('watch', { extra: { embeds: [{ ...card, footer: { text: 'sold' } }] } });
+    expect(runsOf(h, id)).toEqual([[hit.id, true, ['done']]]);
+    expect(preview(pattern).map((p) => p.messageId)).toEqual([hit.id]);
+  });
+
+  it('checks late previews and changed descriptions even when the link count stays the same', () => {
+    const id = watch('quartz');
+    const m = h.say('', { extra: { author: BOT, embeds: [{ url: URL, title: 'News' }] } });
+    const update = { id: m.id, channel_id: m.channel_id, embeds: [{ url: URL, title: 'News', description: 'quartz' }] };
+    h.archive.applyUpdate(update);
+    h.archive.applyUpdate(update);
+    h.archive.ingestMessages([{ ...m, ...update }], ARRIVAL.sync);
+    const late = h.say('');
+    h.archive.ingestMessages([{ ...late, embeds: [{ description: 'quartz' }] }], ARRIVAL.sync);
+    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']], [late.id, true, ['done']]]);
+  });
+
+  it('checks a fetched post that fills in a clipped preview, once', () => {
+    const id = watch('quartz');
+    const m = h.say(URL, { extra: { embeds: [{ url: URL, title: 'News' }] } });
+    const store = () => storeLinkText(h.db, URL, 'probe', 'Full post about quartz');
+    for (const messageId of store()) checkAdded(messageId);
+    expect(store()).toEqual([]);
+    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
+    expect(preview('quartz')[0]?.text).toContain('Full post');
+  });
+
+  it('uses transcripts and translations as they settle, even when translation skips Jev', () => {
+    const original = watch('bonjour');
+    const translated = watch('hello');
+    const m = h.say('');
+    storeDerivedText(h.db, m.id, 'transcription:voice', 1, 'bonjour');
+    checkAdded(m.id);
+    storeDerivedText(h.db, m.id, 'translation:voice', 2, 'hello');
+    checkAdded(m.id, false);
+    for (const id of [original, translated]) expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
+    expect(preview('hello')[0]?.text).toBe('bonjour hello');
+  });
+
+  it('asks meaning rules about an embed-only post and skips image-only cards', async () => {
+    h.jev.on.topicMeaning = true;
+    const id = h.rules.create(probeRule({ meaning: 'minerals' }));
+    h.jev.values = { [ruleSubject(id)]: 1 };
+    h.say('', { extra: { embeds: [{ image: { url: URL } }] } });
+    const m = h.say('', { extra: { author: BOT, embeds: [{ description: 'quartz' }] } });
+    await settleAsync();
+    expect(h.jev.requests).toHaveLength(1);
+    expect(h.jev.requests[0]!.state).toMatchObject({ message: expect.stringContaining('quartz') });
+    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
+  });
+});

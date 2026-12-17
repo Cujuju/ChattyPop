@@ -7,7 +7,7 @@ import { inPlacesSql } from '../queries/channelScope';
 import { containsAnySql, contentColumnsSql, kindsOfRow } from '../queries/messageContent';
 import { TEXT_MESSAGE_COLUMNS } from '../queries/messageText';
 import { directMatch, narrowPasses, scopePasses, type CompiledRule, type MessageFacts } from './compile';
-import type { Hit } from './hit';
+import { matchedMessage, type Hit } from './hit';
 
 /** One archived message a rule's history matches directly. */
 export interface RuleHistoryMatch {
@@ -53,7 +53,7 @@ export function readHistory(db: Db, r: CompiledRule, facts: (m: TextMessage) => 
     return rows.flatMap((m) => {
       const f = facts(m);
       const hit = directMatch(r, f);
-      return hit && scopePasses(r, f) && narrowPasses(r, f) ? [{ m, hit, contents: [...kindsOfRow(m, contains ?? [])] }] : [];
+      return hit && scopePasses(r, f) && narrowPasses(r, f) ? [{ m: matchedMessage(m, hit), hit, contents: [...kindsOfRow(m, contains ?? [])] }] : [];
     });
   };
   return { armedAt: r.armedAt, syncDirect, matches };

@@ -1,7 +1,7 @@
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { seedArchive, tempDb, rawMessage } from './helpers';
 import { ARRIVAL } from '../src/core/arrival';
-import { textedLinkCount } from '../src/core/queries/messageText';
+import { RULE_LINKED_TEXT_SQL, ruleLinkedText } from '../src/core/queries/messageText';
 import { setSetting } from '../src/core/db';
 import { SETTINGS_KEYS } from '@shared/settings';
 
@@ -21,32 +21,32 @@ it('reuses linked-text statements and observes late previews inside the writer t
   expect(linked).toHaveBeenCalledTimes(1);
   archive.applyUpdate({ id: message.id, channel_id: 'channel', embeds: [{ url: URL, title: 'Late preview' }] });
   expect(linked).toHaveBeenCalledTimes(1);
-  expect(prepare.mock.calls.filter(([sql]) => sql.startsWith('SELECT COUNT(text)'))).toHaveLength(1);
+  expect(prepare.mock.calls.filter(([sql]) => sql.startsWith(`SELECT ${RULE_LINKED_TEXT_SQL}`))).toHaveLength(1);
 });
 
-it('keeps cached counts transactional across rollback, plugin precedence, edits and privacy', () => {
+it('keeps cached text reads transactional across rollback, plugin posts, edits and privacy', () => {
   const db = tempDb(); onTestFinished(() => { db.close(); });
   const archive = seedArchive(db, [{ id: 'channel' }, { id: 'hidden' }]);
   const message = rawMessage('channel', START, URL, { embeds: [] });
   archive.ingestMessages([message], ARRIVAL.sync);
-  expect(textedLinkCount(db, message.id)).toBe(0);
+  expect(ruleLinkedText(db, message.id)).toBe('');
   expect(() => db.transaction(() => {
     archive.applyUpdate({ id: message.id, channel_id: 'channel', embeds: [{ url: URL, title: 'Uncommitted' }] });
-    expect(textedLinkCount(db, message.id)).toBe(1);
+    expect(ruleLinkedText(db, message.id)).toBe('Uncommitted');
     throw new Error('rollback');
   })()).toThrow('rollback');
-  expect(textedLinkCount(db, message.id)).toBe(0);
+  expect(ruleLinkedText(db, message.id)).toBe('');
   db.prepare('INSERT INTO link_texts(url, source, text) VALUES (?, ?, ?)').run(URL, 'probe', 'Plugin text');
-  expect(textedLinkCount(db, message.id)).toBe(1);
+  expect(ruleLinkedText(db, message.id)).toBe('Plugin text');
   archive.applyUpdate({ id: message.id, channel_id: 'channel', embeds: [{ url: URL, title: 'Preview' }] });
-  expect(textedLinkCount(db, message.id)).toBe(1);
+  expect(ruleLinkedText(db, message.id)).toBe('Preview\nPlugin text');
   archive.applyUpdate({ id: message.id, channel_id: 'channel', content: 'Edited without links', embeds: [] });
-  expect(textedLinkCount(db, message.id)).toBe(0);
+  expect(ruleLinkedText(db, message.id)).toBe('');
   archive.applyUpdate({ id: message.id, channel_id: 'channel', content: URL, embeds: [{ url: URL, title: 'Preview' }] });
   db.prepare("UPDATE channels SET hide_in_privacy = 1 WHERE id = 'channel'").run();
   setSetting(db, SETTINGS_KEYS.privacyMode, true);
   db.prepare('DELETE FROM link_texts WHERE url = ?').run(URL);
-  expect(textedLinkCount(db, message.id)).toBe(0);
+  expect(ruleLinkedText(db, message.id)).toBe('');
   setSetting(db, SETTINGS_KEYS.privacyMode, false);
-  expect(textedLinkCount(db, message.id)).toBe(1);
+  expect(ruleLinkedText(db, message.id)).toBe('Preview');
 });
