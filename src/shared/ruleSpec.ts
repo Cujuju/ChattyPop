@@ -4,7 +4,7 @@ import { newGates } from './ruleGates';
 export { newGates } from './ruleGates';
 import { MESSAGE_TRIGGER } from './ruleKinds/host';
 import { SNOWFLAKE_ID } from './discord';
-import { ruleKind, ruleKinds, type RuleKindLookup, type RuleSection } from './ruleKinds';
+import { asksJev, ruleKind, ruleKinds, type RuleKindLookup, type RuleSection } from './ruleKinds';
 import { BUNDLED_PLUGINS } from './bundledPlugins';
 import { localManagedKey } from './bundledTypes';
 import {
@@ -66,7 +66,7 @@ export function validateRuleSpec(
       throw new Error('A kind may appear only once in each match or narrowing.');
     for (const p of parts) validatePart(section, p, kindOf);
   }
-  const asked = spec.match.filter((p) => kindOf('match', p.type)?.asksJev);
+  const asked = spec.match.filter((p) => asksJev(p, kindOf));
   if (asked.length > 1) throw new Error('Pick at most one match that asks Jev.');
   if (asked.length && spec.trigger.type !== MESSAGE_TRIGGER)
     throw new Error('Matching by meaning or a Jev question works only when the rule starts on new messages.');

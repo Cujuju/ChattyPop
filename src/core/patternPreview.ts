@@ -1,5 +1,6 @@
 import type { ContentKind } from '@shared/messageContent';
-import { keywordRegex, type PatternPreview } from '@shared/keywordPattern';
+import { prepareText } from '@shared/patternMatch';
+import type { TextMatch, PatternPreview } from '@shared/keywordPattern';
 import type { RulePlaces } from '@shared/rules';
 import { MS_PER_DAY } from '@shared/units';
 import type { Db } from './db';
@@ -19,10 +20,10 @@ const PREVIEW_SCAN_MAX = 20_000;
 const PREVIEW_HITS = 25;
 
 /** Previews recent archived pattern matches in a rule's Where, as the rule scopes it. Null contains means unrestricted; invalid regex throws as on save. */
-export function previewPattern(db: Db, pattern: string, where: RulePlaces, contains: ContentKind[] | null, now = Date.now()): PatternPreview {
+export function previewPattern(db: Db, pattern: string | TextMatch, where: RulePlaces, contains: ContentKind[] | null, now = Date.now()): PatternPreview {
   const sinceTs = now - PREVIEW_DAYS * MS_PER_DAY;
-  const re = keywordRegex(pattern);
-  if (!re) return { hits: [], matched: 0, scanned: 0, sinceTs };
+  if (typeof pattern === 'string' && !pattern.trim()) return { hits: [], matched: 0, scanned: 0, sinceTs };
+  const { re, check } = prepareText(typeof pattern === 'string' ? { pattern, spec: null } : pattern);
   const scope = inPlacesSql('m.channel_id', where);
   const rows = db
     .prepare(
@@ -33,7 +34,7 @@ export function previewPattern(db: Db, pattern: string, where: RulePlaces, conta
     )
     .all(sinceTs, ...(scope?.params ?? []), PREVIEW_SCAN_MAX) as { id: string; channelId: string; channelName: string; authorName: string; ts: number; content: string }[];
   // As rules match: the text as written, or as read (MessageFacts.readableText); hits show it as read.
-  const matching = rows.map((r) => ({ ...r, readable: readableText(db, r.channelId, r.content) })).filter((r) => re.test(r.content) || re.test(r.readable));
+  const matching = rows.map((r) => ({ ...r, readable: readableText(db, r.channelId, r.content) })).filter((r) => !check(r.content, now).reason || !check(r.readable, now).reason);
   return {
     hits: matching.slice(0, PREVIEW_HITS).map((r) => ({ messageId: r.id, channelId: r.channelId, channelName: r.channelName, authorName: r.authorName, ts: r.ts, text: snippet(r.readable, re) })),
     matched: matching.length,

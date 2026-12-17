@@ -26,9 +26,7 @@
   font-size: var(--cp-text-sm);
 }
 
-.mono,
-.code,
-.slash {
+.code {
   font-family: var(--cp-font-mono);
 }
 
@@ -54,16 +52,33 @@
   color: var(--cp-link-hover);
 }
 
-.regexRow {
+.methods {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--cp-space-2);
+  padding: var(--cp-space-2);
+  border: var(--cp-border-w) solid var(--cp-border);
+  border-radius: var(--cp-radius-lg);
+  background: var(--cp-surface-0);
 }
 
-.slash {
-  color: var(--cp-text-muted);
-  white-space: nowrap;
+.methods button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: auto;
+  gap: var(--cp-space-3);
+  padding: var(--cp-space-3) var(--cp-space-4);
+  color: var(--cp-text-2);
+  border-radius: var(--cp-radius-md);
+  font-size: var(--cp-text-xs);
 }
+.methods button:hover, .methods button[aria-pressed=true] {
+  background: var(--cp-surface-4);
+  color: var(--cp-text-1);
+}
+.methods svg { color: var(--cp-accent); }
 
 /* Sample text with each match marked in the section colour. */
 .sample,

@@ -24,6 +24,12 @@ function sectionRegistry(section: RuleSection): Registry {
   return entry;
 }
 
+/** A guided text rule can request a meaning check after a local match. */
+export function asksJev(part: import('../rules').RulePart, lookup = ruleKind): boolean {
+  return part.type === 'text' ? (part.config as import('../keywordPattern').TextMatch).workshop?.filter === 'meaning'
+    : !!lookup('match', part.type)?.asksJev;
+}
+
 /** Immutable declarations in editor order, cached per section. */
 export function ruleKinds<S extends RuleSection>(section: S): readonly RuleSections[S][] {
   return sectionRegistry(section).ordered as readonly RuleSections[S][];

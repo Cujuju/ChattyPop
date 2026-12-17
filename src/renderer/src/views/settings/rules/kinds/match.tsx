@@ -1,7 +1,8 @@
 // Keyword and Jev match editors and summaries.
 import { Show } from 'solid-js';
 import type { CustomJevQuestion } from '@shared/jevQuestion';
-import type { TextConfig } from '@shared/ruleKinds/host';
+import { asksJev } from '@shared/ruleKinds';
+import { MESSAGE_TRIGGER, type TextConfig } from '@shared/ruleKinds/host';
 import type { ContentKind } from '@shared/messageContent';
 import type { HostJevFeature } from '@shared/settings';
 import { aiSettings } from '@/state/preferences';
@@ -25,6 +26,7 @@ function TextEditor(props: KindProps<TextConfig>) {
   return (
     <PatternBuilder
       value={props.config}
+      canAskJev={!props.spec || (props.spec.trigger.type === MESSAGE_TRIGGER && !props.spec.match.some(p=>p.type!=='text' && asksJev(p)))}
       onChange={props.onChange}
       where={props.spec?.gates ?? {}}
       contains={(props.spec?.narrow.find((p) => p.type === 'contains')?.config as ContentKind[] | undefined) ?? null}

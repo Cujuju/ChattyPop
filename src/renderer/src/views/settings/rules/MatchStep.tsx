@@ -3,7 +3,7 @@ import { For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { MESSAGE_TRIGGER } from '@shared/ruleKinds/host';
 import { type Rule, type RuleInput, type RuleSpec } from '@shared/rules';
-import { ruleKind, ruleKinds, type RuleKind } from '@shared/ruleKinds';
+import { asksJev, ruleKind, ruleKinds, type RuleKind } from '@shared/ruleKinds';
 import { ruleKindPlugin } from '@shared/ruleAvailability';
 import { PluginPart } from './PluginPart';
 import { kindOffered } from '@/plugins/slots';
@@ -36,7 +36,7 @@ export function MatchStep(props: { input: RuleInput; rule: Rule | null; onSpec: 
         (kindOffered(k.type) || spec().match.some((p) => p.type === k.type)) &&
         !kindView('match', k.type)?.managedOnly &&
         (!k.asksJev || spec().trigger.type === MESSAGE_TRIGGER) &&
-        (!k.asksJev || !spec().match.some((p) => p.type !== k.type && ruleKind('match', p.type)?.asksJev)),
+        (!k.asksJev || !spec().match.some((p) => p.type !== k.type && asksJev(p))),
     );
   const inSpec = (k: RuleKind): boolean => spec().match.some((p) => p.type === k.type);
   const present = () => offered().filter(inSpec);
