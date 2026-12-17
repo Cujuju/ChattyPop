@@ -51,3 +51,16 @@ describe('archive count query execution', () => {
     expect(plan.join('\n')).not.toContain('archive_messages');
   });
 });
+
+describe('archive search short words', () => {
+  it('finds a two-letter word whole, for search and counts', () => {
+    const db = tempDb();
+    onTestFinished(() => { db.close(); });
+    seedArchive(db, [{ id: 'c1' }]).ingestMessages([
+      rawMessage('c1', START, 'what about AI'), rawMessage('c1', START + 1, 'fresh air'), rawMessage('c1', START + 2, 'take aim'),
+    ], ARRIVAL.sync);
+    const opts = { channelIds: ['c1'], limit: 100 };
+    expect(archiveSearch(db, 'What do they think about AI?', opts)).toHaveLength(1);
+    expect(archiveSearchCount(db, 'AI', opts, 'channel')).toMatchObject([{ key: 'c1', count: 1 }]);
+  });
+});

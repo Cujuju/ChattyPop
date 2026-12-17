@@ -208,8 +208,16 @@ describe('ftsQuery', () => {
     expect(ftsQuery('"alpha"* OR beta:gamma_delta NEAR(foo)')).toBe('"alpha"* OR "beta"* OR "gamma"* OR "delta"* OR "near"* OR "foo"*');
   });
 
-  it('keeps Unicode letters and numbers while dropping words shorter than three characters', () => {
-    expect(ftsQuery('café CAFÉ Über 日本語 123 42 ab abc')).toBe('"café"* OR "über"* OR "日本語"* OR "123"* OR "abc"*');
+  it('keeps Unicode letters and numbers, drops single characters, and matches two-character words whole', () => {
+    expect(ftsQuery('café CAFÉ Über 日本語 123 42 ab abc x 7')).toBe('"café"* OR "über"* OR "日本語"* OR "123"* OR "42" OR "ab" OR "abc"*');
+  });
+
+  it('keeps a two-letter topic word but drops two-letter stopwords', () => {
+    expect(ftsQuery('What is the team saying about AI on it?')).toBe('"team"* OR "saying"* OR "ai"');
+  });
+
+  it('drops contraction endings instead of searching them as two-letter words', () => {
+    expect(ftsQuery("What’s the AI they’re into? We've seen you'll re ve")).toBe('"ai" OR "seen"* OR "re" OR "ve"');
   });
 
   it('caps at twelve unique words after filtering', () => {

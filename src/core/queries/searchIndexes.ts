@@ -2,6 +2,17 @@
 import { linkMetadataAllowedSql } from './linkMetadata';
 import { pluginLinkTextSql } from './messageText';
 
+/** A word's last FTS5 token needs this many characters to match as a prefix; shorter ones (ai, go, C) match whole words only. */
+export const FTS_PREFIX_MIN_CHARS = 3;
+/** FTS5's default unicode61 tokenizer splits text on characters other than letters and numbers. */
+const TOKEN_SEPARATOR = /[^\p{L}\p{N}]+/u;
+
+/** One literal FTS5 phrase; `prefix` lets it match longer words once its last token is FTS_PREFIX_MIN_CHARS long. */
+export function ftsTerm(word: string, prefix: boolean): string {
+  const last = word.split(TOKEN_SEPARATOR).filter(Boolean).at(-1) ?? '';
+  return `"${word.replace(/"/g, '""')}"${prefix && [...last].length >= FTS_PREFIX_MIN_CHARS ? '*' : ''}`;
+}
+
 /** Builds a parameterized union over message, derived and link text, selecting over message alias `m`. */
 export function searchIndexUnion(
   query: string,
