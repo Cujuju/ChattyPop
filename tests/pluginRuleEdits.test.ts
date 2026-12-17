@@ -114,6 +114,7 @@ describe('rule edits', () => {
     expect(() => edits().check({ op: 'create', input: { ...input, spec: { ...input.spec, actions: [probeAction(), probeAction()] } } })).toThrow('could not be read');
     expect(() => edits().check({ op: 'create', input: { ...input, name: ' ' } })).toThrow('Name the rule');
     expect(() => edits().check({ op: 'create', input: { ...input, spec: { ...input.spec, gates: { ...input.spec.gates, channels: ['1'] } } } as never })).toThrow('Unknown field channels');
+    expect(() => edits().check({ op: 'create', input: { ...input, spec: { ...input.spec, gates: { ...input.spec.gates, '': null, channels: ['1'] } } } as never })).toThrow('Unknown field');
     expect(() => edits().check({ op: 'create', input: { ...input, spec: { ...input.spec, trigger: { type: 'timed', config: { kind: 'weekly' } } } } })).toThrow('Pick when it runs');
     expect(() => edits().check({ op: 'delete', ruleId: 1 } as never)).toThrow('could not be read');
     const managed = insertRule(h.db, input, Date.now(), 'ruleprobe.kept');

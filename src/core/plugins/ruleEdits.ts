@@ -67,7 +67,7 @@ export function ruleEdits(plugin: PluginDescriptor, kinds: RuleKinds, live: () =
       || !parts(spec['match'], stored) || !parts(spec['narrow'], stored) || !parts(spec['actions'], stored)) throw new Error(UNREADABLE);
     if (!stored) {
       const unknown = unknownField(spec, SPEC_FIELDS) ?? unknownField(spec['gates'] as Record<string, unknown>, GATE_FIELDS);
-      if (unknown) throw new Error(`${UNREADABLE} Unknown field ${unknown}.`);
+      if (unknown !== undefined) throw new Error(`${UNREADABLE} Unknown field ${unknown}.`);
     }
     const input = structuredClone(raw) as unknown as RuleInput;
     if (input.spec.actions.some((a) => typeof a.id !== 'string' || !a.id)) throw new Error('Each action needs its own id.');
