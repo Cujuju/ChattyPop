@@ -13,7 +13,7 @@ export function RemovableChip(props: {
   return (
     <span class={styles.term}>
       {props.children}
-      {props.label}
+      <span class={styles.termLabel}>{props.label}</span>
       <button type="button" class={styles.termRemove} aria-label={`Remove ${props.removeName ?? props.label}`} onClick={() => props.onRemove()}>
         <Icon name="close" />
       </button>

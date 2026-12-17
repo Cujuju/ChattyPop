@@ -28,7 +28,14 @@
   white-space: nowrap;
 }
 
+.termLabel {
+  min-height: var(--cp-badge-line-h);
+  align-content: center;
+  text-box: trim-both ex alphabetic;
+}
+
 .termRemove {
+  display: flex;
   color: var(--cp-text-muted);
   line-height: var(--cp-leading-none);
 }

@@ -36,6 +36,13 @@
   color: var(--cp-piece);
   border-radius: var(--cp-radius-lg);
 }
+.scroll .lane .piece,
+.scroll .connector {
+  display: flex;
+}
+.scroll .connector:hover {
+  color: var(--cp-link-hover);
+}
 .scroll .lane .piece {
   flex-direction: column;
   align-items: flex-start;
@@ -103,7 +110,9 @@
   display: block;
   padding: var(--cp-space-2);
 }
-.scroll [data-token] {
-  border-top: var(--cp-space-1) solid var(--cp-piece);
+.scroll .syntax [data-token] {
+  /* Draw the ribbon edge inside the badge so it cannot offset the text from the adjacent regex. */
+  padding-block: calc(var(--cp-space-2) + var(--cp-border-w));
+  box-shadow: inset 0 var(--cp-space-1) var(--cp-piece);
   font-weight: var(--cp-weight-semibold);
 }

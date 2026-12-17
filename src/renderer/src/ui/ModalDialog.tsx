@@ -14,6 +14,8 @@ export function ModalDialog(props: {
   title: string;
   /** wide: content that reads better wide (a whole file); else a form's width. */
   size?: 'wide';
+  /** The child owns its scroll area, gutters and fixed actions. */
+  flush?: boolean;
   onClose: () => void;
   children: JSX.Element;
 }) {
@@ -32,7 +34,7 @@ export function ModalDialog(props: {
       onClick={(e) => e.target === e.currentTarget && props.onClose()}
     >
       <WindowHeader title={props.title} classes={chrome} closeLabel="Cancel" onClose={() => props.onClose()} />
-      <div class={styles.body}>{props.children}</div>
+      <div class={styles.body} data-flush={props.flush}>{props.children}</div>
     </dialog>
   );
 }
