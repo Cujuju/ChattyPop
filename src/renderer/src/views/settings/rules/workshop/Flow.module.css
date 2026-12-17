@@ -1,0 +1,109 @@
+.scroll .piece span {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-2);
+}
+.scroll .piece b {
+  align-self: flex-start;
+}
+.scroll .syntax [data-token] {
+  max-width: var(--cp-workshop-token);
+}
+.scroll .syntax button:hover {
+  color: var(--cp-text-1);
+}
+.scroll {
+  overflow-x: auto;
+  padding: var(--cp-space-4) 0;
+}
+.chart {
+  width: max-content;
+  min-width: 100%;
+}
+.lane,
+.syntax {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0 var(--cp-space-3);
+}
+.lane {
+  gap: var(--cp-space-4);
+}
+.scroll .piece,
+.scroll [data-token] {
+  background: color-mix(in srgb, var(--cp-piece) 10%, var(--cp-surface-0));
+  color: var(--cp-piece);
+  border-radius: var(--cp-radius-lg);
+}
+.scroll .lane .piece {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cp-space-1);
+  padding: var(--cp-space-4) var(--cp-space-6);
+  border: var(--cp-border-w) solid color-mix(in srgb, var(--cp-piece) 35%, transparent);
+  border-bottom: var(--cp-space-1) solid var(--cp-piece);
+  cursor: grab;
+}
+.piece b,
+.piece span,
+.syntax button {
+  max-width: var(--cp-workshop-limit);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.piece b {
+  font-size: var(--cp-text-lg);
+  color: var(--cp-text-1);
+}
+.piece span svg {
+  vertical-align: middle;
+}
+.scroll .connector {
+  border-radius: var(--cp-radius-full);
+  background: var(--cp-surface-3);
+  padding: var(--cp-space-3);
+  border: var(--cp-border-w) solid var(--cp-border-strong);
+}
+.scroll .piece[data-current='true'],
+.scroll [data-hover='true'] {
+  outline: var(--cp-border-w) solid var(--cp-piece);
+  outline-offset: var(--cp-space-1);
+}
+.ribbons {
+  width: 100%;
+  height: var(--cp-workshop-flow);
+  display: block;
+  pointer-events: none;
+}
+.ribbons path {
+  stroke: color-mix(in srgb, var(--cp-piece) 40%, transparent);
+  fill: color-mix(in srgb, var(--cp-piece) 8%, transparent);
+}
+.ribbons path + path {
+  fill: none;
+  stroke: var(--cp-piece);
+  stroke-dasharray: var(--cp-space-1) var(--cp-space-2);
+}
+.ribbons [data-current='true'] path:first-child,
+.scroll [data-token][data-current='true'] {
+  fill: color-mix(in srgb, var(--cp-piece) 19%, transparent);
+  background: color-mix(in srgb, var(--cp-piece) 18%, transparent);
+}
+.syntax,
+.syntax button {
+  font-family: var(--cp-font-mono);
+  font-size: var(--cp-text-base);
+}
+.syntax {
+  color: var(--cp-text-muted);
+}
+.scroll .syntax button {
+  display: block;
+  padding: var(--cp-space-2);
+}
+.scroll [data-token] {
+  border-top: var(--cp-space-1) solid var(--cp-piece);
+  font-weight: var(--cp-weight-semibold);
+}

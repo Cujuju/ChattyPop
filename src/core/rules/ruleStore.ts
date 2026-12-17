@@ -1,9 +1,9 @@
+import { asksJev } from '@shared/ruleKinds';
 // Rules as stored, their runs, and each action's outcome: the stored side of the rule engine.
 import type { Rule, RuleInput, RuleLimit, RuleOutcome, RuleRun, RuleSpec } from '@shared/rules';
 import { newRuleInput, parseRuleSpec, upgradeRuleSpec, validateRuleInput } from '@shared/ruleSpec';
 import { ruleUnavailable, switchState } from '@shared/ruleAvailability';
 import { getSetting } from '../db';
-import { ruleKind } from '@shared/ruleKinds';
 import { TIMED_ATTEMPTS_MAX, TIMED_CATCH_UP_PREFIX, TIMED_RUN_ACTION_MARK, TIMED_RUN_PREFIX } from '@shared/ruleTime';
 import { textOrNull } from '@shared/normalize';
 import { snippet } from '../queries/snippet';
@@ -339,7 +339,7 @@ export function ruleRuns(db: Db, ruleId: number, limit: number): RuleRun[] {
 /** The question and context whose stored Jev answers must be replaced after an edit. */
 export const questionSignature = (s: RuleSpec | null): string =>
   JSON.stringify([
-    s?.match.filter((p) => ruleKind('match', p.type)?.asksJev) ?? null,
+    s?.match.filter((p) => asksJev(p)) ?? null,
     s?.gates.channelIds ?? null,
     s?.narrow.find((p) => p.type === 'contains')?.config ?? null,
   ]);

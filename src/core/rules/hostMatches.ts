@@ -1,5 +1,5 @@
 // Host match, filter and window-trigger implementations.
-import { compileKeywordPattern, textPattern } from '@shared/keywordPattern';
+import { prepareText, type PreparedText } from '@shared/patternMatch';
 import type { CustomJevQuestion } from '@shared/jevQuestion';
 import type { TextConfig } from '@shared/ruleKinds/host';
 import type { ContentKind } from '@shared/messageContent';
@@ -8,24 +8,35 @@ import { ruleSubject } from '@shared/rules';
 import { dueWindows, type TimedTrigger } from '@shared/ruleTime';
 import { queryMatch, queryRequest, specMatch } from '../jev/queries';
 import { customQuestion, QUERY } from '../jev/questions';
-import type { RuleKinds } from './kinds';
+import type { MatchContext, RuleKinds } from './kinds';
+
+function textHit(pattern: PreparedText, { m, facts }: MatchContext) {
+  if (!m.content) return null;
+  const raw = pattern.check(m.content);
+  const result = raw.reason ? pattern.check(facts.readableText()) : raw;
+  if (result.reason) return null;
+  const highlight = result.alert ? Object.assign(new RegExp(pattern.re), { excerpt: result.alert }) : pattern.re;
+  return { kind: 'pattern' as const, probability: null, highlight };
+}
 
 /** Registers prepared host matching and narrowing, plus scheduled-window calculation. */
 export function registerHostMatches(k: RuleKinds): void {
-  k.match<TextConfig, RegExp>('text', {
-    prepare: (c) => compileKeywordPattern(textPattern(c)),
-    // The text as written (a regex may name raw tokens), or as read: a mention by the name shown (`@name`).
-    direct: (re, { m, facts }) =>
-      m.content && (re.test(m.content) || re.test(facts.readableText())) ? { kind: 'pattern', probability: null, highlight: re } : null,
+  const meaning = (topic: string, { rule }: MatchContext): import('../jev/questions').RuleQuestion => ({
+    subject: ruleSubject(rule.id),
+    features: ['topicMeaning'],
+    question: queryRequest(QUERY.meaning, { vars: { topic } }),
+    match: (a) => queryMatch(QUERY.meaning, a),
   });
-  k.match<string>('meaning', {
-    question: (topic, { rule }) => ({
-      subject: ruleSubject(rule.id),
-      features: ['topicMeaning'],
-      question: queryRequest(QUERY.meaning, { vars: { topic } }),
-      match: (a) => queryMatch(QUERY.meaning, a),
-    }),
+  k.match<TextConfig, PreparedText>('text', {
+    prepare: prepareText,
+    direct: (pattern, ctx) => pattern.intent ? null : textHit(pattern, ctx),
+    question: (pattern, ctx) => {
+      if (!pattern.intent) return null;
+      const hit = textHit(pattern, ctx);
+      return hit ? { ...meaning(pattern.intent, ctx), highlight: hit.highlight } : null;
+    },
   });
+  k.match<string>('meaning', { question: meaning });
   k.match<CustomJevQuestion>('jev', {
     question: (c, { rule }) => ({
       subject: ruleSubject(rule.id),

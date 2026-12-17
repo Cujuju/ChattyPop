@@ -3,7 +3,7 @@ import { Dynamic } from 'solid-js/web';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { SegButton, SegGroup } from '@cujuju/solidjs-seg-buttons';
 import { MESSAGE_TRIGGER } from '@shared/ruleKinds/host';
-import { ruleKind, ruleKinds } from '@shared/ruleKinds';
+import { asksJev, ruleKind, ruleKinds } from '@shared/ruleKinds';
 import { NEW_RULE_LIMIT, ruleLimitText } from '@shared/ruleLimit';
 import { actsAsYou, type Rule, type RuleGates, type RuleInput, type RuleSpec, type RuleTrigger } from '@shared/rules';
 import { findPeople, peopleByIds } from '@/state/rules';
@@ -63,7 +63,7 @@ export function GatesStep(props: {
     // Jev matching and edits require the message trigger; switching away removes those settings.
     props.onSpec({
       trigger,
-      match: spec().match.filter((p) => trigger.type === MESSAGE_TRIGGER || !ruleKind('match', p.type)?.asksJev),
+      match: spec().match.filter((p) => trigger.type === MESSAGE_TRIGGER || !asksJev(p)),
       gates: { ...gates(), edits: trigger.type === MESSAGE_TRIGGER && gates().edits },
     });
   };

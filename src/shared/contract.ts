@@ -19,7 +19,7 @@ import type { JevQueryOverrides, JevRerunRequest, JevRerunResult } from './jevQu
 import type { ProviderId } from './settings';
 import type { Rule, RuleInput, RulePlaces, RuleRun } from './rules';
 import type { CustomJevQuestion, JevQuestionSpec } from './jevQuestion';
-import type { PatternPreview } from './keywordPattern';
+import type { PatternPreview, TextMatch } from './keywordPattern';
 import type { JevSpend } from './jevSpend';
 import type {
   AppUsage,
@@ -272,7 +272,7 @@ export interface CoreMethods {
   /** A rule's latest runs, newest first. */
   ruleRuns(ruleId: number, limit: number): RuleRun[];
   /** Previews keyword matches among recent archived messages in a rule's Where. */
-  patternPreview(pattern: string, where: RulePlaces, contains: ContentKind[] | null): PatternPreview;
+  patternPreview(pattern: string | TextMatch, where: RulePlaces, contains: ContentKind[] | null): PatternPreview;
   pendingAttachments(limit: number): PendingAttachment[];
   /** Stored attachments still on Discord that may be videos, for keeping their stills. */
   archivedVideos(): PendingAttachment[];

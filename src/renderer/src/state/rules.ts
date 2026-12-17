@@ -2,7 +2,7 @@
 import { containedRoot, onCleanup } from '@plugin-sdk/renderer/containment';
 import { api } from '@/api';
 import type { ContentKind } from '@shared/messageContent';
-import type { PatternPreview } from '@shared/keywordPattern';
+import type { PatternPreview, TextMatch } from '@shared/keywordPattern';
 import { createResource, createSignal } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import type { PersonMatch } from '@shared/contract';
@@ -191,5 +191,5 @@ export function editNewRule(draft: RuleInput = newRuleInput()): void {
 }
 
 /** Previews recent keyword matches in a rule's Where. */
-export const patternPreview = (pattern: string, where: RulePlaces, contains: ContentKind[] | null): Promise<PatternPreview> =>
+export const patternPreview = (pattern: string | TextMatch, where: RulePlaces, contains: ContentKind[] | null): Promise<PatternPreview> =>
   core.patternPreview(pattern, where, contains);

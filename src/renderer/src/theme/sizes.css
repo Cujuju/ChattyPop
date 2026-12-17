@@ -15,6 +15,17 @@
 }
 
 :root {
+  /* Rules workshop. Keep long pieces concise, with the full expression available below. */
+  --cp-workshop-number: 9ch;
+  --cp-workshop-expected: 17ch; /* Should match and its switch icon */
+  --cp-workshop-limit: 20ch;
+  --cp-workshop-token: 16ch;
+  --cp-workshop-message: 5lh;
+  --cp-workshop-dot: 0.6px;
+  --cp-workshop-flow: 36px;
+  --cp-workshop-library: 17lh;
+  --cp-workshop-disabled: 0.5;
+  --cp-workshop-violet: var(--cp-section-summary);
   /* Layout: app frame */
   --cp-topbar-h: 32px; /* the top bar, the main window's title bar: Windows' caption height, its 28px buttons kept */
   --cp-topbar-logo-inset: calc((var(--cp-topbar-h) - var(--cp-btn-h)) / 2); /* the app icon's margin to the bar's top, bottom and left: leaves it as tall as the bar's buttons */

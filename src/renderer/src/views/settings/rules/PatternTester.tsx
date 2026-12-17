@@ -2,7 +2,7 @@ import { For, Show, createSignal, type JSX } from 'solid-js';
 import type { ContentKind } from '@shared/messageContent';
 import type { RulePlaces } from '@shared/rules';
 import { matchRanges } from '@shared/keywordPattern';
-import type { PatternPreview } from '@shared/keywordPattern';
+import type { PatternPreview, TextMatch } from '@shared/keywordPattern';
 import { MS_PER_DAY } from '@shared/units';
 import { openArchive } from '@/state/archive';
 import { patternPreview } from '@/state/rules';
@@ -31,8 +31,14 @@ function Highlighted(props: { re: RegExp | null; text: string }): JSX.Element {
 }
 
 /** Tries a pattern: live on sample text, and on demand against recent archived messages in the rule's Where. */
-export function PatternTester(props: { re: RegExp | null; pattern: string; where: RulePlaces; contains: ContentKind[] | null }) {
-  const [open, setOpen] = createSignal(false);
+export function PatternTester(props: {
+  re: RegExp | null;
+  pattern: string | TextMatch;
+  archiveOnly?: boolean;
+  where: RulePlaces;
+  contains: ContentKind[] | null;
+}) {
+  const [open, setOpen] = createSignal(!!props.archiveOnly);
   const [sample, setSample] = createSignal('');
   const [preview, setPreview] = createSignal<PatternPreview | null>(null);
   const [checked, setChecked] = createSignal<string | null>(null);
@@ -40,12 +46,14 @@ export function PatternTester(props: { re: RegExp | null; pattern: string; where
   const { busy, error } = action;
   const sampleHits = () => (props.re && sample() ? matchRanges(props.re, sample(), MAX_HIGHLIGHTS).length : 0);
 
+  const signature = () => JSON.stringify([props.pattern, props.where, props.contains]);
   const check = async (): Promise<void> => {
     const pattern = props.pattern;
+    const key = signature();
     const p = await action.run(() => patternPreview(pattern, props.where, props.contains));
     if (!p) return;
     setPreview(p);
-    setChecked(pattern);
+    setChecked(key);
   };
 
   return (
@@ -58,21 +66,34 @@ export function PatternTester(props: { re: RegExp | null; pattern: string; where
       }
     >
       <div class={styles.tester}>
-        <label class="cp-field">
-          <span class="cp-label">Try it</span>
-          <textarea class={styles.input} rows={2} placeholder="Paste or type a message to test" value={sample()} onInput={(e) => setSample(e.currentTarget.value)} />
-        </label>
-        <Show when={sample()}>
-          <p class={styles.sample} aria-live="polite">
-            <Highlighted re={props.re} text={sample()} />
-          </p>
-          <p class="cp-hint">{props.re ? (sampleHits() ? `Matches (${countText(sampleHits(), 'hit')} marked).` : 'No match.') : 'Nothing to test yet.'}</p>
+        <Show when={!props.archiveOnly}>
+          <label class="cp-field">
+            <span class="cp-label">Try it</span>
+            <textarea
+              class={styles.input}
+              rows={2}
+              placeholder="Paste or type a message to test"
+              value={sample()}
+              onInput={(e) => setSample(e.currentTarget.value)}
+            />
+          </label>
+          <Show when={sample()}>
+            <p class={styles.sample} aria-live="polite">
+              <Highlighted re={props.re} text={sample()} />
+            </p>
+            <p class="cp-hint">
+              {props.re ? (sampleHits() ? `Matches (${countText(sampleHits(), 'hit')} marked).` : 'No match.') : 'Nothing to test yet.'}
+            </p>
+          </Show>
+        </Show>
+        <Show when={typeof props.pattern !== 'string' && props.pattern.workshop?.filter === 'meaning'}>
+          <p class="cp-hint">Archive results show local candidates. Jev checks meaning when the rule runs.</p>
         </Show>
         <div class="cp-actions">
           <button type="button" class="cp-button" disabled={!props.re || busy()} onClick={() => void check()}>
             {busy() ? 'Checking…' : 'Check the archive'}
           </button>
-          <Show when={preview() && checked() !== props.pattern}>
+          <Show when={preview() && checked() !== signature()}>
             <span class="cp-hint">Pattern changed since the check.</span>
           </Show>
         </div>
@@ -92,7 +113,12 @@ export function PatternTester(props: { re: RegExp | null; pattern: string; where
                 <For each={p().hits}>
                   {(h) => (
                     <li>
-                      <button type="button" class={styles.previewHit} title="Show in the Archive" onClick={() => void openArchive(h.channelId, h.messageId)}>
+                      <button
+                        type="button"
+                        class={styles.previewHit}
+                        title="Show in the Archive"
+                        onClick={() => void openArchive(h.channelId, h.messageId)}
+                      >
                         <span class={styles.previewMeta}>
                           {h.authorName} · #{h.channelName} · {when(h.ts)}
                         </span>

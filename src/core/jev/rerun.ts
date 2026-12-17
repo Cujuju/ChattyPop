@@ -1,6 +1,7 @@
 // Re-runs edited built-in queries on past messages. Stores and acts on answers; old-message alerts become read history.
 import { JEV_RERUN_MAX, jevQueryDef, type JevRerunRequest } from '@shared/jevQueries';
 import { ruleSubject } from '@shared/rules';
+import { asksJev } from '@shared/ruleKinds';
 import { LOCAL_ONLY_IDS_SQL } from '../channelPolicy';
 import type { Db } from '../db';
 import { inChannelOrChildSql } from '../queries/channelScope';
@@ -24,7 +25,7 @@ export function rerunSubjects(db: Db, queryId: string): Set<string> {
     return new Set(
       ruleRows(db).flatMap((row) => {
         const m = loadRule(row).spec?.match;
-        return m?.some((p) => p.type === 'meaning') ? [ruleSubject(row.id)] : [];
+        return m?.some((p) => p.type === 'meaning' || (p.type === 'text' && asksJev(p))) ? [ruleSubject(row.id)] : [];
       }),
     );
   }

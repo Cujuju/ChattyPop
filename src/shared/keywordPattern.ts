@@ -1,3 +1,4 @@
+import type { Workshop } from './guidedPattern';
 // Keyword patterns: comma-separated keywords or /regex/, and the builder's structured rule compiled to one; what a
 // rule's keyword match stores and tests with.
 
@@ -73,11 +74,11 @@ export function buildPattern(spec: PatternSpec): string {
 export interface TextMatch {
   pattern: string;
   spec: PatternSpec | null;
+  workshop?: Workshop;
 }
 
 /**
- * The pattern a keyword match runs: a builder rule's current output, never its stored copy (saved by an older builder,
- * it can differ); else the typed pattern. Throws a builder rule's problem.
+ * Keyword and word-list source. A workshop stores a display copy here and recompiles its blocks in prepareText.
  */
 export const textPattern = (c: TextMatch): string => (c.spec ? buildPattern(c.spec) : c.pattern);
 

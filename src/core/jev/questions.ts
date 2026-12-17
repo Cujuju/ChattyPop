@@ -14,6 +14,8 @@ export interface Me {
 
 export interface RuleQuestion {
   subject: string;
+  /** An excerpt from the local match that qualified this message. */
+  highlight?: import('../queries/snippet').SnippetTarget;
   /** The Settings → Jev switches that allow asking it; any one is enough. */
   features: readonly JevFeature[];
   question: Question;

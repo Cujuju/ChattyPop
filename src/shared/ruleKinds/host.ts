@@ -1,5 +1,6 @@
 // Host declarations for message and timed triggers, matching, narrowing, files and commands.
-import { compileKeywordPattern, textPattern, type TextMatch } from '../keywordPattern';
+import { prepareText } from '../patternMatch';
+import type { TextMatch } from '../keywordPattern';
 import { validateCondition, validateJevSpec, type CustomJevQuestion } from '../jevQuestion';
 import { PLATFORMS, type Platform } from '../links';
 import { isContentKinds, type ContentKind } from '../messageContent';
@@ -62,7 +63,7 @@ export const text: RuleMatchKind<TextConfig> = {
   asksJev: false,
   create: () => ({ pattern: '', spec: null }),
   validate(c) {
-    compileKeywordPattern(textPattern(c));
+    prepareText(c);
   },
 };
 
