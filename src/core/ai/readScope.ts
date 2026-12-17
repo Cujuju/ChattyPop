@@ -7,7 +7,7 @@ import { LocalOnlyError, hostedMayReadSql, localOnlyChannelIds } from '../channe
 import type { DecisionProvider, DecisionRequest, DecisionResult, Question } from './decisions';
 import type { ProviderRegistry } from './registry';
 import { joined, untilRevoked } from './revocable';
-import { ProviderUnavailableError, chosenModel, offReason, type CompletionRequest, type CompletionResult, type LlmProvider } from './types';
+import { ProviderUnavailableError, chosenModel, offReason, type CompletionRequest, type CompletionResult, type LlmProvider, type WebRequest } from './types';
 
 export type { ReadScope };
 /** A request's declared read scope. */
@@ -111,10 +111,12 @@ export interface PluginProvider extends Omit<LlmProvider, 'complete' | 'dispose'
 
 /** Checks reads at dispatch and before each tool runs or returns; refusal aborts the completion. */
 export function scopedProvider(provider: LlmProvider, check: (reads: unknown) => void): PluginProvider {
-  const { planUsage } = provider;
+  const { planUsage, web } = provider;
   return {
     id: provider.id,
     maxInputChars: provider.maxInputChars,
+    // A web call carries only the owner-approved query or URL, never archive text, so it declares no reads.
+    ...(web ? { web: (req: WebRequest) => web.call(provider, req) } : {}),
     complete: async ({ reads, ...req }) => {
       check(reads);
       if (!req.tools?.length) return provider.complete(req);

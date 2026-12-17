@@ -37,6 +37,8 @@ export interface ProviderDecl {
   images?: boolean;
   /** Some of its models call tools (CompletionRequest.tools; ModelOption.tools says which). */
   tools?: boolean;
+  /** Runs one web search or page read with its own web tool (LlmProvider.web), for the kinds named here. */
+  web?: { search?: boolean; fetch?: boolean };
   /** Its own web page (an https URL): Settings → AI links it beside the section's title. */
   site?: string;
   /** Can send its requests through the owner's proxy (Settings → AI → Proxy); ProviderAccount.proxy says when. */

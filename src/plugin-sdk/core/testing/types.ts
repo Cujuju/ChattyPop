@@ -33,6 +33,8 @@ export interface ScriptedProvider {
   images?: boolean;
   /** Declared to call tools (ProviderDecl.tools). */
   tools?: boolean;
+  /** Declared web kinds (ProviderDecl.web); `provider.web` answers them. */
+  web?: import('@plugin-sdk/shared').ProviderDecl['web'];
   /** Account capabilities of a scripted provider; linkAccount drives its test sign-in. */
   accounts?: import('@plugin-sdk/shared').ProviderAccountsDecl;
   apiKey?: import('@plugin-sdk/shared').ProviderApiKeyDecl;

@@ -32,7 +32,7 @@ export const joined = (revoked: AbortSignal, signal?: AbortSignal): AbortSignal 
 
 /** Revokes a provider on unload; forwards cancellation and promptly settles completions on revocation or deadline, even if the provider ignores cancellation. */
 export function revocable(provider: LlmProvider, revoked: AbortSignal): LlmProvider {
-  const { planUsage } = provider;
+  const { planUsage, web } = provider;
   return {
     id: provider.id,
     maxInputChars: provider.maxInputChars,
@@ -40,6 +40,10 @@ export function revocable(provider: LlmProvider, revoked: AbortSignal): LlmProvi
       const signal = joined(revoked, req.signal);
       return untilRevoked(signal, () => provider.complete({ ...req, signal }));
     },
+    ...(web ? { web: (req) => {
+      const signal = joined(revoked, req.signal);
+      return untilRevoked(signal, () => web.call(provider, { ...req, signal }));
+    } } : {}),
     listModels: () => untilRevoked(revoked, () => provider.listModels()),
     ...(planUsage ? { planUsage: () => untilRevoked(revoked, () => planUsage.call(provider)) } : {}),
   };

@@ -13,6 +13,7 @@ import { openRouterKeyBalance } from './openRouterKeys';
 import { completionContract, revocable } from './revocable';
 import { checkToolRequest } from './toolRequest';
 import { keyError, keyedProvider, redactKey } from './keyError';
+import { webContract, type HostLookup } from './web';
 import {
   ProviderUnavailableError,
   chosenModel,
@@ -29,11 +30,8 @@ import {
 /** A provider not declared to read images refuses a request carrying some, rather than answering without them. */
 function withoutImages(p: LlmProvider, label: string): LlmProvider {
   return {
-    id: p.id,
-    maxInputChars: p.maxInputChars,
+    ...p,
     complete: (req) => (req.images?.length ? Promise.reject(new Error(`${label} can't read images.`)) : p.complete(req)),
-    listModels: () => p.listModels(),
-    ...(p.planUsage ? { planUsage: () => p.planUsage!() } : {}),
   };
 }
 
@@ -83,6 +81,8 @@ export class ProviderRegistry {
     jevSpent: JevSpent,
     /** The providers plugins may register: this build's declarations. */
     private readonly declared: readonly DeclaredProvider[] = declaredProviders(),
+    /** Resolves a web fetch's host before the public-address check; the system resolver unless a test injects one. */
+    private readonly hostLookup?: HostLookup,
   ) {
     this.jev = new JevProvider(jevSpent);
   }
@@ -150,10 +150,11 @@ export class ProviderRegistry {
     if (!registration) throw new ProviderUnavailableError(this.unavailable(id)!);
     const held = this.accounts.get(id);
     const raw = registration.impl.create(settings.providers[id] ?? NO_CHOICE, held.account);
-    const named: LlmProvider = { id, maxInputChars: raw.maxInputChars, complete: (req) => raw.complete(req), listModels: () => raw.listModels(), ...(raw.planUsage ? { planUsage: () => raw.planUsage!() } : {}) };
+    const d = declaredProvider(id, this.declared)!;
+    const web = webContract(raw, d.web, d.label, this.hostLookup);
+    const named: LlmProvider = { id, maxInputChars: raw.maxInputChars, complete: (req) => raw.complete(req), listModels: () => raw.listModels(), ...(raw.planUsage ? { planUsage: () => raw.planUsage!() } : {}), ...(web ? { web } : {}) };
     const revoking = revocable(revocable(completionContract(named), held.revoked.signal), registration.revoked.signal);
     const provider = keyedProvider(keyedProvider(revoking, () => this.apiKey(id)), () => this.proxyKey);
-    const d = declaredProvider(id, this.declared)!;
     const images = d.images ? provider : withoutImages(provider, d.label);
     const tools = d.tools ? images : withoutTools(images, d.label);
     return { ...tools, complete: async (req) => tools.complete(checkToolRequest(req)) };

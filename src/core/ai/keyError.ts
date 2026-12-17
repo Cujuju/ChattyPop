@@ -24,6 +24,7 @@ export function keyedProvider(provider: LlmProvider, readKey: () => string | nul
     id: provider.id,
     maxInputChars: provider.maxInputChars,
     complete: (request) => run(() => provider.complete(request)),
+    ...(provider.web ? { web: (request) => run(() => provider.web!(request)) } : {}),
     listModels: () => run(() => provider.listModels()),
     ...(provider.planUsage ? { planUsage: () => run(() => provider.planUsage!()) } : {}),
     ...(provider.dispose ? { dispose: () => provider.dispose!() } : {}),
