@@ -78,6 +78,9 @@ export function timedTriggerError(t: TimedTrigger): string | null {
       return inHours(t.hours) ? backfillError(t) : `Run every ${TIMED_HOURS_MIN} to ${TIMED_HOURS_MAX} hours.`;
     case 'appStart':
       return inHours(t.awayHours) ? null : `Pick an absence of ${TIMED_HOURS_MIN} to ${TIMED_HOURS_MAX} hours.`;
+    default:
+      // Stored or model-written JSON may name a kind the scheduler has no case for.
+      return 'Pick when it runs.';
   }
 }
 

@@ -2,11 +2,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { NONE_STARTED, kindUnavailable, type PluginStates } from '@shared/ruleAvailability';
 import { HOST } from '@shared/ruleKinds/catalog';
-import { ruleKind, type RuleKindLookup } from '@shared/ruleKinds';
+import { ruleKind, ruleKinds, type RuleKindLookup, type RuleSection, type RuleSections } from '@shared/ruleKinds';
 import { validateActionInterval } from '@shared/ruleKinds/intervals';
 import type { RawUser } from '@shared/discord';
 import type { PluginRange } from '@shared/plugins';
-import type { RulePart, RuleSpec } from '@shared/rules';
+import type { Rule, RuleInput, RulePart, RuleSpec } from '@shared/rules';
 import type { TimedState, TimedTriggerKind } from '@shared/ruleTime';
 import type { LiveAt, TextMessage } from '../arrival';
 import type { Hit } from './hit';
@@ -109,6 +109,14 @@ export interface ManagedStore {
 }
 
 /** One completed message event; answers are null when no request was made or it failed. */
+/** Rule edits as RuleService makes them: validation, recompiling, Jev re-asks and change events. */
+export interface RuleWrites {
+  list(): Rule[];
+  create(input: RuleInput): number;
+  update(id: number, input: RuleInput): void;
+  remove(id: number): void;
+}
+
 export interface Settled {
   eventId: number;
   m: TextMessage;
@@ -142,6 +150,11 @@ export type PreparedFilter = Omit<FilterImpl, 'prepare'> & { config: unknown };
 type Action = (config: unknown, run: ActionRun) => ActionResult | Promise<ActionResult>;
 
 /** Core registrations shared by host and plugin implementations. */
+const bound = <T>(store: T | null): T => {
+  if (!store) throw new Error('Rules are not initialized.');
+  return store;
+};
+
 export class RuleKinds {
   private readonly triggers = new Set(HOST.triggers.map((k) => k.type));
   private readonly arrivals = new Set<(m: TextMessage) => void>();
@@ -155,6 +168,7 @@ export class RuleKinds {
   private readonly reloads = new Set<() => void>();
   private readonly edits = new Set<(e: RuleEdited) => void>();
   private managedStore: ManagedStore | null = null;
+  private writeStore: RuleWrites | null = null;
   private readonly settled = new Set<(e: Settled) => void>();
   private readonly coverage = new Set<(q: CoverageQuery) => number | null>();
   private readonly windowsByType = new Map<string, WindowImpl>();
@@ -162,8 +176,11 @@ export class RuleKinds {
   private readonly acting = new AsyncLocalStorage<boolean>();
   private fireTrigger: ((type: string, e: TriggerEvent) => void) | null = null;
 
-  /** `kindOf`: the declared kinds registrations must match; this build's registry by default. */
-  constructor(private readonly kindOf: RuleKindLookup = ruleKind) {}
+  /** `kindOf`: the declared kinds registrations must match, and `ordered` the same kinds in editor order; this build's registry by default. */
+  constructor(
+    readonly kindOf: RuleKindLookup = ruleKind,
+    readonly ordered: <S extends RuleSection>(section: S) => readonly RuleSections[S][] = ruleKinds,
+  ) {}
 
   /** Attaches the engine's direct-history reader. */
   bindHistory(read: (type: string, id: number) => RuleHistory | null): void {
@@ -273,8 +290,14 @@ export class RuleKinds {
     this.managedStore = store;
   }
   private store(): ManagedStore {
-    if (!this.managedStore) throw new Error('Rules are not initialized.');
-    return this.managedStore;
+    return bound(this.managedStore);
+  }
+  /** The rule store's edits, once RuleService binds them. */
+  writes(): RuleWrites {
+    return bound(this.writeStore);
+  }
+  bindWrites(store: RuleWrites): void {
+    this.writeStore = store;
   }
   /** Notifies owners after rules compile, including availability changes. */
   reloaded(): void {

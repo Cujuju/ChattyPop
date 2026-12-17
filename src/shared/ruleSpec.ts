@@ -4,7 +4,7 @@ import { newGates } from './ruleGates';
 export { newGates } from './ruleGates';
 import { MESSAGE_TRIGGER } from './ruleKinds/host';
 import { SNOWFLAKE_ID } from './discord';
-import { ruleKind, ruleKinds, type RuleSection } from './ruleKinds';
+import { ruleKind, ruleKinds, type RuleKindLookup, type RuleSection } from './ruleKinds';
 import { BUNDLED_PLUGINS } from './bundledPlugins';
 import { localManagedKey } from './bundledTypes';
 import {
@@ -27,17 +27,17 @@ export function parseRuleSpec(json: string, builtin: string | null = null): Rule
   return spec;
 }
 
-/** Checks the rule name, its parts and its permission to act as the owner. */
-export function validateRuleInput(input: RuleInput, builtin: string | null = null): void {
+/** Checks the rule name, its parts and its permission to act as the owner; kindOf resolves kinds (default: this build's). */
+export function validateRuleInput(input: RuleInput, builtin: string | null = null, kindOf: RuleKindLookup = ruleKind): void {
   if (!input.name.trim()) throw new Error('Name the rule.');
-  validateRuleSpec(input.spec, input.discordSend, builtin);
+  validateRuleSpec(input.spec, input.discordSend, builtin, kindOf);
 }
 /**
  * Checks a part against its kind. A plugin part this build lacks is kept unchecked, so the rule still loads and saves;
  * ruleUnavailable says why it can't run.
  */
-function validatePart<S extends RuleSection>(section: S, p: RulePart) {
-  const k = ruleKind(section, p.type);
+function validatePart<S extends RuleSection>(section: S, p: RulePart, kindOf: RuleKindLookup) {
+  const k = kindOf(section, p.type);
   if (!k) {
     if (!/^[^.]+\.[^.]+/.test(p.type)) throw new Error('The rule could not be read.');
     return null;
@@ -51,9 +51,10 @@ export function validateRuleSpec(
   spec: RuleSpec,
   discordSend: boolean,
   builtin: string | null = null,
+  kindOf: RuleKindLookup = ruleKind,
 ): void {
   if (spec.v !== RULE_SPEC_VERSION) throw new Error('The rule could not be read.');
-  const trigger = validatePart('triggers', spec.trigger);
+  const trigger = validatePart('triggers', spec.trigger, kindOf);
   const g = spec.gates;
   if (typeof g.edits !== 'boolean' || typeof g.missed !== 'boolean') throw new Error('The rule could not be read.');
   if (g.authorIds?.some((id) => !SNOWFLAKE_ID.test(id))) throw new Error('Pick each person again.');
@@ -63,9 +64,9 @@ export function validateRuleSpec(
   ] as const) {
     if (new Set(parts.map((p) => p.type)).size !== parts.length)
       throw new Error('A kind may appear only once in each match or narrowing.');
-    for (const p of parts) validatePart(section, p);
+    for (const p of parts) validatePart(section, p, kindOf);
   }
-  const asked = spec.match.filter((p) => ruleKind('match', p.type)?.asksJev);
+  const asked = spec.match.filter((p) => kindOf('match', p.type)?.asksJev);
   if (asked.length > 1) throw new Error('Pick at most one match that asks Jev.');
   if (asked.length && spec.trigger.type !== MESSAGE_TRIGGER)
     throw new Error('Matching by meaning or a Jev question works only when the rule starts on new messages.');
@@ -89,7 +90,7 @@ export function validateRuleSpec(
   if (new Set(spec.actions.map((a) => a.id)).size !== spec.actions.length)
     throw new Error('The rule could not be read.');
   for (const a of spec.actions) {
-    const k = validatePart('actions', a);
+    const k = validatePart('actions', a, kindOf);
     if (!k) continue;
     if (trigger && !k.targets.includes(trigger.event))
       throw new Error(

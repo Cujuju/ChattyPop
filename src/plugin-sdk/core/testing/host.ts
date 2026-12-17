@@ -32,10 +32,12 @@ import { previousSeenAt, recordSeen } from '@core/lastSeen';
 import { addedTextArrival, textMessage } from '@core/queries/messageText';
 import { RuleKinds } from '@core/rules/kinds';
 import { ruleKindLookup } from '@shared/ruleKinds';
+import { orderedRuleKinds } from '@shared/ruleKinds/order';
 import { pluginHandlers } from '@core/serviceHandlers';
 import { PhoneHub, type PhoneGateway } from '@main/phone/hub';
 import { ARRIVAL } from '@core/arrival';
 import { channelPolicy, rawMessage, seedArchive } from './archive';
+import { storedRuleWrites } from './ruleWrites';
 import { coreLink, unlinkCore, type CorePort } from '../../shared/testing/ports';
 import type { TestOptions, TestPlugin, TestPluginFn } from './types';
 
@@ -119,7 +121,7 @@ function start<D extends PluginDescriptor>(definition: CorePlugin<D> | D, o: Tes
   let lastSeen = 0;
   let self: string | null = o.self ?? null;
   const bundled: BundledDeps = {
-    rules: new RuleKinds(ruleKindLookup(installed)),
+    rules: new RuleKinds(ruleKindLookup(installed), (section) => orderedRuleKinds(section, installed)),
     ready: () => db,
     archive: () => archive,
     mediaDir: join(dir, 'media'),
@@ -142,6 +144,7 @@ function start<D extends PluginDescriptor>(definition: CorePlugin<D> | D, o: Tes
     send: o.network ?? (() => Promise.reject(new Error('This test gives the plugin no network.'))),
   };
   const kinds = bundled.rules;
+  kinds.bindWrites(storedRuleWrites(db, kinds, emit, now));
   host = new PluginHost(join(dir, 'plugins'), { db, emit, strictSyncReads: true, changed: noteChanged, ai: scopedCompletion(() => db, registry, ai), decider: () => jevFor('pluginDecide'), bundled }, cores, installed);
   if (fresh) {
     for (const [key, value] of Object.entries(o.profile?.settings ?? {})) setSetting(db, key, value);

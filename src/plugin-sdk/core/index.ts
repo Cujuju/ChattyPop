@@ -20,6 +20,7 @@ export type { CoverageSpan } from '@core/textCoverage';
 export type { Answers, Fresh } from '@core/jev/messageJudge';
 export type { MessageFacts } from '@core/rules/compile';
 export type { PluginMatchImpl, PluginRuleQuestion, PluginRules, RuleSnapshot } from '@core/plugins/rules';
+export type { RuleEdits } from '@core/plugins/ruleEdits';
 export type { RuleRuns } from '@core/plugins/bundled';
 export type { FailedWindow } from '@core/rules/runDebts';
 export type { ManagedRule } from '@core/rules/managed';

@@ -131,6 +131,8 @@ export interface PluginDescriptor {
   providers?: readonly ProviderDecl[];
   /** Local AI tool names its core side provides through ctx.ai.tools. */
   aiTools?: readonly string[];
+  /** Its core side changes the owner's rules through ctx.rules.edits, each change at the owner's request. */
+  editsRules?: boolean;
   channels?: AnyChannels;
   panels?: readonly PanelDecl[];
   settings?: readonly SettingsDecl[];

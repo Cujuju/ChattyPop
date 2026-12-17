@@ -262,6 +262,7 @@ export function checkBundled(list: readonly PluginDescriptor[], catalog: AnchorC
     if (p.aiRuns) once('AI run provider', 'aiRuns');
     if (p.aiTools !== undefined && !Array.isArray(p.aiTools)) throw new TypeError(`${id} aiTools must be an array of local names.`);
     for (const name of p.aiTools ?? []) once('AI tool', archiveToolName(id, name));
+    if (p.editsRules !== undefined && typeof p.editsRules !== 'boolean') throw new TypeError(`${id} editsRules must be true or false.`);
     for (const token of p.search?.tokens ?? []) {
       if (!/^[a-z][a-z0-9_]*$/.test(token.key) || (HOST_SEARCH_KEYS as readonly string[]).includes(token.key))
         throw new Error(`Invalid plugin search token ${token.key}`);
