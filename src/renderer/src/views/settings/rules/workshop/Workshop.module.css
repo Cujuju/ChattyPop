@@ -235,6 +235,7 @@
 .notice,
 .tutor {
   overflow-wrap: anywhere;
+  -webkit-user-select: text;
   user-select: text;
 }
 .code {
