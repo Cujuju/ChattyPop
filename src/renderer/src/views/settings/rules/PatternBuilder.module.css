@@ -96,6 +96,15 @@
 }
 
 /* Sample text with each match marked in the section colour. */
+@supports (text-box: trim-both cap alphabetic) {
+  /* Centre the paint between the uppercase and lowercase midpoints. Inline padding leaves the baseline and wrapping intact. */
+  .highlights mark,
+  .hit {
+    text-box: trim-both cap alphabetic;
+    padding-block: calc(var(--cp-space-2) - (1cap - 1ex) / 4) calc(var(--cp-space-2) + (1cap - 1ex) / 4);
+  }
+}
+
 .sample,
 .previewText {
   color: var(--cp-text-2);

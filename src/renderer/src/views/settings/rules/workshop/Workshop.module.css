@@ -1,4 +1,5 @@
 .workshop {
+  composes: highlights from '../PatternBuilder.module.css';
   display: flex;
   flex-direction: column;
   min-height: 0;

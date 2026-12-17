@@ -46,6 +46,7 @@
 }
 .tests i {
   display: inline-block;
+  vertical-align: middle;
   background: currentColor;
   width: var(--cp-space-6);
   height: var(--cp-space-2);
