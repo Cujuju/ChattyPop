@@ -32,27 +32,24 @@ const linkTextsSql = (messageId: string): string => `SELECT ml.link_id AS k, ${l
 /** SQL for the text of the posts and pages message `m` links to, one link per line; '' when none has any. */
 export const LINKED_TEXT_SQL = `COALESCE((SELECT group_concat(text, char(10)) FROM (${linkTextsSql('m.id')} ORDER BY k)), '')`;
 
-// Read the actual card on this message, including bot embeds with no URL. Only textual fields belong to the post.
-const CARD_TEXT_SQL = `SELECT concat_ws(char(10),
+// Card text belongs to the message even when the bot supplied no URL.
+const CARD_TEXT_SQL = `SELECT e.key AS card, NULL AS link, concat_ws(char(10),
     e.value ->> '$.author.name', e.value ->> '$.title', e.value ->> '$.description',
-    (SELECT group_concat(concat_ws(char(10), f.value ->> '$.name', f.value ->> '$.value'), char(10))
+    (SELECT group_concat(concat_ws(char(10), f.value ->> '$.name', f.value ->> '$.value'), char(10) ORDER BY f.key)
        FROM json_each(e.value, '$.fields') f WHERE f.type = 'object'),
     e.value ->> '$.footer.text') AS part
   FROM json_each(${payloadSql()}, '$.embeds') e
-  WHERE e.type = 'object' AND COALESCE(e.value ->> '$.type', 'rich') != 'poll_result'
-  ORDER BY e.key`;
+  WHERE e.type = 'object' AND COALESCE(e.value ->> '$.type', 'rich') != 'poll_result'`;
 
-/** Cards and fetched posts for rules. Fall back to the scoped link metadata when the payload is unavailable. */
-export const RULE_LINKED_TEXT_SQL = `CASE WHEN ${visibleMessageSql('m')} THEN COALESCE((
-  SELECT group_concat(part, char(10)) FROM (
-    SELECT part FROM (${CARD_TEXT_SQL})
+/** Rules process hidden messages too. A visible message must never carry a card naming a hidden channel. */
+export const RULE_LINKED_TEXT_SQL = `COALESCE((
+  SELECT group_concat(part, char(10) ORDER BY card IS NULL, card, link) FROM (
+    ${CARD_TEXT_SQL}
     UNION ALL
-    SELECT part FROM (
-      SELECT CASE WHEN m.raw_json IS NULL THEN ${linkTextSql('l', 's.id = m.id')} ELSE ${pluginLinkTextSql('l')} END AS part
-      FROM message_links ml JOIN links l ON l.id = ml.link_id WHERE ml.message_id = m.id ORDER BY ml.link_id
-    )
-  ) WHERE trim(part) != '' AND ${noHiddenRefSql('part')}
-), '') ELSE '' END`;
+    SELECT NULL, ml.link_id, CASE WHEN m.raw_json IS NULL THEN ${linkTextSql('l', 's.id = m.id')} ELSE ${pluginLinkTextSql('l')} END
+    FROM message_links ml JOIN links l ON l.id = ml.link_id WHERE ml.message_id = m.id
+  ) WHERE trim(part) != '' AND (${noHiddenRefSql('part')} OR NOT ${visibleMessageSql('m')})
+), '')`;
 
 export const HAS_RULE_TEXT_SQL = `(${MESSAGE_TEXT_SQL} != '' OR ${RULE_LINKED_TEXT_SQL} != '')`;
 

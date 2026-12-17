@@ -3,7 +3,7 @@ import { buildPattern, EMPTY_PATTERN_SPEC } from '@shared/keywordPattern';
 import { workshop } from '@shared/guidedPattern';
 import { SETTINGS_KEYS } from '@shared/settings';
 import { ruleSubject } from '@shared/rules';
-import { ARRIVAL } from '../src/core/arrival';
+import { ARRIVAL, type TextMessage } from '../src/core/arrival';
 import { compressRawJson, setSetting } from '../src/core/db';
 import { storeDerivedText, storeLinkText } from '../src/core/derivedText';
 import { previewPattern } from '../src/core/patternPreview';
@@ -30,7 +30,8 @@ describe('rule text', () => {
     expect(preview('quartz')).toMatchObject([{ messageId: bot.id, text: 'quartz rally' }]);
     const history = h.engine.kinds.history('ruleprobe.instant', id)!.matches();
     expect(history.map(({ m }) => m.content)).toEqual(['quartz rally']);
-    expect(h.probe.runs[0]?.event).toMatchObject({ m: { content: 'quartz rally' } });
+    expect(h.rules.runs(id, 1)[0]?.snippet).toBe('quartz rally');
+    expect(h.probe.runs[0]?.event).toMatchObject({ m: { content: 'quartz rally', linked: '' } });
   });
 
   it('reads an embed without a URL and checks all required and excluded terms across the message', () => {
@@ -70,6 +71,33 @@ describe('rule text', () => {
     setSetting(h.db, SETTINGS_KEYS.privacyMode, true);
     expect(preview('quartz')).toEqual([]);
     expect(h.engine.kinds.history('ruleprobe.instant', id)!.matches()).toEqual([]);
+  });
+
+  it('runs on hidden messages while keeping them out of the editor and run list', () => {
+    const id = watch('quartz');
+    h.db.prepare("UPDATE channels SET hide_in_privacy = 1 WHERE id = 'c2'").run();
+    setSetting(h.db, SETTINGS_KEYS.privacyMode, true);
+    const m = h.say('', { channel: 'c2', extra: { author: BOT, embeds: [{ description: 'quartz' }] } });
+    expect(h.probe.runs).toHaveLength(1);
+    expect(preview('quartz')).toEqual([]);
+    expect(runsOf(h, id)).toEqual([]);
+    setSetting(h.db, SETTINGS_KEYS.privacyMode, false);
+    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
+  });
+
+  it('checks plugin judgments against the same archive text the plugin asked about', async () => {
+    const m = h.say(URL, { extra: { embeds: [{ url: URL, author: { name: 'Writer' }, description: 'quartz' }] } });
+    const row = h.db.prepare(`SELECT id, channel_id AS channelId, author_id AS authorId, ts, text AS content, linked
+      FROM archive_all_messages WHERE id = ?`).get(m.id) as TextMessage;
+    expect(row.linked).toBe('quartz');
+    expect(textMessage(h.db, m.id)?.linked).toBe('Writer\nquartz');
+    h.jev.values.range = 1;
+    const ask = () => h.probe.context().jev.judgments.judgeNow(h.jev, row, {
+      range: { type: 'noul', instructions: 'Is quartz mentioned?' },
+    });
+    expect((await ask()).answers.range).toMatchObject({ noul: 1 });
+    h.archive.applyUpdate({ id: m.id, channel_id: m.channel_id, embeds: [{ url: URL, description: 'coal' }] });
+    expect((await ask()).answers).toEqual({});
   });
 
   it('checks late previews and changed descriptions even when the link count stays the same', () => {

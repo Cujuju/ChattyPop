@@ -46,7 +46,8 @@ it('keeps cached text reads transactional across rollback, plugin posts, edits a
   db.prepare("UPDATE channels SET hide_in_privacy = 1 WHERE id = 'channel'").run();
   setSetting(db, SETTINGS_KEYS.privacyMode, true);
   db.prepare('DELETE FROM link_texts WHERE url = ?').run(URL);
-  expect(ruleLinkedText(db, message.id)).toBe('');
+  expect(ruleLinkedText(db, message.id)).toBe('Preview');
+  expect(db.prepare('SELECT id FROM archive_messages WHERE id = ?').get(message.id)).toBeUndefined();
   setSetting(db, SETTINGS_KEYS.privacyMode, false);
   expect(ruleLinkedText(db, message.id)).toBe('Preview');
 });

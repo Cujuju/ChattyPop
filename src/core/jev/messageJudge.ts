@@ -6,7 +6,7 @@ import { isRefused, refusable, scopedDecider, type Refused } from '../ai/readSco
 import { isLocalOnly } from '../channelPolicy';
 import type { PluginDb } from '../plugins/pluginDb';
 import { archiveReplyTargets, type ReplyTarget } from '../plugins/archiveReplies';
-import { RULE_LINKED_TEXT_SQL, MESSAGE_TEXT_SQL } from '../queries/messageText';
+import { LINKED_TEXT_SQL, MESSAGE_TEXT_SQL, RULE_LINKED_TEXT_SQL } from '../queries/messageText';
 import { plainNameSql } from '../queries/names';
 import { visibleMessageSql, withinSelectedScopeSql } from '../queries/privacy';
 import type { TextMessage } from '../arrival';
@@ -56,7 +56,7 @@ export interface BatchResult {
 
 /** Live requests combine all message questions; catch-up batches messages. Stores answer values/labels with reply and two preceding messages as context. */
 export class MessageJudge {
-  constructor(private readonly db: PluginDb) {}
+  constructor(private readonly db: PluginDb, private readonly source: 'rule' | 'archive' = 'rule') {}
 
   /** Fire-and-forget judgment with text-certain answers. Returns false if nothing settles; otherwise invokes exactly one fresh-answer or failure callback. */
   judge(jev: DecisionProvider, m: TextMessage, questions: Record<string, Question>, onAnswers: (a: Answers) => void, onFailed: () => void, certain: Answers = {}, fresh: Fresh = ALWAYS_FRESH): boolean {
@@ -89,7 +89,9 @@ export class MessageJudge {
    * A message the archive doesn't hold has no newer text.
    */
   isCurrent(m: TextMessage): boolean {
-    const now = this.db.prepare(`SELECT ${MESSAGE_TEXT_SQL} AS content, ${RULE_LINKED_TEXT_SQL} AS linked FROM messages m WHERE m.id = ?`).get(m.id) as
+    // Plugin range requests select archive_messages.linked, which has different text from a rule's full card.
+    const linked = this.source === 'archive' ? LINKED_TEXT_SQL : RULE_LINKED_TEXT_SQL;
+    const now = this.db.prepare(`SELECT ${MESSAGE_TEXT_SQL} AS content, ${linked} AS linked FROM messages m WHERE m.id = ?`).get(m.id) as
       | Pick<TextMessage, 'content' | 'linked'>
       | undefined;
     return !now || (now.content === m.content && now.linked === m.linked);

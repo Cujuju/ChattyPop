@@ -58,7 +58,7 @@ export function pluginJev<D extends PluginDescriptor>(
     judgments: {
       forget: (subject) => { if (live()) new MessageJudge(bundled.ready()).forget(subject); },
       judgeNow: (decider, message, questions, opts) =>
-        lifetime.fence(new MessageJudge(bundled.ready()).judgeNow(revocableDecider(boundDecider(decider, [message.channelId]), lifetime.signal), message, questions, opts)),
+        lifetime.fence(new MessageJudge(bundled.ready(), 'archive').judgeNow(revocableDecider(boundDecider(decider, [message.channelId]), lifetime.signal), message, questions, opts)),
     },
     decider: (feature) => {
       const jev = bundled.decider(stamped(feature));

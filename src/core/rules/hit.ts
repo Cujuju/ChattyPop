@@ -14,5 +14,5 @@ export interface Hit {
 
 /** Give actions and history the matching words for snippets without changing the archived body or Jev's separate context. */
 export function matchedMessage(m: TextMessage, hit: Hit): TextMessage {
-  return m.linked && (hit.highlight || !m.content) ? { ...m, content: ruleText(m) } : m;
+  return m.linked && (hit.highlight || !m.content) ? { ...m, content: ruleText(m), linked: '' } : m;
 }
