@@ -1,7 +1,7 @@
 // A declaring plugin's changes to the owner's rules: checked, applied only while the rule is as checked, undone exactly.
 import { isObj } from '@shared/normalize';
 import { PluginInactiveError } from '@shared/pluginCall';
-import type { Rule, RuleInput } from '@shared/rules';
+import type { Rule, RuleGates, RuleInput, RuleSpec } from '@shared/rules';
 import { validateRuleInput } from '@shared/ruleSpec';
 import type { RuleSection } from '@shared/ruleKinds';
 import { sameRuleInput, type AppliedRuleChange, type CheckedRuleChange, type RuleChange, type RuleKindInfo } from '@shared/ruleEdits';
@@ -30,9 +30,16 @@ const UNREADABLE = 'The rule could not be read.';
 
 const inputOf = (r: Rule): RuleInput => ({ name: r.name, enabled: r.enabled, discordSend: r.discordSend, spec: r.spec });
 const turnedOff = (r: RuleInput): RuleInput => ({ ...r, enabled: false });
-/** A config JSON can't hold (undefined) would be dropped on save, so the stored rule would differ from the checked one. */
-const part = (p: unknown): boolean => isObj(p) && typeof p['type'] === 'string' && p['config'] !== undefined;
-const parts = (list: unknown): boolean => Array.isArray(list) && list.every(part);
+/** Every spec and gate field; a misspelt one in a new edit would be ignored, e.g. a place list that never narrows. */
+const SPEC_FIELDS: Record<keyof RuleSpec, true> = { v: true, trigger: true, gates: true, match: true, narrow: true, actions: true, limit: true };
+const GATE_FIELDS: Record<keyof RuleGates, true> = { guildIds: true, channelIds: true, authorIds: true, authorsNot: true, edits: true, missed: true };
+const unknownField = (o: Record<string, unknown>, known: object): string | undefined => Object.keys(o).find((k) => !Object.hasOwn(known, k));
+/**
+ * A new edit's config must survive JSON (undefined would be dropped on save, so the stored rule would differ from the
+ * checked one); a stored rule's part may already lack one.
+ */
+const part = (p: unknown, stored: boolean): boolean => isObj(p) && typeof p['type'] === 'string' && (stored || p['config'] !== undefined);
+const parts = (list: unknown, stored: boolean): boolean => Array.isArray(list) && list.every((p) => part(p, stored));
 const ids = (list: unknown): boolean => list === undefined || (Array.isArray(list) && list.every((id) => typeof id === 'string'));
 /** Optional place and people lists must be string arrays: anything else would read as "everywhere" or "anyone". */
 const gates = (g: unknown): boolean => isObj(g) && ids(g['guildIds']) && ids(g['channelIds']) && ids(g['authorIds'])
@@ -50,16 +57,22 @@ export function ruleEdits(plugin: PluginDescriptor, kinds: RuleKinds, live: () =
     ({ op, ruleId, before, after, actsAsYou: actsAsYou(after) });
   /**
    * A rule as Settings → Rules would save it, checked against this host's kinds. Structure first, so input from a model
-   * fails with a message, not a TypeError. `unchecked` admits kinds this host lacks, as stored rules may hold them.
+   * fails with a message, not a TypeError. `stored` admits a rule as the store may already hold it: with kinds this host
+   * lacks and parts saved without a config.
    */
-  const validInput = (raw: unknown, unchecked: boolean): RuleInput => {
+  const validInput = (raw: unknown, stored: boolean): RuleInput => {
     const spec = isObj(raw) ? raw['spec'] : undefined;
     if (!isObj(raw) || typeof raw['name'] !== 'string' || typeof raw['enabled'] !== 'boolean' || typeof raw['discordSend'] !== 'boolean'
-      || !isObj(spec) || !part(spec['trigger']) || !gates(spec['gates']) || !parts(spec['match']) || !parts(spec['narrow']) || !parts(spec['actions'])) throw new Error(UNREADABLE);
+      || !isObj(spec) || !part(spec['trigger'], stored) || !gates(spec['gates'])
+      || !parts(spec['match'], stored) || !parts(spec['narrow'], stored) || !parts(spec['actions'], stored)) throw new Error(UNREADABLE);
+    if (!stored) {
+      const unknown = unknownField(spec, SPEC_FIELDS) ?? unknownField(spec['gates'] as Record<string, unknown>, GATE_FIELDS);
+      if (unknown) throw new Error(`${UNREADABLE} Unknown field ${unknown}.`);
+    }
     const input = structuredClone(raw) as unknown as RuleInput;
     if (input.spec.actions.some((a) => typeof a.id !== 'string' || !a.id)) throw new Error('Each action needs its own id.');
     try {
-      if (!unchecked) {
+      if (!stored) {
         const sections: [RuleSection, readonly { type: string }[]][] = [['triggers', [input.spec.trigger]], ['match', input.spec.match], ['filters', input.spec.narrow], ['actions', input.spec.actions]];
         for (const [section, list] of sections) {
           for (const p of list) if (!kinds.kindOf(section, p.type)) throw new Error(`No rule ${section} kind ${p.type}.`);

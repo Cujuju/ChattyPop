@@ -70,6 +70,17 @@ describe('rule edits', () => {
     expect(stored(id).name).toBe('AI');
   });
 
+  it('undoes changes to a stored rule whose part has no config, through a JSON round trip', () => {
+    const input = probeInput();
+    const id = insertRule(h.db, { ...input, spec: { ...input.spec, trigger: { type: input.spec.trigger.type } as never } }, Date.now());
+    const roundTrip = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+    const before = stored(id);
+    edits().undo(roundTrip(edits().apply(roundTrip(edits().check({ op: 'turnOff', ruleId: id })))));
+    expect(sameRuleInput(stored(id), before)).toBe(true);
+    edits().undo(roundTrip(edits().apply(roundTrip(edits().check({ op: 'update', ruleId: id, input: { ...input, name: 'AI' } })))));
+    expect(sameRuleInput(stored(id), before)).toBe(true);
+  });
+
   it('undoes a turn-off only to the same rule switched back on', () => {
     const input = probeInput();
     const id = h.rules.create({ ...input, spec: { ...input.spec, gates: { ...input.spec.gates, channelIds: ['111111111111111111'] } } });
@@ -102,6 +113,7 @@ describe('rule edits', () => {
     expect(() => edits().check({ op: 'create', input: { ...input, spec: { ...input.spec, actions: [{ id: 'a', type: 'nope.act', config: null }] } } })).toThrow('No rule actions kind nope.act');
     expect(() => edits().check({ op: 'create', input: { ...input, spec: { ...input.spec, actions: [probeAction(), probeAction()] } } })).toThrow('could not be read');
     expect(() => edits().check({ op: 'create', input: { ...input, name: ' ' } })).toThrow('Name the rule');
+    expect(() => edits().check({ op: 'create', input: { ...input, spec: { ...input.spec, gates: { ...input.spec.gates, channels: ['1'] } } } as never })).toThrow('Unknown field channels');
     expect(() => edits().check({ op: 'create', input: { ...input, spec: { ...input.spec, trigger: { type: 'timed', config: { kind: 'weekly' } } } } })).toThrow('Pick when it runs');
     expect(() => edits().check({ op: 'delete', ruleId: 1 } as never)).toThrow('could not be read');
     const managed = insertRule(h.db, input, Date.now(), 'ruleprobe.kept');
