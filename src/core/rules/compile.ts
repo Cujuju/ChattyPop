@@ -1,4 +1,5 @@
 // Compiles rule gates/regexes per reload. Message facts load lazily once; gates, narrowing and direct matches require no Jev.
+import type { PreparedText } from '@shared/patternMatch';
 import type { Platform } from '@shared/links';
 import type { ContentKind } from '@shared/messageContent';
 import { runsOnMissed, type RuleSpec } from '@shared/rules';
@@ -8,7 +9,7 @@ import type { Db } from '../db';
 import { THREAD_KINDS_SQL } from '../queries/channelScope';
 import { contentReader } from '../queries/messageContent';
 import { readableText } from '../queries/readableText';
-import type { TextMessage } from '../arrival';
+import { ruleText, type TextMessage } from '../arrival';
 import type { QuestionContext } from '../jev/messageQuestions';
 import type { RuleKinds, PreparedMatch, PreparedFilter, MatchContext } from './kinds';
 import type { LoadedRule } from './ruleStore';
@@ -71,13 +72,16 @@ export class MessageFacts {
   private kinds?: Set<ContentKind>;
   private linkRows?: { platform: Platform; host: string }[];
   private readable?: string;
+  private readonly text: string;
   private readonly memoized = new Map<string, unknown>();
 
   constructor(
     private readonly db: Db,
     private readonly readContents: (messageId: string) => Set<ContentKind>,
     readonly m: TextMessage,
-  ) {}
+  ) {
+    this.text = ruleText(m);
+  }
 
   place(): { guildId: string | null; parentId: string | null } {
     this.placeRow ??= (this.db
@@ -109,8 +113,19 @@ export class MessageFacts {
 
   /** Its text as people read it: mentions as the names Discord shows (readableText). */
   readableText(): string {
-    this.readable ??= readableText(this.db, this.m.channelId, this.m.content);
+    this.readable ??= readableText(this.db, this.m.channelId, this.text);
     return this.readable;
+  }
+
+  /** Use the same message-wide conditions in the editor and live rules, with raw or resolved mentions. */
+  checkText(pattern: PreparedText, now = Date.now()) {
+    if (!this.text) return null;
+    const raw = pattern.check(this.text, now);
+    if (!raw.reason) return raw;
+    const readable = this.readableText();
+    if (readable === this.text) return null;
+    const result = pattern.check(readable, now);
+    return result.reason ? null : result;
   }
 
   /** Reads once per message, including a result of undefined. */

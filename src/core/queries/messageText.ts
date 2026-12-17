@@ -1,11 +1,10 @@
 // Host message text.
 import type { Db } from '../db';
 import { ARRIVAL, type Arrival, type Arrived, type TextMessage } from '../arrival';
+import { writeStatement } from '../writeStatements';
+import { payloadSql } from './messageContent';
+import { noHiddenRefSql, visibleMessageSql } from './privacy';
 import { linkMetadataFieldSql } from './linkMetadata';
-
-// Statements stay on the writer connection so checks observe the current ingest transaction and privacy state.
-const textStatements = new WeakMap<Db, ReturnType<Db['prepare']>>();
-const countStatements = new WeakMap<Db, ReturnType<Db['prepare']>>();
 
 /** SQL combines message content and ordered derived text for AI. Omits markers to avoid accidental pattern matches; m aliases messages. */
 export const MESSAGE_TEXT_SQL = `COALESCE((SELECT group_concat(part, char(10)) FROM (
@@ -33,37 +32,43 @@ const linkTextsSql = (messageId: string): string => `SELECT ml.link_id AS k, ${l
 /** SQL for the text of the posts and pages message `m` links to, one link per line; '' when none has any. */
 export const LINKED_TEXT_SQL = `COALESCE((SELECT group_concat(text, char(10)) FROM (${linkTextsSql('m.id')} ORDER BY k)), '')`;
 
+// Card text belongs to the message even when the bot supplied no URL.
+const CARD_TEXT_SQL = `SELECT e.key AS card, NULL AS link, concat_ws(char(10),
+    e.value ->> '$.author.name', e.value ->> '$.title', e.value ->> '$.description',
+    (SELECT group_concat(concat_ws(char(10), f.value ->> '$.name', f.value ->> '$.value'), char(10) ORDER BY f.key)
+       FROM json_each(e.value, '$.fields') f WHERE f.type = 'object'),
+    e.value ->> '$.footer.text') AS part
+  FROM json_each(${payloadSql()}, '$.embeds') e
+  WHERE e.type = 'object' AND COALESCE(e.value ->> '$.type', 'rich') != 'poll_result'`;
+
+/** Rules process hidden messages too. A visible message must never carry a card naming a hidden channel. */
+export const RULE_LINKED_TEXT_SQL = `COALESCE((
+  SELECT group_concat(part, char(10) ORDER BY card IS NULL, card, link) FROM (
+    ${CARD_TEXT_SQL}
+    UNION ALL
+    SELECT NULL, ml.link_id, CASE WHEN m.raw_json IS NULL THEN ${linkTextSql('l', 's.id = m.id')} ELSE ${pluginLinkTextSql('l')} END
+    FROM message_links ml JOIN links l ON l.id = ml.link_id WHERE ml.message_id = m.id
+  ) WHERE trim(part) != '' AND (${noHiddenRefSql('part')} OR NOT ${visibleMessageSql('m')})
+), '')`;
+
+export const HAS_RULE_TEXT_SQL = `(${MESSAGE_TEXT_SQL} != '' OR ${RULE_LINKED_TEXT_SQL} != '')`;
+
 const MESSAGE_ID_COLUMNS = 'm.id, m.channel_id AS channelId, m.author_id AS authorId, m.ts';
 
 /** A message's own columns (a PluginMessage) for messages alias `m`, without what it links to. */
 export const MESSAGE_ROW_COLUMNS = `${MESSAGE_ID_COLUMNS}, ${MESSAGE_TEXT_SQL} AS content`;
 
 /** Columns of a TextMessage for messages alias `m`: SELECT them, then FROM messages m. */
-export const TEXT_MESSAGE_COLUMNS = `${MESSAGE_ROW_COLUMNS}, ${LINKED_TEXT_SQL} AS linked`;
+export const TEXT_MESSAGE_COLUMNS = `${MESSAGE_ROW_COLUMNS}, ${RULE_LINKED_TEXT_SQL} AS linked`;
 
 /** One stored message with its full text; undefined when not archived. */
 export function textMessage(db: Db, messageId: string): TextMessage | undefined {
-  let statement = textStatements.get(db);
-  if (!statement) {
-    statement = db.prepare(`SELECT ${MESSAGE_ID_COLUMNS},
-      CASE WHEN EXISTS (SELECT 1 FROM derived_texts d WHERE d.message_id = m.id)
-        THEN ${MESSAGE_TEXT_SQL} ELSE m.content END AS content,
-      CASE WHEN EXISTS (SELECT 1 FROM message_links ml WHERE ml.message_id = m.id)
-        THEN ${LINKED_TEXT_SQL} ELSE '' END AS linked
-      FROM messages m WHERE m.id = ?`);
-    textStatements.set(db, statement);
-  }
-  return statement.get(messageId) as TextMessage | undefined;
+  return writeStatement(db, `SELECT ${TEXT_MESSAGE_COLUMNS} FROM messages m WHERE m.id = ?`).get(messageId) as TextMessage | undefined;
 }
 
-/** How many of a message's links have text; a rise means linked text arrived after the message did. */
-export function textedLinkCount(db: Db, messageId: string): number {
-  let statement = countStatements.get(db);
-  if (!statement) {
-    statement = db.prepare(`SELECT COUNT(text) FROM (${linkTextsSql('@message')})`).pluck();
-    countStatements.set(db, statement);
-  }
-  return statement.get({ message: messageId }) as number;
+/** Compare the text itself: a title can gain a description without gaining another link. */
+export function ruleLinkedText(db: Db, messageId: string): string {
+  return writeStatement(db, `SELECT ${RULE_LINKED_TEXT_SQL} FROM messages m WHERE m.id = ?`).pluck().get(messageId) as string;
 }
 
 /** Added derived/link text retains original arrival source with supplied timestamp. Legacy messages count as fetched, never live. */

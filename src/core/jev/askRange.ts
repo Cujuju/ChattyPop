@@ -7,7 +7,7 @@ import { assertHostedMayRead, hostedMayReadSql } from '../channelPolicy';
 import type { Db } from '../db';
 import { inChannelOrChildSql } from '../queries/channelScope';
 import { visibleMessageSql, withinChannelScopeSql } from '../queries/privacy';
-import { MESSAGE_TEXT_SQL, TEXT_MESSAGE_COLUMNS, clampCount } from '../queries/messageText';
+import { HAS_RULE_TEXT_SQL, TEXT_MESSAGE_COLUMNS, clampCount } from '../queries/messageText';
 import type { TextMessage } from '../arrival';
 import type { MessageJudge } from './messageJudge';
 import { customQuestion } from './questions';
@@ -26,7 +26,7 @@ export async function askRange(db: Db, judge: MessageJudge, jev: DecisionProvide
   const messages = db
     .prepare(
       `SELECT ${TEXT_MESSAGE_COLUMNS} FROM messages m
-       WHERE ${MESSAGE_TEXT_SQL} != '' AND ${inChannelOrChildSql('@channel')} AND ${hostedMayReadSql('m.channel_id')}
+       WHERE ${HAS_RULE_TEXT_SQL} AND ${inChannelOrChildSql('@channel')} AND ${hostedMayReadSql('m.channel_id')}
          AND ${withinChannelScopeSql(visibleMessageSql('m'), '@channel')}
        ORDER BY m.ts DESC LIMIT @limit`,
     )
@@ -46,7 +46,7 @@ export async function askRange(db: Db, judge: MessageJudge, jev: DecisionProvide
         }
         if (r.costUsd !== null) costs.push(r.costUsd);
         const a = r.answers.ask as Answer | undefined;
-        return a ? { messageId: m.id, channelId: m.channelId, ts: m.ts, content: m.content, ...answerValue(a) } : null;
+        return a ? { messageId: m.id, channelId: m.channelId, ts: m.ts, content: m.content || m.linked, ...answerValue(a) } : null;
       } catch {
         failed++;
         return null;

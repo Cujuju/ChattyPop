@@ -11,7 +11,8 @@ import type { Db } from '../db';
 import { rawJsonSql } from '../queries/messageContent';
 import { mentionsFrom } from '../queries/messageExtras';
 import { displayNameSql } from '../queries/names';
-import { visibleMessageRefSql } from '../queries/privacy';
+import { MESSAGE_TEXT_SQL, RULE_LINKED_TEXT_SQL } from '../queries/messageText';
+import { noHiddenRefSql, visibleMessageRefSql } from '../queries/privacy';
 
 /** Rule columns as stored in the archive database. */
 export interface RuleRow {
@@ -309,7 +310,9 @@ export function ruleRuns(db: Db, ruleId: number, limit: number): RuleRun[] {
     .prepare(
       `SELECT r.id, r.rule_id AS ruleId, r.message_id AS messageId, r.channel_id AS channelId, c.name AS channelName,
               CASE WHEN m.id IS NULL THEN NULL ELSE ${displayNameSql('m.author_id', 'm.channel_id')} END AS authorName,
-              m.content AS content, ${rawJsonSql('$.mentions')} AS mentionsJson, r.live, r.at
+              CASE WHEN m.content = '' THEN COALESCE(NULLIF(${RULE_LINKED_TEXT_SQL}, ''),
+                CASE WHEN ${noHiddenRefSql(MESSAGE_TEXT_SQL)} THEN ${MESSAGE_TEXT_SQL} END) ELSE m.content END AS content,
+              ${rawJsonSql('$.mentions')} AS mentionsJson, r.live, r.at
        FROM rule_runs r LEFT JOIN channels c ON c.id = r.channel_id
        LEFT JOIN messages m ON m.id = r.message_id LEFT JOIN users u ON u.id = m.author_id
        WHERE r.rule_id = ? AND (r.channel_id IS NULL OR ${visibleMessageRefSql('r.channel_id', 'r.message_id')})

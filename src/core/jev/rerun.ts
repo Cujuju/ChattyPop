@@ -5,7 +5,7 @@ import { asksJev } from '@shared/ruleKinds';
 import { LOCAL_ONLY_IDS_SQL } from '../channelPolicy';
 import type { Db } from '../db';
 import { inChannelOrChildSql } from '../queries/channelScope';
-import { MESSAGE_TEXT_SQL, TEXT_MESSAGE_COLUMNS, assertRange } from '../queries/messageText';
+import { HAS_RULE_TEXT_SQL, TEXT_MESSAGE_COLUMNS, assertRange } from '../queries/messageText';
 import type { TextMessage } from '../arrival';
 import { loadRule, ruleRows } from '../rules/ruleStore';
 import { CLASSES } from './classes';
@@ -48,7 +48,7 @@ export function rerunMessages(db: Db, req: JevRerunRequest): TextMessage[] {
   return db
     .prepare(
       `SELECT ${TEXT_MESSAGE_COLUMNS} FROM messages m
-       WHERE ${MESSAGE_TEXT_SQL} != '' AND m.ts >= @from AND m.ts < @to AND ${scope}
+       WHERE ${HAS_RULE_TEXT_SQL} AND m.ts >= @from AND m.ts < @to AND ${scope}
          AND m.channel_id NOT IN (${LOCAL_ONLY_IDS_SQL})
        ORDER BY m.ts DESC LIMIT @limit`,
     )

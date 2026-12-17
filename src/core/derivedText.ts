@@ -1,6 +1,6 @@
 // Stores and indexes plugin-derived message text and link text. Content and search include derived text; linked text describes shared URLs.
 import type { Db } from './db';
-import { textedLinkCount } from './queries/messageText';
+import { ruleLinkedText } from './queries/messageText';
 
 /** Upserts derived text by source. record writes plugin bookkeeping in the same transaction. */
 export function storeDerivedText(db: Db, messageId: string, source: string, order: number, text: string, record?: () => void, part: string | null = null): void {
@@ -45,19 +45,22 @@ export function partTexts(db: Db, messageIds: readonly string[]): PartText[] {
   return rows.map((r) => ({ messageId: r.messageId, pluginId: r.source.slice(0, r.source.indexOf(':')), part: r.part, text: r.text }));
 }
 
-/** Upserts plugin link text and bookkeeping atomically. Returns messages whose links first gained text from this source for rejudgment. */
+/** Upserts plugin link text and bookkeeping atomically. Returns messages whose readable posts changed. */
 export function storeLinkText(db: Db, url: string, source: string, text: string, record?: () => void): string[] {
   return db.transaction(() => {
     const ids = db
       .prepare('SELECT DISTINCT ml.message_id FROM message_links ml JOIN links l ON l.id = ml.link_id WHERE l.url = ?')
       .pluck()
       .all(url) as string[];
-    const before = new Map(ids.map((id) => [id, textedLinkCount(db, id)]));
+    const before = new Map(ids.map((id) => [id, ruleLinkedText(db, id)]));
     record?.();
     db.prepare(
       `INSERT INTO link_texts (url, source, text) VALUES (?, ?, ?)
        ON CONFLICT(url, source) DO UPDATE SET text = excluded.text`,
     ).run(url, source, text);
-    return ids.filter((id) => textedLinkCount(db, id) > (before.get(id) ?? 0));
+    return ids.filter((id) => {
+      const after = ruleLinkedText(db, id);
+      return after && after !== before.get(id);
+    });
   })();
 }
