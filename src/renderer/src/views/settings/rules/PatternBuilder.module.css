@@ -8,6 +8,10 @@
   min-width: 0;
 }
 
+.builder {
+  container-type: inline-size;
+}
+
 /* Sized like the rule page's other field hints. */
 .builder :global(.cp-hint) {
   margin: 0;
@@ -79,6 +83,17 @@
   color: var(--cp-text-1);
 }
 .methods svg { color: var(--cp-accent); }
+
+/* Keep both editing modes together when the four labels cannot share one row. */
+@container (width < 31em) {
+  .methods {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .methods button {
+    padding-inline: var(--cp-space-2);
+  }
+}
 
 /* Sample text with each match marked in the section colour. */
 .sample,

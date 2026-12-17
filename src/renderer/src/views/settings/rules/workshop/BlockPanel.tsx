@@ -141,29 +141,31 @@ export function BlockPanel(p: {
         </Button>
       </Show>
       <Show when={type() === 'list' || type() === 'except'}>
-        <div>{type() === 'list' ? 'Allowed words or phrases' : 'Excluded words or phrases'}</div>
-        <div class={css.row}>
-          <div class={css.pool}>
-            <For each={item().words}>
-              {(word) => <RemovableChip label={word} onRemove={() => p.patch({ words: item().words.filter((w) => w !== word) })} />}
-            </For>
-            <input
-              aria-label="Add word or phrase"
-              placeholder="Add another…"
-              value={draft()}
-              onInput={(e) => setDraft(e.currentTarget.value)}
-              onBlur={commit}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.isComposing) {
-                  e.preventDefault();
-                  commit();
-                }
-              }}
-            />
+        <div class={css.stack}>
+          <span>{type() === 'list' ? 'Allowed words or phrases' : 'Excluded words or phrases'}</span>
+          <div class={css.entry}>
+            <div class={css.pool}>
+              <For each={item().words}>
+                {(word) => <RemovableChip label={word} onRemove={() => p.patch({ words: item().words.filter((w) => w !== word) })} />}
+              </For>
+              <input
+                aria-label="Add word or phrase"
+                placeholder="Add another…"
+                value={draft()}
+                onInput={(e) => setDraft(e.currentTarget.value)}
+                onBlur={commit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.isComposing) {
+                    e.preventDefault();
+                    commit();
+                  }
+                }}
+              />
+            </div>
+            <Button icon="plus" disabled={!draft().trim()} onClick={commit}>
+              Add
+            </Button>
           </div>
-          <Button icon="plus" disabled={!draft().trim()} onClick={commit}>
-            Add
-          </Button>
         </div>
       </Show>
       <Show when={type() === 'number'}>

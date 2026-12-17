@@ -36,6 +36,13 @@
   color: var(--cp-piece);
   border-radius: var(--cp-radius-lg);
 }
+.scroll .lane .piece,
+.scroll .connector {
+  display: flex;
+}
+.scroll .connector:hover {
+  color: var(--cp-link-hover);
+}
 .scroll .lane .piece {
   flex-direction: column;
   align-items: flex-start;

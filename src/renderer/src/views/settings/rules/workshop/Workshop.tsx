@@ -73,7 +73,11 @@ export function PatternWorkshop(p: {
     const range = makeChoice(s().parts, ...selection());
     if (!range) return;
     replace(range.parts, range.selected);
-    queueMicrotask(() => body.querySelector<HTMLInputElement>('[aria-label="Add word or phrase"]')?.focus({ preventScroll: true }));
+    queueMicrotask(() => {
+      const field = body.querySelector<HTMLInputElement>('[aria-label="Add word or phrase"]');
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: 'nearest' });
+    });
   };
   const auto = () => {
     const found = detect(s().parts);
@@ -103,179 +107,195 @@ export function PatternWorkshop(p: {
     })[tab];
   return (
     <Portal>
-      <ModalDialog id="patternWorkshop" open title="Build a pattern" size="wide" onClose={p.cancel}>
+      <ModalDialog id="patternWorkshop" open title="Build a pattern" size="wide" flush onClose={p.cancel}>
         <div ref={body} class={css.workshop}>
-          <div class={css.between}>
-            <SegGroup role="radiogroup" ariaLabel="Pattern editor" value={s().manual ? 'manual' : 'guided'} onChange={setMode}>
-              <SegButton value="guided" label="Guided" size="sm" />
-              <SegButton value="manual" label="Edit regex" size="sm" />
-            </SegGroup>
-            <div class={css.row}>
-              <Button plain icon="undo" disabled={!history().length} onClick={undo}>
-                Undo
-              </Button>
-              <Button plain icon="refresh" onClick={reset}>
-                Reset
-              </Button>
+          <div class={css.content}>
+            <div class={css.editor}>
+              <div class={css.between}>
+                <SegGroup role="radiogroup" ariaLabel="Pattern editor" value={s().manual ? 'manual' : 'guided'} onChange={setMode}>
+                  <SegButton value="guided" label="Guided" size="sm" />
+                  <SegButton value="manual" label="Edit regex" size="sm" />
+                </SegGroup>
+                <div class={css.row}>
+                  <Button plain icon="undo" disabled={!history().length} onClick={undo}>
+                    Undo
+                  </Button>
+                  <Button plain icon="refresh" onClick={reset}>
+                    Reset
+                  </Button>
+                </div>
+              </div>
+              <Show
+                when={!s().manual}
+                fallback={
+                  <Manual
+                    value={s().manual!}
+                    change={(manual) => change({ manual })}
+                    hasGuided={!!s().parts.length}
+                    reload={() => {
+                      try {
+                        change({ manual: { body: guidedSource(s()), flags: s().flags } });
+                      } catch (e) {
+                        setNotice(errorText(e));
+                      }
+                    }}
+                  />
+                }
+              >
+                <div class={css.presets}>
+                  Try{' '}
+                  <For each={templates}>
+                    {(title, i) => (
+                      <Button plain active={draft().demo === i()} onClick={() => load(i())}>
+                        {title}
+                      </Button>
+                    )}
+                  </For>
+                </div>
+                <div class={css.entry}>
+                  <Icon name="conversation" />
+                  <div class={css.source}>
+                    <Show when={highlighted()}>
+                      {(span) => (
+                        <div class={css.mirror} aria-hidden="true">
+                          {draft().message.slice(0, span().a)}
+                          <mark data-tone={tone(span().p, span().i)}>{span().p.text}</mark>
+                          {draft().message.slice(span().b)}
+                        </div>
+                      )}
+                    </Show>
+                    <textarea
+                      ref={input}
+                      rows={1}
+                      aria-label="Example message"
+                      placeholder="Paste a message here"
+                      value={draft().message}
+                      onInput={() => update(input.value)}
+                      onSelect={readSelection}
+                      onMouseUp={readSelection}
+                      onKeyUp={readSelection}
+                    />
+                  </div>
+                  <Button
+                    icon="plus"
+                    disabled={
+                      !draft()
+                        .message.slice(...selection())
+                        .trim()
+                    }
+                    onClick={make}
+                  >
+                    Make block
+                  </Button>
+                </div>
+                <div class={css.between}>
+                  <span>Highlight a word or phrase above, then choose Make block.</span>
+                  <div class={css.row}>
+                    <Button plain disabled={!s().parts.length} onClick={() => replace(splitWords(s().parts), 0)}>
+                      Split words
+                    </Button>
+                    <Button plain icon="star" disabled={!s().parts.length} onClick={auto}>
+                      Auto-detect
+                    </Button>
+                  </div>
+                </div>
+              </Show>
+              <Show when={s().parts.length || s().manual}>
+                <div class={css.canvas}>
+                  <Show when={!s().manual}>
+                    <Flow
+                      s={s()}
+                      index={index()}
+                      hover={hover()}
+                      point={point}
+                      select={(i, link) => {
+                        select(i);
+                        setPanel(link ? 'links' : 'block');
+                      }}
+                      move={move}
+                    />
+                  </Show>
+                  <div class={css.between}>
+                    <span>{s().manual ? 'JavaScript regex. Guided edits stay separate.' : 'Click a link to set spacing or order.'}</span>
+                    <div class={css.row}>
+                      <Button plain onClick={() => setFull(!full())}>
+                        {full() ? 'Hide' : 'Full'} regex
+                      </Button>
+                      <Button plain icon="copy" disabled={!result().re} onClick={() => void copy()}>
+                        Copy regex
+                      </Button>
+                    </div>
+                  </div>
+                  <Show when={full()}>
+                    <code class={css.code}>{result().re?.toString()}</code>
+                  </Show>
+                </div>
+              </Show>
+            </div>
+            <Show when={s().parts.length || s().manual}>
+              <div class={css.tabs}>
+                <For each={tabs.filter(([t]) => !s().manual || ['captures', 'filters'].includes(t))}>
+                  {([t, title, icon]) => (
+                    <Button plain active={panel() === t} icon={icon} onClick={() => setPanel(t)}>
+                      {title}
+                      {count(t) ? ' · ' + count(t) : ''}
+                    </Button>
+                  )}
+                </For>
+              </div>
+              <div class={css.inspector}>
+                <Switch>
+                  <Match when={panel() === 'block' && !s().manual}>
+                    <Show keyed when={index() + 1}>
+                      {(_key) => (
+                        <BlockPanel parts={s().parts} index={index()} patch={patch} replace={replace} move={(to) => move(index(), to)} />
+                      )}
+                    </Show>
+                  </Match>
+                  <Match when={panel() === 'links'}>
+                    <Connections s={s()} index={index()} select={select} patch={patch} replace={replace} change={change} />
+                  </Match>
+                  <Match when={panel() === 'message'}>
+                    <MessagePanel s={s()} change={change} />
+                  </Match>
+                  <Match when={panel() === 'captures'}>
+                    <CapturePanel s={s()} change={change} index={index()} select={select} patch={patch} re={result().re} preview={preview()} />
+                  </Match>
+                  <Match when={panel() === 'filters'}>
+                    <FilterPanel s={s()} change={change} re={result().re} />
+                  </Match>
+                </Switch>
+                <Show when={result().error}>
+                  <div class="cp-error" role="alert">
+                    {result().error}
+                  </div>
+                </Show>
+              </div>
+            </Show>
+            <div class={css.checks}>
+              <Show when={blocked()}>
+                <span class="cp-error" role="alert">
+                  Similar meaning requires a message trigger and no other Jev question in this rule.
+                </span>
+              </Show>
+              <Show when={notice()}>
+                <output class={css.notice}>{notice()}</output>
+              </Show>
+              <Tests
+                s={s()}
+                pattern={result().prepared}
+                examples={examples()}
+                set={(examples) => save({ ...draft(), examples, customExamples: true })}
+              />
+              <PatternTester
+                archiveOnly
+                re={result().prepared?.re ?? null}
+                pattern={result().value ?? ''}
+                where={p.where}
+                contains={p.contains}
+              />
             </div>
           </div>
-          <Show
-            when={!s().manual}
-            fallback={
-              <Manual
-                value={s().manual!}
-                change={(manual) => change({ manual })}
-                hasGuided={!!s().parts.length}
-                reload={() => {
-                  try {
-                    change({ manual: { body: guidedSource(s()), flags: s().flags } });
-                  } catch (e) {
-                    setNotice(errorText(e));
-                  }
-                }}
-              />
-            }
-          >
-            <div class={css.presets}>
-              Try{' '}
-              <For each={templates}>
-                {(title, i) => (
-                  <Button plain active={draft().demo === i()} onClick={() => load(i())}>
-                    {title}
-                  </Button>
-                )}
-              </For>
-            </div>
-            <div class={css.entry}>
-              <Icon name="conversation" />
-              <div class={css.source}>
-                <Show when={highlighted()}>
-                  {(span) => (
-                    <div class={css.mirror} aria-hidden="true">
-                      {draft().message.slice(0, span().a)}
-                      <mark data-tone={tone(span().p, span().i)}>{span().p.text}</mark>
-                      {draft().message.slice(span().b)}
-                    </div>
-                  )}
-                </Show>
-                <textarea
-                  ref={input}
-                  rows={1}
-                  aria-label="Example message"
-                  placeholder="Paste a message here"
-                  value={draft().message}
-                  onInput={() => update(input.value)}
-                  onSelect={readSelection}
-                  onMouseUp={readSelection}
-                  onKeyUp={readSelection}
-                />
-              </div>
-              <Button
-                icon="plus"
-                disabled={
-                  !draft()
-                    .message.slice(...selection())
-                    .trim()
-                }
-                onClick={make}
-              >
-                Make block
-              </Button>
-            </div>
-            <div class={css.between}>
-              <span>Highlight a word or phrase above, then choose Make block.</span>
-              <div class={css.row}>
-                <Button plain disabled={!s().parts.length} onClick={() => replace(splitWords(s().parts), 0)}>
-                  Split words
-                </Button>
-                <Button plain icon="star" disabled={!s().parts.length} onClick={auto}>
-                  Auto-detect
-                </Button>
-              </div>
-            </div>
-          </Show>
-          <Show when={s().parts.length || s().manual}>
-            <div class={css.canvas}>
-              <Show when={!s().manual}>
-                <Flow
-                  s={s()}
-                  index={index()}
-                  hover={hover()}
-                  point={point}
-                  select={(i, link) => {
-                    select(i);
-                    setPanel(link ? 'links' : 'block');
-                  }}
-                  move={move}
-                />
-              </Show>
-              <div class={css.between}>
-                <span>{s().manual ? 'JavaScript regex. Guided edits stay separate.' : 'Click a link to set spacing or order.'}</span>
-                <div class={css.row}>
-                  <Button plain onClick={() => setFull(!full())}>
-                    {full() ? 'Hide' : 'Full'} regex
-                  </Button>
-                  <Button plain icon="copy" disabled={!result().re} onClick={() => void copy()}>
-                    Copy regex
-                  </Button>
-                </div>
-              </div>
-              <Show when={full()}>
-                <code class={css.code}>{result().re?.toString()}</code>
-              </Show>
-            </div>
-            <div class={css.tabs}>
-              <For each={tabs.filter(([t]) => !s().manual || ['captures', 'filters'].includes(t))}>
-                {([t, title, icon]) => (
-                  <Button plain active={panel() === t} icon={icon} onClick={() => setPanel(t)}>
-                    {title}
-                    {count(t) ? ' · ' + count(t) : ''}
-                  </Button>
-                )}
-              </For>
-            </div>
-            <div class={css.inspector}>
-              <Switch>
-                <Match when={panel() === 'block' && !s().manual}>
-                  <Show keyed when={index() + 1}>
-                    {(_key) => <BlockPanel parts={s().parts} index={index()} patch={patch} replace={replace} move={(to) => move(index(), to)} />}
-                  </Show>
-                </Match>
-                <Match when={panel() === 'links'}>
-                  <Connections s={s()} index={index()} select={select} patch={patch} replace={replace} change={change} />
-                </Match>
-                <Match when={panel() === 'message'}>
-                  <MessagePanel s={s()} change={change} />
-                </Match>
-                <Match when={panel() === 'captures'}>
-                  <CapturePanel s={s()} change={change} index={index()} select={select} patch={patch} re={result().re} preview={preview()} />
-                </Match>
-                <Match when={panel() === 'filters'}>
-                  <FilterPanel s={s()} change={change} re={result().re} />
-                </Match>
-              </Switch>
-              <Show when={result().error}>
-                <div class="cp-error" role="alert">
-                  {result().error}
-                </div>
-              </Show>
-            </div>
-          </Show>
-          <Show when={blocked()}>
-            <span class="cp-error" role="alert">
-              Similar meaning requires a message trigger and no other Jev question in this rule.
-            </span>
-          </Show>
-          <Show when={notice()}>
-            <output class={css.notice}>{notice()}</output>
-          </Show>
-          <Tests
-            s={s()}
-            pattern={result().prepared}
-            examples={examples()}
-            set={(examples) => save({ ...draft(), examples, customExamples: true })}
-          />
-          <PatternTester archiveOnly re={result().prepared?.re ?? null} pattern={result().value ?? ''} where={p.where} contains={p.contains} />
           <div class={css.footer}>
             <Show when={!s().manual}>
               <Check label="Match case" value={!s().flags.includes('i')} change={(v) => change({ flags: v ? 'u' : 'iu' })} />

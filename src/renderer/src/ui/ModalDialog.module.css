@@ -35,6 +35,11 @@
   overflow-y: auto;
 }
 
+.body[data-flush='true'] {
+  padding: 0;
+  overflow: hidden;
+}
+
 /* The answers, at the foot on the right: the safe one first, the one it asks about last. */
 .body > :global(.cp-actions) {
   justify-content: flex-end;
