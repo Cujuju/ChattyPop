@@ -101,9 +101,12 @@ const FTS_STOPWORDS = new Set(
   'am an as at be by do he if in is it me my of on or so to up us we the and for are was were what when where which who whom whose why how did does has have had not but you your our their they them this that these those with from into about any all can could would should will just been being there here then than also its it\'s say said tell know'.split(' '),
 );
 
+/** Contraction endings (they're, we've, you'll) that splitting would leave as two-letter words. */
+const CONTRACTION_ENDING = /(?<=\p{L})['’](?:re|ve|ll)(?![\p{L}\p{N}])/gu;
+
 /** Distinctive words as quoted FTS5 terms joined by OR (ftsTerm: longer words match as prefixes); null when none remain. */
 export function ftsQuery(text: string): string | null {
-  const words = [...new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u))]
+  const words = [...new Set(text.toLowerCase().replace(CONTRACTION_ENDING, '').split(/[^\p{L}\p{N}]+/u))]
     .filter((word) => [...word].length >= FTS_WORD_MIN_CHARS && !FTS_STOPWORDS.has(word))
     .slice(0, FTS_WORDS_MAX);
   return words.length ? words.map((word) => ftsTerm(word, true)).join(' OR ') : null;

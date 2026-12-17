@@ -216,6 +216,10 @@ describe('ftsQuery', () => {
     expect(ftsQuery('What is the team saying about AI on it?')).toBe('"team"* OR "saying"* OR "ai"');
   });
 
+  it('drops contraction endings instead of searching them as two-letter words', () => {
+    expect(ftsQuery("What’s the AI they’re into? We've seen you'll re ve")).toBe('"ai" OR "seen"* OR "re" OR "ve"');
+  });
+
   it('caps at twelve unique words after filtering', () => {
     const words = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa', 'lambda', 'omicron', 'omega'];
     expect(ftsQuery(`what alpha ${words.join(' ')} omega`)).toBe(words.slice(0, QUERY_WORDS_MAX).map((word) => `"${word}"*`).join(' OR '));

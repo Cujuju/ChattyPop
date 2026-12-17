@@ -260,7 +260,7 @@ describe('search finds short words', () => {
     ], ARRIVAL.gateway);
   });
 
-  it('matches a one- or two-letter final word whole, not as the start of longer words', () => {
+  it('matches a two-letter final word whole, not as the start of longer words', () => {
     expect(hits('ai')).toEqual(['AI is here']);
     expect(hits('AI?')).toEqual(['AI is here']);
     expect(hits('cold ai')).toEqual([]);
@@ -268,6 +268,5 @@ describe('search finds short words', () => {
 
   it('still matches a final word of three or more letters as a prefix while typing', () => {
     expect(hits('rel')).toEqual(['release notes']);
-    expect(hits('ai')).not.toContain('aim higher');
   });
 });
