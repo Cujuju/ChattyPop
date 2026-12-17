@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildPattern, EMPTY_PATTERN_SPEC } from '@shared/keywordPattern';
+import { workshop } from '@shared/guidedPattern';
+import { SETTINGS_KEYS } from '@shared/settings';
 import { ruleSubject } from '@shared/rules';
 import { ARRIVAL } from '../src/core/arrival';
+import { compressRawJson, setSetting } from '../src/core/db';
 import { storeDerivedText, storeLinkText } from '../src/core/derivedText';
 import { previewPattern } from '../src/core/patternPreview';
 import { addedTextArrival, textMessage } from '../src/core/queries/messageText';
@@ -38,6 +41,35 @@ describe('rule text', () => {
     h.say('watch', { extra: { embeds: [{ ...card, footer: { text: 'sold' } }] } });
     expect(runsOf(h, id)).toEqual([[hit.id, true, ['done']]]);
     expect(preview(pattern).map((p) => p.messageId)).toEqual([hit.id]);
+  });
+
+  it('applies capture filters and templates to a bot embed in the pattern workshop', () => {
+    const spec = workshop();
+    spec.manual = { body: 'quartz (?<price>[0-9]+)', flags: '' };
+    spec.template = 'Price {price}';
+    spec.field = 'price';
+    spec.filter = 'below';
+    spec.amount = 50;
+    const text = { pattern: '', spec: null, workshop: spec };
+    const id = h.rules.create(probeRule({ text }));
+    const m = h.say('', { extra: { author: BOT, embeds: [{ description: 'quartz 40' }] } });
+    h.say('', { extra: { author: BOT, embeds: [{ description: 'quartz 60' }] } });
+    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
+    expect(h.probe.runs[0]?.event).toMatchObject({ hit: { highlight: { excerpt: 'Price 40' } } });
+    expect(previewPattern(h.db, text, {}, null).hits.map((p) => p.messageId)).toEqual([m.id]);
+  });
+
+  it('reads compressed cards during catch-up and respects hidden references in the archive', async () => {
+    const m = h.say('', { extra: { embeds: [{ description: 'quartz in <#c2>' }] } });
+    h.db.prepare('UPDATE messages SET raw_json = ? WHERE id = ?').run(compressRawJson(JSON.stringify(m)), m.id);
+    const id = watch('quartz');
+    await h.matcher.catchUpJudgments();
+    expect(h.probe.runs.some((run) => run.rule.id === id && run.event.kind === 'message' && run.event.m.id === m.id)).toBe(true);
+    expect(preview('quartz')).toHaveLength(1);
+    h.db.prepare("UPDATE channels SET hide_in_privacy = 1 WHERE id = 'c2'").run();
+    setSetting(h.db, SETTINGS_KEYS.privacyMode, true);
+    expect(preview('quartz')).toEqual([]);
+    expect(h.engine.kinds.history('ruleprobe.instant', id)!.matches()).toEqual([]);
   });
 
   it('checks late previews and changed descriptions even when the link count stays the same', () => {
@@ -79,6 +111,8 @@ describe('rule text', () => {
     const id = h.rules.create(probeRule({ meaning: 'minerals' }));
     h.jev.values = { [ruleSubject(id)]: 1 };
     h.say('', { extra: { embeds: [{ image: { url: URL } }] } });
+    h.db.prepare("UPDATE channels SET local_ai_only = 1 WHERE id = 'c2'").run();
+    h.say('', { channel: 'c2', extra: { embeds: [{ description: 'private quartz' }] } });
     const m = h.say('', { extra: { author: BOT, embeds: [{ description: 'quartz' }] } });
     await settleAsync();
     expect(h.jev.requests).toHaveLength(1);
