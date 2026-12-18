@@ -86,6 +86,16 @@ function LiveUpdatesWarning() {
   );
 }
 
+/** Rules: centred beside the panel toolbar, in the Rules section colour, so the rules window is always one click away. */
+function RulesButton() {
+  return (
+    <button type="button" class={`${styles.iconButton} ${styles.rulesButton}`} data-section="rules" aria-label="Rules" title="Rules"
+      onClick={openRules}>
+      <Icon name="rules" class={styles.icon} />
+    </button>
+  );
+}
+
 /** Host PrivacyButton: retained markup, placed alongside plugin contributions. */
 function PrivacyButton() {
   return (
@@ -127,7 +137,7 @@ const HOST_ITEMS: readonly (TopBarItem & { id: HostTopBarItemId })[] = [
   },
 ];
 
-/** Fixed app frame contains the panel toolbar (Search among its panels), a live-updates warning, the layout menu, privacy, settings and plugin items. Window title names app; status bar shows version. */
+/** Fixed app frame contains the panel toolbar (Search among its panels) and Rules at its centre, a live-updates warning, the layout menu, privacy, settings and plugin items. Window title names app; status bar shows version. */
 export function TopBar() {
   // In a frameless window the bar is the title bar too: it moves the window and holds the window buttons.
   const controls = windowControls();
@@ -140,10 +150,12 @@ export function TopBar() {
           <span class={styles.appName}>{OWN_APP_NAME}</span>
         </Show>
       </div>
-      <PanelToolbar />
+      <div class={styles.center}>
+        <PanelToolbar />
+        <RulesButton />
+      </div>
       <div class={styles.end}>
         <LiveUpdatesWarning />
-        <TopBarButton label="Rules" title="Rules" onClick={openRules} icon={(c) => <Icon name="rules" class={c} />} />
         <For each={topBarItems(HOST_ITEMS)}>{(item) => <item.Component />}</For>
         <Show when={controls?.chrome === 'controls' && controls}>{(c) => <WindowControls controls={c()} />}</Show>
       </div>
