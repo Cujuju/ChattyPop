@@ -27,17 +27,17 @@ function MissedRunsField(props: { id: string; trigger: Scheduled; onChange: (t: 
   return (
     <>
       <Field
-        label="If missed"
+        label="Missed runs"
         for={`${props.id}-missed`}
-        hint={each() ? 'Each missed time runs over its own stretch, oldest first.' : 'One run covers everything since the last.'}
+        hint={each() ? 'Run each missed interval separately, oldest first.' : 'One run covers the time since the last run.'}
       >
         <Select id={`${props.id}-missed`} class={c.select} value={each() ? 'each' : 'merge'} options={MISSED_OPTIONS} onChange={pick} />
       </Field>
       <Show when={each()}>
         <Field
-          label="Going back"
+          label="Catch up for"
           for={`${props.id}-backfill`}
-          hint={`Missed times due longer ago are skipped: at most ${most()} ${most() === 1 ? 'run' : 'runs'} per start.`}
+          hint={`Skip older intervals. Run at most ${most()} ${most() === 1 ? 'run' : 'runs'} per start.`}
         >
           <NumberField
             id={`${props.id}-backfill`}
@@ -61,8 +61,10 @@ export function TimedTriggerFields(props: { id: string; trigger: TimedTrigger; o
       <Match when={as('daily')}>
         {(t) => (
           <>
-            <Field label="At" for={`${props.id}-at`}>
+            <Field label="Time" for={`${props.id}-at`}>
               <input id={`${props.id}-at`} type="time" class={c.number} value={t().at} onChange={(e) => e.currentTarget.value && props.onChange({ ...t(), at: e.currentTarget.value })} />
+            </Field>
+            <Field label="Days">
               <Checks items={DAY_ITEMS} chosen={t().days} onChange={(days) => props.onChange({ ...t(), days: [...days].sort((a, b) => a - b) })} />
             </Field>
             <MissedRunsField id={props.id} trigger={t()} onChange={props.onChange} />
@@ -72,7 +74,7 @@ export function TimedTriggerFields(props: { id: string; trigger: TimedTrigger; o
       <Match when={as('every')}>
         {(t) => (
           <>
-            <Field label="Every" for={`${props.id}-hours`} hint="From its last run.">
+            <Field label="Every" for={`${props.id}-hours`} hint="Measured from the last run.">
               <NumberField id={`${props.id}-hours`} min={TIMED_HOURS_MIN} max={TIMED_HOURS_MAX} value={t().hours} unit="hours" onChange={(n) => Number.isFinite(n) && props.onChange({ ...t(), hours: n })} />
             </Field>
             <MissedRunsField id={props.id} trigger={t()} onChange={props.onChange} />

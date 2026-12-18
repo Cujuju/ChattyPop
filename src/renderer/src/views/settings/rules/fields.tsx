@@ -1,4 +1,4 @@
-import { For, Show, createSignal, createUniqueId, type JSX } from 'solid-js';
+import { For, Show, createSignal, createUniqueId, untrack, type JSX } from 'solid-js';
 import type { Rule } from '@shared/rules';
 import { ruleSwitchLocked } from '@/state/rules';
 import { Icon } from '@/ui/icons';
@@ -9,8 +9,8 @@ import styles from './Rules.module.css';
  * A section of the rule page: a title that collapses it, then its card(s). `note` shows beside the title;
  * `summary`, while collapsed, says what the section holds. Collapsed content stays mounted, keeping its state.
  */
-export function Step(props: { title: string; note?: string; summary?: string; children: JSX.Element }) {
-  const [open, setOpen] = createSignal(true);
+export function Step(props: { title: string; note?: string; summary?: string; collapsed?: boolean; children: JSX.Element }) {
+  const [open, setOpen] = createSignal(untrack(() => !props.collapsed));
   const bodyId = createUniqueId();
   const note = (): string | undefined => (open() ? props.note : (props.summary ?? props.note));
   return (
@@ -48,7 +48,7 @@ export function AddOns(props: { items: AddOn[]; note?: JSX.Element }) {
         <For each={props.items}>
           {(it) => (
             <button type="button" class={styles.addChip} title={it.hint} onClick={() => it.onAdd()}>
-              + {it.label}
+              <Icon name="plus" /> {it.label}
             </button>
           )}
         </For>
@@ -58,16 +58,6 @@ export function AddOns(props: { items: AddOn[]; note?: JSX.Element }) {
       </div>
     </Show>
   );
-}
-
-/** Options added but not filled in yet: shown though their value is still empty. Keys are a step's own names. */
-export function createAdded() {
-  const [keys, setKeys] = createSignal<ReadonlySet<string>>(new Set());
-  return {
-    has: (key: string): boolean => keys().has(key),
-    add: (key: string): void => void setKeys(new Set([...keys(), key])),
-    drop: (key: string): void => void setKeys(new Set([...keys()].filter((k) => k !== key))),
-  };
 }
 
 /** A rule's on/off switch; locked rules say why. */
@@ -116,7 +106,7 @@ export function Field(props: {
             type="button"
             class={styles.fieldRemove}
             aria-label={props.removeLabel ?? 'Remove'}
-            title="Remove"
+            title={props.removeLabel ?? 'Remove'}
             onClick={() => remove()()}
           >
             <Icon name="close" />

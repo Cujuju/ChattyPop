@@ -39,7 +39,9 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve)
 
 beforeAll(async () => {
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} });
-  vi.stubGlobal('document', { getElementById: () => null });
+  vi.stubGlobal('document', { documentElement: {}, getElementById: () => null });
+  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('innerWidth', VIEWPORT_PX);
   vi.stubGlobal('innerHeight', VIEWPORT_PX);
   const output = tempDir();

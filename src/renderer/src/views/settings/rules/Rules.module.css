@@ -1,6 +1,7 @@
-/* Settings → Rules: the rule list beside the open rule (When, If, Then, Recent runs). Hooks:
-   .item[data-current|off|error], .headSwitch[data-draft], .field[data-tone], .action[data-open],
-   .outcome[data-outcome], .pill[data-kind]. */
+/* Desktop Rules window and the phone's Rules page. */
+.dialog {
+  --cp-dialog-w: var(--cp-rules-window-w);
+}
 
 /* Fills the page body, so the list and the open rule scroll on their own; the narrow query below measures it. */
 .body {
@@ -11,13 +12,10 @@
   container-type: inline-size;
 }
 
-/* Under its min height the page body scrolls instead. */
 .layout {
   display: flex;
   flex: 1 1 auto;
-  min-height: var(--cp-rules-split-min-h);
-  border: var(--cp-border-w) solid var(--cp-border);
-  border-radius: var(--cp-radius-md);
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -36,7 +34,7 @@
 /* Stays put while the list under it scrolls. */
 .filter {
   flex: none;
-  margin: var(--cp-space-5);
+  margin: var(--cp-space-6) var(--cp-space-7);
   height: var(--cp-btn-h);
   padding: 0 var(--cp-space-5);
   border: var(--cp-border-w) solid var(--cp-border);
@@ -98,7 +96,7 @@
   flex-direction: column;
   gap: var(--cp-space-1);
   min-width: 0;
-  padding: var(--cp-space-4) 0 var(--cp-space-4) var(--cp-space-7);
+  padding: var(--cp-space-5) 0 var(--cp-space-5) calc(var(--cp-space-7) - var(--cp-tab-indicator-h));
   border: none;
   background: none;
   color: inherit;
@@ -119,8 +117,9 @@
 }
 
 .itemLine {
+  margin: 0;
   color: var(--cp-text-muted);
-  font-size: var(--cp-text-2xs);
+  font-size: var(--cp-text-xs);
 }
 
 .item[data-off='true'] .itemName {
@@ -145,7 +144,10 @@
   color: var(--cp-accent-hover);
   font-size: var(--cp-text-2xs);
   font-weight: var(--cp-weight-semibold);
-  line-height: var(--cp-badge-line-h);
+  line-height: var(--cp-badge-h);
+  min-width: var(--cp-badge-h);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .picker {
@@ -187,7 +189,7 @@
 .nameInput {
   flex: 1 1 0;
   min-width: 12ch;
-  max-width: 40ch;
+  max-width: 100%;
   margin-inline-start: calc(-1 * var(--cp-space-3));
   padding: var(--cp-space-2) var(--cp-space-3);
   border: var(--cp-border-w) solid transparent;
@@ -196,6 +198,10 @@
   color: var(--cp-text-1);
   font-size: var(--cp-text-xl);
   font-weight: var(--cp-weight-semibold);
+}
+
+.nameInput:not(:focus) {
+  text-overflow: ellipsis;
 }
 
 .nameInput:hover,
@@ -235,7 +241,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
-  gap: var(--cp-space-8);
+  gap: var(--cp-space-7);
   max-width: var(--cp-rules-page-max-w);
   padding: var(--cp-space-7) var(--cp-space-8) var(--cp-space-8);
   overflow-y: auto;
@@ -244,6 +250,7 @@
 /* ---- Steps ---- */
 
 .step {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--cp-space-4);
@@ -259,12 +266,9 @@
 .stepTitle {
   flex: none;
   margin: 0;
-  white-space: nowrap;
-  color: var(--cp-text-2);
-  font-size: var(--cp-text-xs);
+  color: var(--cp-text-1);
+  font-size: var(--cp-text-base);
   font-weight: var(--cp-weight-semibold);
-  letter-spacing: var(--cp-tracking-label-sm);
-  text-transform: uppercase;
 }
 
 .stepSum {
@@ -277,6 +281,7 @@
 
 /* The title is the collapse control; it keeps the title's type. */
 .stepToggle {
+  min-height: var(--cp-btn-h-sm);
   display: inline-flex;
   align-items: center;
   gap: var(--cp-space-3);
@@ -333,7 +338,7 @@
   background-repeat: no-repeat;
 }
 
-/* "And it has": a quieter band under the match fields it narrows. */
+/* Quieter band for plugin fields marked as narrowing. */
 .field[data-tone='narrow'] {
   background-color: var(--cp-surface-1);
 }
@@ -343,10 +348,11 @@
   width: var(--cp-rules-label-w);
   padding-top: var(--cp-space-2);
   color: var(--cp-text-2);
-  font-size: var(--cp-text-xs);
+  font-size: var(--cp-text-md);
 }
 
 .fieldBody {
+  font-size: var(--cp-text-md);
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -379,9 +385,31 @@
   height: var(--cp-icon-md);
 }
 
-/* A line in a card with no field to sit in, inset like the fields. */
+.groupLabel {
+  margin: 0;
+  padding: var(--cp-space-6) var(--cp-space-7) var(--cp-space-2);
+  font-size: var(--cp-text-md);
+  font-weight: var(--cp-weight-semibold);
+  color: var(--cp-text-1);
+}
+
 .cardNote {
-  padding: var(--cp-space-5) var(--cp-space-7) 0;
+  margin: 0;
+  padding: 0 var(--cp-space-7) var(--cp-space-2);
+  color: var(--cp-text-muted);
+  font-size: var(--cp-text-xs);
+}
+
+.filters {
+  border-top: var(--cp-border-w) solid var(--cp-border);
+}
+
+.filterChoices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cp-space-3);
+  padding: var(--cp-space-4) var(--cp-space-7) var(--cp-space-6);
 }
 
 /* A card's last band of options to add, inset like its fields. */
@@ -400,12 +428,16 @@
 
 /* Marks a field Jev answers. */
 .jevTag {
+  vertical-align: middle;
   margin-inline-start: var(--cp-space-2);
   padding: 0 var(--cp-space-3);
   border-radius: var(--cp-radius-sm);
   background: var(--cp-surface-3);
   color: var(--cp-text-2);
-  font-size: var(--cp-text-3xs);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cp-badge-h);
+  font-size: var(--cp-text-2xs);
   font-weight: var(--cp-weight-regular);
   text-transform: none;
 }
@@ -419,6 +451,7 @@
 }
 
 .inline {
+  min-height: var(--cp-btn-h-sm);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -481,10 +514,10 @@
 
 .checkChip,
 .addChip {
+  min-height: max(var(--cp-btn-h), var(--cp-hit-min));
   display: inline-flex;
   align-items: center;
   gap: var(--cp-space-3);
-  height: var(--cp-btn-h-sm);
   padding: 0 var(--cp-space-4);
   border: var(--cp-border-w) solid var(--cp-border);
   border-radius: var(--cp-radius-sm);
@@ -504,9 +537,8 @@
 }
 
 .addChip {
-  border-style: dashed;
-  background: transparent;
-  color: var(--cp-text-muted);
+  background: var(--cp-surface-3);
+  color: var(--cp-text-2);
   cursor: pointer;
 }
 
@@ -517,6 +549,7 @@
 }
 
 .pickerAnchor {
+  max-width: 100%;
   position: relative;
 }
 
@@ -528,10 +561,13 @@
   flex-direction: column;
   gap: var(--cp-space-3);
   width: var(--cp-rules-picker-w);
+  overflow-y: auto;
   padding: var(--cp-space-3);
 }
 
 .pickerSearch {
+  flex: none;
+  min-width: 0;
   height: var(--cp-btn-h);
   padding: 0 var(--cp-space-5);
   border: var(--cp-border-w) solid var(--cp-border);
@@ -550,6 +586,7 @@
 }
 
 .pickerOption {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: var(--cp-space-1);
@@ -565,12 +602,14 @@
 }
 
 .pickerOption[aria-selected='true'] {
-  background: var(--cp-surface-hover);
+  background: var(--cp-accent-wash);
+  box-shadow: inset var(--cp-tab-indicator-h) 0 var(--cp-accent);
 }
 
 .pickerHint {
+  margin: 0;
   color: var(--cp-text-muted);
-  font-size: var(--cp-text-2xs);
+  font-size: var(--cp-text-xs);
 }
 
 .pickerEmpty {
@@ -618,13 +657,14 @@
 }
 
 .actionTitle {
-  flex: none;
+  overflow-wrap: anywhere;
   color: var(--cp-text-1);
   font-size: var(--cp-text-md);
   font-weight: var(--cp-weight-semibold);
 }
 
 .actionSum {
+  min-width: 0;
   overflow: hidden;
   color: var(--cp-text-muted);
   font-size: var(--cp-text-xs);
@@ -661,11 +701,29 @@
   height: var(--cp-icon-lg);
 }
 
-/* Its rows carry their own inset; the kind's hint lines up with their labels. */
+.filePath {
+  display: flex;
+  gap: var(--cp-space-4);
+}
+
+.filePath input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fieldBody > input[type='time'] {
+  width: auto;
+  align-self: flex-start;
+}
+
+.fieldBody > select {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
 .actionBody {
   display: flex;
   flex-direction: column;
-  padding-top: var(--cp-space-4);
   border-top: var(--cp-border-w) solid var(--cp-border-subtle);
 }
 
@@ -728,7 +786,7 @@
 }
 
 .runOutcomes {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .outcome + .outcome::before {
@@ -771,12 +829,13 @@
 
 .templates {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--cp-rules-template-min-w), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cp-rules-template-min-w)), 1fr));
   gap: var(--cp-space-6);
 }
 
 .template {
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   gap: var(--cp-space-4);
   padding: var(--cp-space-7);
@@ -793,45 +852,43 @@
   background: var(--cp-surface-4);
 }
 
-.blank {
-  flex-direction: row;
-  align-items: baseline;
-  gap: var(--cp-space-6);
-}
-
 .templateTitle {
   font-size: var(--cp-text-md);
   font-weight: var(--cp-weight-semibold);
 }
 
-.flow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cp-space-3);
-  color: var(--cp-text-muted);
-  font-size: var(--cp-text-2xs);
-}
-
-.pill {
-  padding: 0 var(--cp-space-4);
-  border-radius: var(--cp-radius-pill);
-  background: var(--cp-surface-5);
-  color: var(--cp-text-2);
-  line-height: var(--cp-badge-line-h);
-}
-
-.pill[data-kind='match'] {
-  background: color-mix(in srgb, var(--cp-section-rules) var(--cp-section-tile-mix), transparent);
-  color: var(--cp-text-1);
-}
-
-/* List + page from 760px of panel width (main/panelWindows.ts LIST_AND_RAIL_MIN_W keeps the Rules window above it);
-   narrower, a picker replaces the list and a field's label sits above it. */
+/* Below the list plus a usable editor, switch to one column. */
 @container (width < 760px) {
   .layout {
     flex-direction: column;
+  }
+
+  .picker > select {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+
+  .editorHead, .editorScroll, .newRule {
+    padding-inline: var(--cp-space-7);
+  }
+
+  .fieldLabel {
+    width: auto;
+    padding-inline-end: var(--cp-btn-h);
+    padding-top: 0;
+  }
+
+  .runs tr {
+    display: flex;
+    flex-wrap: wrap;
+    padding: var(--cp-space-4) var(--cp-space-6);
+    border-top: var(--cp-border-w) solid var(--cp-border-subtle);
+  }
+
+  .runs td {
     border: none;
+    padding: var(--cp-space-1) var(--cp-space-2);
+    white-space: normal;
   }
 
   .rail {
@@ -841,6 +898,7 @@
   /* The picker, then New rule beside it (below it where the picker takes the row). */
   .picker {
     display: flex;
+    padding: var(--cp-space-4) var(--cp-space-7);
     flex-wrap: wrap;
     align-items: center;
     gap: var(--cp-space-4);
@@ -865,6 +923,13 @@
   }
 }
 
+/* Keep a full name line when the switch, menu and save actions take most of the header. */
+@container (width < 32em) {
+  .nameInput {
+    flex-basis: 100%;
+  }
+}
+
 /* ---- The phone (PhoneSettings): the picker over the open rule, in the pane body's one scroll ---- */
 
 /* No frame or inner scroll: the rule grows with its steps and the pane body scrolls. */
@@ -877,6 +942,10 @@
 
 :global(html[data-surface='companion']) .layout {
   gap: var(--cp-space-6);
+}
+
+:global(html[data-surface='companion']) .picker {
+  padding: 0;
 }
 
 :global(html[data-surface='companion']) .picker > select {

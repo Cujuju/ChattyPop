@@ -13,7 +13,7 @@ import { confirmDialog } from './dialogs';
 import { onAppEvent } from './events';
 import { managedControl } from './managedControls';
 import { keyedById } from './paged';
-import { openSettingsAt } from './ui';
+import { openRules } from './ui';
 import { guardUnsaved } from './unsavedChanges';
 import { createSetting } from '@plugin-sdk/renderer/settings';
 import { SETTINGS_KEYS } from '@shared/settings';
@@ -24,8 +24,6 @@ export const [rulesFilter, setRulesFilter] = createSetting<string>(SETTINGS_KEYS
 
 /** Runs listed under the open rule. */
 const RUN_PAGE_SIZE = 50;
-/** Settings' tab id for the Rules page. */
-export const RULES_SECTION = 'rules';
 const core = api.core;
 
 export const [rules, { refetch: refetchRules }] = containedRoot(() => createResource<Rule[]>(() => core.rules(), {
@@ -46,7 +44,7 @@ let asking: Promise<boolean> | null = null;
 
 /**
  * Guards the open editor's unsaved edits while the calling component lives: leaving the page, closing or reloading the
- * window asks. Answering Discard calls `discard`: an editor that stays mounted (Settings closed over it) drops the edits.
+ * window asks. Answering Discard calls `discard`: an editor that stays mounted (its window closed) drops the edits.
  */
 export function guardRulePage(dirty: () => boolean, discard: () => void): void {
   const check = async (): Promise<boolean> => {
@@ -62,10 +60,10 @@ export function guardRulePage(dirty: () => boolean, discard: () => void): void {
   guardUnsaved(dirty, mayLeaveRulePage);
 }
 
-/** Whether the open rule page may be left (Settings switching tab or closing); asks about unsaved edits. */
+/** Whether the open rule page may be left (changing rules or closing); asks about unsaved edits. */
 export const mayLeaveRulePage = (): Promise<boolean> => (asking ??= mayLeave().finally(() => (asking = null)));
 
-/** Opens a page of Settings → Rules unless the open editor keeps it; false when it stays. */
+/** Opens a page of Rules unless the open editor keeps it; false when it stays. */
 export async function setOpenRuleId(page: RulePage): Promise<boolean> {
   if (page === openRuleId()) return true;
   if (!(await mayLeaveRulePage())) return false;
@@ -174,14 +172,14 @@ export const peopleByIds = (ids: string[]): Promise<PersonMatch[]> => core.peopl
 /** Asks for the file a file action appends to; null when cancelled. */
 export const pickRuleFile = (format: RuleFileFormat): Promise<string | null> => api.rules.pickFile(format);
 
-/** Shows a rule's editor in Settings → Rules. */
+/** Shows a rule's editor in Rules. */
 export function openRule(id: number): void {
-  void setOpenRuleId(id).then((opened) => opened && openSettingsAt(RULES_SECTION));
+  void setOpenRuleId(id).then((opened) => opened && openRules());
 }
 
-/** Shows the new-rule starting points in Settings → Rules. */
+/** Shows the new-rule starting points in Rules. */
 export function startNewRule(): void {
-  void setOpenRuleId('new').then((opened) => opened && openSettingsAt(RULES_SECTION));
+  void setOpenRuleId('new').then((opened) => opened && openRules());
 }
 
 /** Opens a new rule's editor, starting from `draft` (a starting point's). */

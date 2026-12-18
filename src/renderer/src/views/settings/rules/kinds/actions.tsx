@@ -9,7 +9,9 @@ import { inCompanion, onServerScreen } from '@/state/ui';
 import { Show } from 'solid-js';
 import { createAction } from '@/ui/action';
 import { Select } from '@/ui/Select';
-import { ErrorNote, Note, Row, settingsControl as c } from '@/views/settings/SettingsLayout';
+import { Field } from '../fields';
+import styles from '../Rules.module.css';
+import { ErrorNote, Note, settingsControl as c } from '@/views/settings/SettingsLayout';
 import type { KindProps, KindView } from './types';
 
 const FORMAT_OPTIONS: { value: RuleFileFormat; label: string }[] = [
@@ -29,43 +31,39 @@ function FileEditor(props: KindProps<FileConfig>) {
   };
   return (
     <>
-      <Row
+      <Field label="Format" for={id('format')}>
+        <Select
+          id={id('format')}
+          class={c.select}
+          value={props.config.format}
+          options={FORMAT_OPTIONS}
+          onChange={(f) => set({ format: f as RuleFileFormat })}
+        />
+      </Field>
+      <Field
         label="File"
         for={id('path')}
-        hint={`Full path ending in ${RULE_FILE_EXTENSIONS[props.config.format].join(', ')}; created if missing, appended each run.`}
-        control={
+        hint={`Use a full path ending in ${RULE_FILE_EXTENSIONS[props.config.format].join(', ')}. Each run appends to the file or creates it if missing.`}
+      >
+        <div class={styles.filePath}>
+          <input
+            id={id('path')}
+            class={c.wide}
+            type="text"
+            value={props.config.path}
+            onInput={(e) => set({ path: e.currentTarget.value })}
+          />
           <Show when={onServerScreen}>
             <button type="button" class="cp-button" disabled={picking.busy()} onClick={() => void pickFile(props.config)}>
               Choose…
             </button>
           </Show>
-        }
-      >
-        <input
-          id={id('path')}
-          class={c.wide}
-          type="text"
-          value={props.config.path}
-          onInput={(e) => set({ path: e.currentTarget.value })}
-        />
+        </div>
         <Show when={!onServerScreen}>
           <Note>{inCompanion ? 'Choose a file on your PC, or enter its PC path here.' : 'Choose a file on the server, or enter its path on the server here.'}</Note>
         </Show>
         <ErrorNote error={picking.error()} />
-      </Row>
-      <Row
-        label="Format"
-        for={id('format')}
-        control={
-          <Select
-            id={id('format')}
-            class={c.select}
-            value={props.config.format}
-            options={FORMAT_OPTIONS}
-            onChange={(f) => set({ format: f as RuleFileFormat })}
-          />
-        }
-      />
+      </Field>
     </>
   );
 }
@@ -74,32 +72,28 @@ function CommandEditor(props: KindProps<CommandConfig>) {
   const set = (patch: Partial<CommandConfig>) => props.onChange({ ...props.config, ...patch });
   return (
     <>
-      <Row
-        label="Command"
-        for={id('command')}
-        control={
-          <Select
-            id={id('command')}
-            class={c.select}
-            value={
-              props.config.pluginId ? `${props.config.pluginId}${PLUGIN_COMMAND_SEP}${props.config.commandId}` : ''
-            }
-            options={[
-              { value: '', label: 'Pick a command' },
-              ...plugins().flatMap((p) =>
-                p.commands.map((cmd) => ({
-                  value: `${p.id}${PLUGIN_COMMAND_SEP}${cmd.id}`,
-                  label: `${p.name}: ${cmd.title}`,
-                })),
-              ),
-            ]}
-            onChange={(v) => {
-              const [pluginId = '', commandId = ''] = v ? v.split(PLUGIN_COMMAND_SEP) : [];
-              set({ pluginId, commandId });
-            }}
-          />
-        }
-      />
+      <Field label="Command" for={id('command')}>
+        <Select
+          id={id('command')}
+          class={c.select}
+          value={
+            props.config.pluginId ? `${props.config.pluginId}${PLUGIN_COMMAND_SEP}${props.config.commandId}` : ''
+          }
+          options={[
+            { value: '', label: 'Pick a command' },
+            ...plugins().flatMap((p) =>
+              p.commands.map((cmd) => ({
+                value: `${p.id}${PLUGIN_COMMAND_SEP}${cmd.id}`,
+                label: `${p.name}: ${cmd.title}`,
+              })),
+            ),
+          ]}
+          onChange={(v) => {
+            const [pluginId = '', commandId = ''] = v ? v.split(PLUGIN_COMMAND_SEP) : [];
+            set({ pluginId, commandId });
+          }}
+        />
+      </Field>
       <Lookback {...props} />
     </>
   );

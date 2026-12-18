@@ -13,6 +13,17 @@
   min-height: 0;
 }
 
+.external {
+  margin-inline-start: auto;
+  color: var(--cp-text-muted);
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-1);
+}
+
 .nav {
   display: flex;
   flex-direction: column;

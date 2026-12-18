@@ -16,6 +16,8 @@
 }
 
 .term {
+  max-width: 100%;
+  min-height: max(var(--cp-btn-h-sm), var(--cp-hit-min));
   display: inline-flex;
   align-items: center;
   gap: var(--cp-space-2);
@@ -29,12 +31,19 @@
 }
 
 .termLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
   min-height: var(--cp-badge-line-h);
   align-content: center;
   text-box: trim-both ex alphabetic;
 }
 
 .termRemove {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: max(var(--cp-chip-h), var(--cp-hit-min));
+  min-height: max(var(--cp-btn-h-sm), var(--cp-hit-min));
   display: flex;
   color: var(--cp-text-muted);
   line-height: var(--cp-leading-none);

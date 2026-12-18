@@ -327,9 +327,9 @@
   --cp-settings-key-action-w: 72px; /* the button after a key field (Clear, Default): fits "Default" in a cp-button, so both match */
   --cp-settings-key-w: 96px; /* a shortcut's key field: fits "Press a key" at text-sm */
   --cp-settings-key-col-min-w: 300px; /* narrowest shortcut column: two fit a usual card, one in a narrow window */
-  --cp-rules-split-min-h: 420px; /* Rules list and page: a few rules and rows before the panel itself scrolls */
+  --cp-rules-window-w: calc(var(--cp-rules-rail-w) + var(--cp-rules-page-max-w)); /* full editor beside the list */
   --cp-rules-rail-w: 272px; /* the rule list beside the open rule */
-  --cp-rules-label-w: 150px; /* a rule page row's label column */
+  --cp-rules-label-w: 128px; /* a rule page row's label column */
   --cp-rules-page-max-w: 880px; /* the open rule's steps: readable width in a wide panel */
   --cp-rules-picker-w: 300px; /* an Add picker's search and list */
   --cp-rules-template-min-w: 220px; /* narrowest new-rule starting point before the grid wraps */

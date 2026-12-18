@@ -1,5 +1,6 @@
 // Settings' sections, one list for the desktop dialog and the phone: the host's tabs with plugin tabs placed among them.
-import { RULES_SECTION, mayLeaveRulePage } from '@/state/rules';
+import { RULES_SECTION } from '@/state/ui';
+import { mayLeaveRulePage } from '@/state/rules';
 import type { HostSettingsTabId } from '@shared/anchors';
 import { withPluginTabs, type SettingsTab } from '@/plugins/slots';
 import { ICON_SHAPES } from '@/ui/icons';
@@ -22,8 +23,7 @@ export const HOST_SETTINGS_TABS: readonly [HostTab, ...HostTab[]] = [
   {
     id: RULES_SECTION,
     label: 'Rules',
-    // A lightning bolt: an event sets them off.
-    icon: () => <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" />,
+    icon: ICON_SHAPES.rules,
     body: RulesSection,
   },
   {

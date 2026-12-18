@@ -73,7 +73,11 @@ export function JevQuestionBuilder<T extends JevQuestionSpec>(props: {
   const spec = (): JevQuestionSpec | null => props.value;
   const offered = () => KINDS.filter((k) => !props.kinds || props.kinds.includes(k.value));
   const kinds = () => (props.optional ? [{ value: NONE, label: 'No Jev question' }, ...offered()] : offered());
-  const pick = (v: string): void => props.onChange(v === NONE ? null : props.starter(v as JevKind));
+  const pick = (v: string): void => {
+    if (v === NONE) return props.onChange(null);
+    const next = props.starter(v as JevKind);
+    props.onChange(props.value ? { ...next, question: props.value.question } : next);
+  };
   const locked = (k: JevKind): boolean => !offered().some((o) => o.value === k);
   return (
     <fieldset class={styles.builder} data-roomy={props.roomy ? 'true' : undefined}>

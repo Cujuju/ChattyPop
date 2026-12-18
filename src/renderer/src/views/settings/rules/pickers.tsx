@@ -3,6 +3,7 @@ import { keyedResource } from '@/state/keyedResource';
 import { onAppEvent } from '@/state/events';
 import { onCleanup } from '@plugin-sdk/renderer/containment';
 import { listen, onPointerDownOutside } from '@/ui/listen';
+import { keepOnScreen, EDGE_MARGIN_PX } from '@/ui/keepOnScreen';
 import { createListNav } from '@/ui/listNav';
 import { RemovableChip } from './TermChips';
 import styles from './Rules.module.css';
@@ -16,8 +17,6 @@ export interface PickOption {
 
 /** Options shown before typing narrows them; a long channel list is searched, not scrolled. */
 const MAX_SHOWN = 50;
-/** Gap kept between a popover and the window's edges, as the context menu keeps. */
-const EDGE_MARGIN_PX = 8;
 
 /** Positions popovers near anchors within window bounds, flipping above if needed. Outside scroll/resize closes detached popovers. */
 function floatUnder(anchor: HTMLElement, pop: HTMLElement, close: () => void): void {
@@ -30,15 +29,15 @@ function floatUnder(anchor: HTMLElement, pop: HTMLElement, close: () => void): v
     true,
   );
   listen(window, 'resize', close);
-  // Measure once rendered.
-  queueMicrotask(() => {
+  const place = (): void => {
     const a = anchor.getBoundingClientRect();
-    const p = pop.getBoundingClientRect();
-    const below = a.bottom + EDGE_MARGIN_PX;
-    const top = below + p.height <= innerHeight - EDGE_MARGIN_PX ? below : Math.max(EDGE_MARGIN_PX, a.top - EDGE_MARGIN_PX - p.height);
-    pop.style.left = `${Math.max(EDGE_MARGIN_PX, Math.min(a.left, innerWidth - p.width - EDGE_MARGIN_PX))}px`;
-    pop.style.top = `${top}px`;
-  });
+    keepOnScreen(pop, a.left, a.bottom + EDGE_MARGIN_PX, { y: a.top - EDGE_MARGIN_PX });
+  };
+  // People and error messages arrive after the picker first opens.
+  const observer = new ResizeObserver(place);
+  observer.observe(pop);
+  onCleanup(() => observer.disconnect());
+  queueMicrotask(place);
 }
 
 /** Add chips open searchable lists. options matches every word locally; search queries core after typing. */
@@ -52,6 +51,7 @@ export function AddPicker(props: {
 }) {
   let root!: HTMLDivElement;
   let input!: HTMLInputElement;
+  let trigger!: HTMLButtonElement;
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal('');
   const listId = createUniqueId();
@@ -71,16 +71,20 @@ export function AddPicker(props: {
     }
     return props.empty ?? 'Nothing matches';
   };
-  const pick = (o: PickOption): void => {
-    props.onPick(o.value);
+  const dismiss = (): void => {
     setOpen(false);
+    trigger.focus();
+  };
+  const pick = (o: PickOption): void => {
+    dismiss();
+    props.onPick(o.value);
   };
   const { active, setActive, onKey } = createListNav(() => shown().length, {
     onEnter: (i) => {
       const o = shown()[i];
       if (o) pick(o);
     },
-    onEscape: () => setOpen(false),
+    onEscape: dismiss,
     activeEl: () => document.getElementById(`${listId}-${active()}`),
     stopPropagation: true, // Escape closes only the picker
   });
@@ -95,7 +99,7 @@ export function AddPicker(props: {
 
   return (
     <div class={styles.pickerAnchor} ref={root}>
-      <button type="button" class={styles.addChip} aria-haspopup="listbox" aria-expanded={open()} onClick={() => (open() ? setOpen(false) : show())}>
+      <button ref={trigger} type="button" class={styles.addChip} aria-haspopup="listbox" aria-expanded={open()} onClick={() => (open() ? setOpen(false) : show())}>
         + {props.label}
       </button>
       <Show when={open()}>
@@ -107,6 +111,7 @@ export function AddPicker(props: {
             placeholder={props.placeholder ?? 'Search'}
             autocomplete="off"
             role="combobox"
+            aria-label={props.label}
             aria-expanded="true"
             aria-controls={listId}
             aria-activedescendant={shown().length ? `${listId}-${active()}` : undefined}
@@ -159,6 +164,7 @@ export function ChipRow<T>(props: { items: readonly T[]; label: (item: T) => str
 export function AddTextChip(props: { label: string; placeholder: string; accept: (raw: string) => string | null; refused: string; onAdd: (value: string) => void }) {
   let root!: HTMLDivElement;
   let input!: HTMLInputElement;
+  let trigger!: HTMLButtonElement;
   const [open, setOpen] = createSignal(false);
   const [text, setText] = createSignal('');
   const [bad, setBad] = createSignal(false);
@@ -166,14 +172,16 @@ export function AddTextChip(props: { label: string; placeholder: string; accept:
     const v = props.accept(text());
     setBad(v === null);
     if (v === null) return;
-    props.onAdd(v);
     setText('');
     setOpen(false);
+    trigger.focus();
+    props.onAdd(v);
   };
   onPointerDownOutside(() => root, open, () => setOpen(false));
   return (
     <div class={styles.pickerAnchor} ref={root}>
       <button
+        ref={trigger}
         type="button"
         class={styles.addChip}
         aria-expanded={open()}
@@ -195,11 +203,14 @@ export function AddTextChip(props: { label: string; placeholder: string; accept:
             type="text"
             placeholder={props.placeholder}
             value={text()}
+            aria-label={props.label}
             aria-invalid={bad()}
             onInput={(e) => setText(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
+                e.preventDefault();
                 e.stopPropagation(); // closes only this entry
+                trigger.focus();
                 setOpen(false);
               }
               if (e.key !== 'Enter') return;
