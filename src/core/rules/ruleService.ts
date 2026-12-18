@@ -1,8 +1,9 @@
 // Rule handlers: storage, the engine's reload, Alert history, Jev re-asks and the change events, kept together
 // so every path does all of them.
 import type { AppEvent } from '@shared/contract';
-import { ruleSubject, type Rule, type RuleInput, type RuleRun } from '@shared/rules';
+import { ruleSubject, type Rule, type RuleInput, type RulePreview, type RuleRun, type RuleSpec } from '@shared/rules';
 import type { Db } from '../db';
+import { previewRule } from '../rulePreview';
 import { syncManagedRules } from './managed';
 import type { RuleEngine } from './engine';
 import type { RuleMatcher } from './matcher';
@@ -83,9 +84,12 @@ export class RuleService {
     this.changed();
   }
 
-
   runs(ruleId: number, limit: number): RuleRun[] {
     return ruleRuns(this.db, ruleId, limit);
   }
 
+  /** A draft's conditions checked on recent archived messages, with the kinds installed now. */
+  preview(spec: RuleSpec): RulePreview {
+    return previewRule(this.db, this.engine.kinds, spec, this.matcher.owner(), this.now());
+  }
 }

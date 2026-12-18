@@ -7,6 +7,7 @@ import { type Rule, type RuleInput, type RulePart, type RuleSpec } from '@shared
 import { asksJev, ruleKind, ruleKinds, type RuleKind } from '@shared/ruleKinds';
 import { ruleKindPlugin } from '@shared/ruleAvailability';
 import { PluginPart } from './PluginPart';
+import { RuleTester } from './RuleTester';
 import { kindOffered } from '@/plugins/slots';
 import { AddOns, Field, Joiner, Step, type AddOn } from './fields';
 import { ChipRow } from './pickers';
@@ -171,6 +172,7 @@ export function MatchStep(props: { input: RuleInput; rule: Rule | null; onSpec: 
               </For>
             </div>
           </div>
+          <RuleTester spec={spec()} />
         </div>
       </Step>
     );

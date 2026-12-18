@@ -65,6 +65,11 @@ export class RuleMatcher {
     if (first) this.requestCatchUp(); // "Aimed at you" can only be judged once the owner is known
   }
 
+  /** The owner once known, for matches about them ("Aimed at you"). */
+  owner(): RawUser | null {
+    return this.self;
+  }
+
   dispose(): void { this.ended = true; this.catchUp.dispose(); }
 
   /** Processes new/edited messages after derivation. arrived records text source/time; askJev false permits direct matches and text-certain answers only. */

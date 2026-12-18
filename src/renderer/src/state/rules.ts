@@ -1,12 +1,10 @@
 // Rule editing, run history and managed switches supplied by active plugins.
 import { containedRoot, onCleanup } from '@plugin-sdk/renderer/containment';
 import { api } from '@/api';
-import type { ContentKind } from '@shared/messageContent';
-import type { TextMatch } from '@cujuju/solidjs-pattern-workshop';
 import { createResource, createSignal } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import type { PersonMatch } from '@shared/contract';
-import type { PatternPreview, Rule, RuleInput, RulePlaces, RuleRun } from '@shared/rules';
+import type { Rule, RuleInput, RulePreview, RuleRun, RuleSpec } from '@shared/rules';
 import type { RuleFileFormat } from '@shared/ruleKinds/host';
 import { newRuleInput } from '@shared/ruleSpec';
 import { confirmDialog } from './dialogs';
@@ -188,6 +186,5 @@ export function editNewRule(draft: RuleInput = newRuleInput()): void {
   void setOpenRuleId('draft');
 }
 
-/** Previews recent keyword matches in a rule's Where. */
-export const patternPreview = (pattern: string | TextMatch, where: RulePlaces, contains: ContentKind[] | null): Promise<PatternPreview> =>
-  core.patternPreview(pattern, where, contains);
+/** Checks a draft rule's conditions on recent archived messages in its Where. */
+export const rulePreview = (spec: RuleSpec): Promise<RulePreview> => core.rulePreview(unwrap(spec));

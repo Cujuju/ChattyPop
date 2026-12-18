@@ -18,8 +18,8 @@ export interface RulePart<C = unknown> {
 /** What starts a rule: a message, a newly applied tag, or a timed window. Tags applied by rules never start rules. */
 export type RuleTrigger = RulePart;
 
-/** A recent archived message a pattern matched, for the keyword editor's check. */
-export interface PatternPreviewHit {
+/** A recent archived message a draft rule's conditions hold for, for the editor's check. */
+export interface RulePreviewHit {
   messageId: string;
   channelId: string;
   channelName: string;
@@ -27,13 +27,19 @@ export interface PatternPreviewHit {
   ts: number;
   /** Text around the match. */
   text: string;
+  /** [start, end) spans of `text` the matches found, in order. */
+  marks: [number, number][];
+  /** Its local conditions hold; Jev decides when the rule runs. */
+  jev: boolean;
 }
 
-export interface PatternPreview {
+export interface RulePreview {
   /** Newest first, a limited number. */
-  hits: PatternPreviewHit[];
-  /** Every match among the scanned messages. */
+  hits: RulePreviewHit[];
+  /** Every scanned message the conditions hold for without Jev. */
   matched: number;
+  /** Every other scanned message the rule would ask Jev about. */
+  asked: number;
   scanned: number;
   /** Start of the window searched. */
   sinceTs: number;

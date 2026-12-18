@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ARRIVAL } from '../src/core/arrival';
-import { previewPattern } from '../src/core/patternPreview';
 import { rawMessage, settleAsync } from './helpers';
-import { probeAction, ruleHarness, ruleInput, runsOf, type Harness } from './ruleHarness';
+import { probeAction, ruleHarness, ruleInput, runsOf, type Harness, previewText } from './ruleHarness';
 
 let h: Harness;
 beforeEach(() => {
@@ -98,7 +97,7 @@ describe('rule engine', () => {
     h.say('<@&900000000000000002> standup'); // a role ping stays a token, not the word "role"
     await settleAsync();
     expect(runsOf(h, id).map((r) => r[0])).toEqual([pinged.id, linked.id]);
-    const preview = previewPattern(h.db, '@cujuju', {}, null);
+    const preview = previewText(h.rules, '@cujuju');
     expect(preview.hits.map((p) => [p.messageId, p.text])).toEqual([[pinged.id, 'hey @Cujuju']]);
   });
 });

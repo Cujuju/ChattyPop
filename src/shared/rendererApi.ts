@@ -306,7 +306,7 @@ export const RENDERER_CORE_METHODS = [
   'deleteRule',
   'setRuleGroup',
   'ruleRuns',
-  'patternPreview',
+  'rulePreview',
   'lastSeenAt',
   'selfId',
   'setChannelPolicy',

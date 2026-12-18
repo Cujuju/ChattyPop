@@ -253,7 +253,7 @@ const handlers: { [M in keyof CoreMethods]: (...p: Parameters<CoreMethods[M]>) =
     applyTextTier: () => applyTextTier(),
     autoArchiveSinceMs: () => archiveSettings().autoArchiveSinceMs,
   }),
-  ...ruleHandlers(rulesOf, () => ready().db),
+  ...ruleHandlers(rulesOf),
   ...pluginHandlers(host),
   absentPlugins: async () => {
     await need(pluginsLoaded);

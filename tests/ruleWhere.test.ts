@@ -2,11 +2,10 @@
 // gates, direct history, timed windows and the keyword editor's archive check.
 import { describe, expect, it } from 'vitest';
 import { GUILD_TEXT_CHANNEL_TYPE } from '@shared/discord';
-import { previewPattern } from '../src/core/patternPreview';
 import { readHistory } from '../src/core/rules/history';
 import { scopeChannels } from '../src/core/rules/schedule';
 import { settleAsync } from './helpers';
-import { probeAction, ruleHarness, ruleInput, runsOf } from './ruleHarness';
+import { probeAction, ruleHarness, ruleInput, runsOf, previewText } from './ruleHarness';
 
 describe('a Where with servers and channels', () => {
   it('covers the servers’ channels and the channels, in messages, history, timed windows and the archive check', async () => {
@@ -32,7 +31,7 @@ describe('a Where with servers and channels', () => {
     expect(history(otherServersChannel)).toEqual(ids(['c1', 'c2', 'c3']));
     expect(history(ownChannel)).toEqual(ids(['c1', 'c3']));
 
-    const preview = (id: number) => previewPattern(h.db, 'news', compiled(id).spec.gates, null).hits.map((x) => x.messageId).sort();
+    const preview = (id: number) => previewText(h.rules, 'news', compiled(id).spec.gates).hits.map((x) => x.messageId).sort();
     expect(preview(otherServersChannel)).toEqual(ids(['c1', 'c2', 'c3']));
     expect(preview(ownChannel)).toEqual(ids(['c1', 'c3']));
   });

@@ -10,16 +10,14 @@ import type { OwnerMessageRef, OwnerReaction, UsedEmoji } from './compose';
 import type { OwnerPollVote } from './polls';
 import type { RawChannel, RawGuild, RawMessage, RawMessageUpdate, RawPrivateChannel, RawRole, RawThread, RawUser } from './discord';
 import type { PrivateChannelFacts } from './dms';
-import type { ContentKind } from './messageContent';
 import type { OpenRouterKeyBalance, OpenRouterKeyEntry, OpenRouterKeyInfo } from './openrouter';
 import type { PluginInfo, PluginRange } from './plugins';
 import type { SearchSort } from './searchQuery';
 import type { AbsentPlugin } from './pluginRestore';
 import type { JevQueryOverrides, JevRerunRequest, JevRerunResult } from './jevQueries';
 import type { ProviderId } from './settings';
-import type { PatternPreview, Rule, RuleInput, RulePlaces, RuleRun } from './rules';
+import type { Rule, RuleInput, RulePreview, RuleRun, RuleSpec } from './rules';
 import type { CustomJevQuestion, JevQuestionSpec } from './jevQuestion';
-import type { TextMatch } from '@cujuju/solidjs-pattern-workshop/engine';
 import type { JevSpend } from './jevSpend';
 import type {
   AppUsage,
@@ -271,8 +269,8 @@ export interface CoreMethods {
   setRuleGroup(ids: number[], group: string | null): void;
   /** A rule's latest runs, newest first. */
   ruleRuns(ruleId: number, limit: number): RuleRun[];
-  /** Previews keyword matches among recent archived messages in a rule's Where. */
-  patternPreview(pattern: string | TextMatch, where: RulePlaces, contains: ContentKind[] | null): PatternPreview;
+  /** A draft rule's conditions checked on recent archived messages in its Where. */
+  rulePreview(spec: RuleSpec): RulePreview;
   pendingAttachments(limit: number): PendingAttachment[];
   /** Stored attachments still on Discord that may be videos, for keeping their stills. */
   archivedVideos(): PendingAttachment[];

@@ -6,8 +6,8 @@
   white-space: pre-wrap;
 }
 
-/* Archive hits use the Rules colour even inside the workshop's per-block highlights. */
-.previewHit .previewText mark {
+/* Matched words, in the archive list and a tried message, use the Rules colour. */
+.previewText mark {
   color: var(--cp-text-1);
   background: color-mix(in srgb, var(--cp-section-rules) var(--cp-section-tile-mix), transparent);
 }
