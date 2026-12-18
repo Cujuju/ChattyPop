@@ -33,7 +33,7 @@ export const filterViews: Record<string, RemovableFilter> = {
           CONTENT_KINDS.filter((k) => !p.config.includes(k)).map((k) => ({
             value: k,
             label: CONTENT_KIND_INFO[k].label,
-            hint: CONTENT_KIND_INFO[k].hint,
+            note: CONTENT_KIND_INFO[k].hint,
           }))
         }
         onPick={(v) => p.onChange([...p.config, v as ContentKind])}

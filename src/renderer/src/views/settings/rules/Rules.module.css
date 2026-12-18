@@ -588,8 +588,8 @@
 .pickerOption {
   overflow-wrap: anywhere;
   display: flex;
-  flex-direction: column;
-  gap: var(--cp-space-1);
+  align-items: center;
+  gap: var(--cp-space-4);
   width: 100%;
   padding: var(--cp-space-3) var(--cp-space-4);
   border: none;
@@ -604,12 +604,6 @@
 .pickerOption[aria-selected='true'] {
   background: var(--cp-accent-wash);
   box-shadow: inset var(--cp-tab-indicator-h) 0 var(--cp-accent);
-}
-
-.pickerHint {
-  margin: 0;
-  color: var(--cp-text-muted);
-  font-size: var(--cp-text-xs);
 }
 
 .pickerEmpty {

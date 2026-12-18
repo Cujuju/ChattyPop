@@ -5,15 +5,10 @@ import { onCleanup } from '@plugin-sdk/renderer/containment';
 import { listen, onPointerDownOutside } from '@/ui/listen';
 import { keepOnScreen, EDGE_MARGIN_PX } from '@/ui/keepOnScreen';
 import { createListNav } from '@/ui/listNav';
+import { SearchOptionContent } from '@/ui/SearchList';
+import type { SearchOption } from '@/ui/SearchSelect';
 import { RemovableChip } from './TermChips';
 import styles from './Rules.module.css';
-
-export interface PickOption {
-  value: string;
-  label: string;
-  /** A second, quieter line (a server's name, a username). */
-  hint?: string;
-}
 
 /** Options shown before typing narrows them; a long channel list is searched, not scrolled. */
 const MAX_SHOWN = 50;
@@ -44,8 +39,8 @@ function floatUnder(anchor: HTMLElement, pop: HTMLElement, close: () => void): v
 export function AddPicker(props: {
   label: string;
   onPick: (value: string) => void;
-  options?: () => PickOption[];
-  search?: (query: string) => Promise<PickOption[]>;
+  options?: () => SearchOption[];
+  search?: (query: string) => Promise<SearchOption[]>;
   placeholder?: string;
   empty?: string;
 }) {
@@ -58,10 +53,10 @@ export function AddPicker(props: {
   // Only the open picker's current query's people: an earlier query's must not be pickable while this one loads.
   const found = keyedResource(() => (props.search && open() && query().trim() ? query() : null), (q) => props.search!(q));
   onCleanup(onAppEvent('privacy-changed', () => { void found.invalidate(); }));
-  const shown = (): PickOption[] => {
+  const shown = (): SearchOption[] => {
     if (props.search) return found() ?? [];
     const words = query().toLowerCase().split(/\s+/).filter(Boolean);
-    return (props.options?.() ?? []).filter((o) => words.every((w) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(w))).slice(0, MAX_SHOWN);
+    return (props.options?.() ?? []).filter((o) => words.every((w) => `${o.label} ${o.note ?? ''}`.toLowerCase().includes(w))).slice(0, MAX_SHOWN);
   };
   const emptyText = (): string => {
     if (props.search) {
@@ -75,7 +70,7 @@ export function AddPicker(props: {
     setOpen(false);
     trigger.focus();
   };
-  const pick = (o: PickOption): void => {
+  const pick = (o: SearchOption): void => {
     dismiss();
     props.onPick(o.value);
   };
@@ -136,10 +131,7 @@ export function AddPicker(props: {
                     pick(o);
                   }}
                 >
-                  <span>{o.label}</span>
-                  <Show when={o.hint}>
-                    <span class={styles.pickerHint}>{o.hint}</span>
-                  </Show>
+                  <SearchOptionContent option={o} />
                 </li>
               )}
             </For>
