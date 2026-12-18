@@ -2,7 +2,7 @@
 import type { Component, JSX } from 'solid-js';
 import type { RuleSpec } from '@shared/rules';
 
-/** Reactive editor inputs; cover is a fixed timed range and spec supplies cross-part context. */
+/** Reactive editor inputs; cover is a fixed timed range and spec supplies cross-part context (a match's: without it). */
 export interface KindProps<C = unknown> {
   config: C;
   onChange(config: C): void;

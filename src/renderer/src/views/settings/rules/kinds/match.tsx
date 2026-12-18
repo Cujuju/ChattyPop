@@ -32,8 +32,8 @@ function NeedsSwitch(props: { feature: HostJevFeature }) {
 }
 // Each editor edits a match the If step added (kind.create()); the step's field removes it.
 function TextEditor(props: KindProps<TextConfig>) {
-  const canAskJev = () =>
-    !props.spec || (props.spec.trigger.type === MESSAGE_TRIGGER && !props.spec.match.some((p) => p.type !== 'text' && asksJev(p)));
+  // props.spec holds the rule's other matches.
+  const canAskJev = () => !props.spec || (props.spec.trigger.type === MESSAGE_TRIGGER && !props.spec.match.some((p) => asksJev(p)));
   const preview = (slot: PreviewProps) => (
     <ArchivePreview
       {...slot}

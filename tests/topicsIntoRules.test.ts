@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import Database from 'better-sqlite3-multiple-ciphers';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { RULE_SPEC_VERSION } from '@shared/rules';
 import type { Db } from '../src/core/db';
 import { topicsIntoRules } from '../src/core/topicsIntoRules';
 import { applyMigrations, migrationIndex, tempDir } from './helpers';
@@ -106,7 +107,7 @@ describe('topics becoming rules', () => {
       created_at: 7,
       builtin: null,
       spec: {
-        v: 4,
+        v: RULE_SPEC_VERSION,
         trigger: { type: 'message', config: null },
         gates: { channelIds: ['c1'], edits: false, missed: true },
         match: [
@@ -182,7 +183,7 @@ describe('topics becoming rules', () => {
       actions: [{ id: 'n', kind: 'notify', backfill: true, toast: { cooldownMs: 5, backfill: true } }],
     });
     migrate();
-    expect(byName('mine').spec.v).toBe(4);
+    expect(byName('mine').spec.v).toBe(RULE_SPEC_VERSION);
   });
 });
 

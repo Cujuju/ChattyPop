@@ -117,8 +117,8 @@ export function Field(props: {
   );
 }
 
-/** "or" between match fields: any one of them is enough. */
-export const Or = () => <div class={styles.or}>or</div>;
+/** The word between match fields: "or" when any one is enough, "and" when all must hold. */
+export const Joiner = (props: { word: 'or' | 'and' }) => <div class={styles.or}>{props.word}</div>;
 
 export interface CheckItem<T> {
   id: T;

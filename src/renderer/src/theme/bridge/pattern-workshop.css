@@ -82,3 +82,8 @@
 .pw-builder .pw-dialog::backdrop {
   background: var(--cp-backdrop);
 }
+
+/* Chips are rounded rectangles here (--cp-radius-sm), as RemovableChip's. */
+:root .pw-chips-term {
+  border-radius: var(--cp-radius-sm);
+}

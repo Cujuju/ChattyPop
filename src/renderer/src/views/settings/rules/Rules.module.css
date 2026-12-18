@@ -139,7 +139,7 @@
 .badge {
   flex: none;
   padding: 0 var(--cp-space-3);
-  border-radius: var(--cp-radius-pill);
+  border-radius: var(--cp-radius-sm);
   background: var(--cp-accent-wash-strong);
   color: var(--cp-accent-hover);
   font-size: var(--cp-text-2xs);
@@ -383,6 +383,14 @@
 .fieldRemove > svg {
   width: var(--cp-icon-md);
   height: var(--cp-icon-md);
+}
+
+/* A group's label, then its controls (Match: any or all). */
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cp-space-5);
+  padding-inline-end: var(--cp-space-7);
 }
 
 .groupLabel {

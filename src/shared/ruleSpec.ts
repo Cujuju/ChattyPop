@@ -58,14 +58,12 @@ export function validateRuleSpec(
   const g = spec.gates;
   if (typeof g.edits !== 'boolean' || typeof g.missed !== 'boolean') throw new Error('The rule could not be read.');
   if (g.authorIds?.some((id) => !SNOWFLAKE_ID.test(id))) throw new Error('Pick each person again.');
-  for (const [section, parts] of [
-    ['match', spec.match],
-    ['filters', spec.narrow],
-  ] as const) {
-    if (new Set(parts.map((p) => p.type)).size !== parts.length)
-      throw new Error('A kind may appear only once in each match or narrowing.');
-    for (const p of parts) validatePart(section, p, kindOf);
-  }
+  if (spec.matchAll !== undefined && typeof spec.matchAll !== 'boolean') throw new Error('The rule could not be read.');
+  for (const p of spec.match) validatePart('match', p, kindOf);
+  // A filter's own config holds its alternatives, so a repeated filter kind would only split them.
+  if (new Set(spec.narrow.map((p) => p.type)).size !== spec.narrow.length)
+    throw new Error('A filter may appear only once.');
+  for (const p of spec.narrow) validatePart('filters', p, kindOf);
   const asked = spec.match.filter((p) => asksJev(p, kindOf));
   if (asked.length > 1) throw new Error('Pick at most one match that asks Jev.');
   if (asked.length && spec.trigger.type !== MESSAGE_TRIGGER)

@@ -31,14 +31,14 @@ export function keepsHistory(r: CompiledRule, actionType: string): boolean {
   return (
     r.spec.actions.some((a) => a.type === actionType && ruleKind('actions', a.type)?.history) &&
     !r.builtin &&
-    (r.matches.some((p) => !!p.direct) || (r.byNarrow && narrows))
+    (r.matchesDirectly || (r.byNarrow && narrows))
   );
 }
 
 /** A compiled rule's history; the archive is read only when `matches` is called. */
 export function readHistory(db: Db, r: CompiledRule, facts: (m: TextMessage) => MessageFacts, actionType: string): RuleHistory {
   // Jev-only rules lose old direct matches; rules matching everything and managed rules keep theirs.
-  const syncDirect = keepsHistory(r, actionType) || (!r.matches.some((p) => !!p.direct) && !r.byNarrow && !r.builtin);
+  const syncDirect = keepsHistory(r, actionType) || (!r.matchesDirectly && !r.byNarrow && !r.builtin);
   const contentKinds = r.spec.narrow.find((p) => p.type === 'contains')?.config as ContentKind[] | undefined;
   const contains = contentKinds?.length ? contentKinds : null;
   const scope = inPlacesSql('m.channel_id', r.spec.gates);

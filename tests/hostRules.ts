@@ -1,5 +1,5 @@
 // The host's rule services with no plugin's kinds, and rule inputs: what any plugin's rule tests build on.
-import { upgradeV3 } from '@shared/ruleUpgrade';
+import { upgradeRuleSpec } from '@shared/ruleUpgrade';
 import type { RuleAction, RuleGates, RuleInput, RuleSpec } from '@shared/rules';
 import { newGates } from '@shared/ruleSpec';
 import type { AppEvent } from '@shared/contract';
@@ -60,14 +60,16 @@ export function ruleInput(
     enabled: true,
     discordSend: o.discordSend ?? false,
     spec: {
-      ...upgradeV3({
-        v: 3,
-        trigger: o.trigger ?? { kind: 'message' },
-        gates: { ...newGates(), ...o.gates },
-        match: o.match ?? {},
-        narrow: o.narrow ?? {},
-        actions: [],
-      }),
+      ...upgradeRuleSpec(
+        JSON.stringify({
+          v: 3,
+          trigger: o.trigger ?? { kind: 'message' },
+          gates: { ...newGates(), ...o.gates },
+          match: o.match ?? {},
+          narrow: o.narrow ?? {},
+          actions: [],
+        }),
+      ),
       actions,
     } as unknown as RuleSpec,
   };

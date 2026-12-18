@@ -68,7 +68,10 @@ export interface RuleGates extends RulePlaces {
   missed: boolean;
 }
 
-/** Alternative matches; none means every message passing gates and narrowing. Jev matches require the host message trigger. */
+/**
+ * Matches, a kind possibly repeated; any one suffices unless RuleSpec.matchAll. None means every message passing gates
+ * and narrowing. Jev matches require the host message trigger.
+ */
 export type RuleMatch = RulePart[];
 /** Narrows a match: every configured filter must also hold. */
 export type RuleNarrow = RulePart[];
@@ -81,6 +84,8 @@ export interface RuleSpec {
   trigger: RuleTrigger;
   gates: RuleGates;
   match: RuleMatch;
+  /** true: every match must hold. Absent or false: any one suffices. */
+  matchAll?: boolean;
   narrow: RuleNarrow;
   actions: RuleAction[];
   /** Absent: no limit. Message and plugin triggers only; a scheduled rule keeps its own timing. */
