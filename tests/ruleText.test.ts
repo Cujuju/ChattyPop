@@ -5,10 +5,9 @@ import { ruleSubject } from '@shared/rules';
 import { ARRIVAL, type TextMessage } from '../src/core/arrival';
 import { compressRawJson, setSetting } from '../src/core/db';
 import { storeDerivedText, storeLinkText } from '../src/core/derivedText';
-import { previewPattern } from '../src/core/patternPreview';
 import { addedTextArrival, textMessage } from '../src/core/queries/messageText';
 import { settleAsync } from './helpers';
-import { probeRule, ruleHarness, runsOf, type Harness } from './ruleHarness';
+import { probeRule, ruleHarness, runsOf, type Harness, previewText } from './ruleHarness';
 
 const URL = 'https://x.com/i/status/123';
 const BOT = { id: 'bot', username: 'Twitter', bot: true };
@@ -16,7 +15,7 @@ let h: Harness;
 beforeEach(() => { h = ruleHarness(); });
 
 const watch = (pattern: string) => h.rules.create(probeRule({ text: { pattern, spec: null } }));
-const preview = (pattern: string) => previewPattern(h.db, pattern, {}, null).hits;
+const preview = (pattern: string) => previewText(h.rules, pattern).hits;
 const checkAdded = (id: string, askJev = true) =>
   h.matcher.check(textMessage(h.db, id)!, addedTextArrival(h.db, id, Date.now()), askJev);
 
@@ -56,7 +55,7 @@ describe('rule text', () => {
     h.say('', { extra: { author: BOT, embeds: [{ description: 'quartz 60' }] } });
     expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
     expect(h.probe.runs[0]?.event).toMatchObject({ hit: { highlight: { excerpt: 'Price 40' } } });
-    expect(previewPattern(h.db, text, {}, null).hits.map((p) => p.messageId)).toEqual([m.id]);
+    expect(previewText(h.rules, text).hits.map((p) => p.messageId)).toEqual([m.id]);
   });
 
   it('reads compressed cards during catch-up and respects hidden references in the archive', async () => {

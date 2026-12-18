@@ -4,10 +4,9 @@ import { VOICE_MESSAGE_FLAG } from '@shared/discord';
 import type { RuleInput } from '@shared/rules';
 import type { Db } from '../src/core/db';
 import { contentReader } from '../src/core/queries/messageContent';
-import { previewPattern } from '../src/core/patternPreview';
 import { ARRIVAL } from '../src/core/arrival';
 import { from, rawMessage } from './helpers';
-import { probeRule, ruleHarness, runsOf, type Harness } from './ruleHarness';
+import { probeRule, ruleHarness, runsOf, type Harness, previewText } from './ruleHarness';
 
 /** The probe action's kind, which keeps history. */
 const PROBE_ACTION = 'ruleprobe.instant';
@@ -104,8 +103,8 @@ describe('a rule by what messages contain', () => {
   it("the editor's check applies Contains too", () => {
     const both = image('a cat');
     say('a cat, no picture');
-    expect(previewPattern(db, 'cat', {}, ['image']).hits.map((h) => h.messageId)).toEqual([both.id]);
-    expect(previewPattern(db, 'cat', {}, null).matched).toBe(2);
+    expect(previewText(h.rules, 'cat', {}, ['image']).hits.map((h) => h.messageId)).toEqual([both.id]);
+    expect(previewText(h.rules, 'cat').matched).toBe(2);
   });
 
   it('a regex never matches a message with no text', () => {

@@ -3,10 +3,9 @@ import {
   EMPTY_PATTERN_SPEC, buildPattern, compileKeywordPattern, matchRanges, specProblem,
   textPattern, textPatternOrEmpty, type PatternSpec,
 } from '@cujuju/solidjs-pattern-workshop/engine';
-import { previewPattern } from '../src/core/patternPreview';
 import { ARRIVAL } from '../src/core/arrival';
 import { rawMessage } from './helpers';
-import { probeRule, ruleHarness } from './ruleHarness';
+import { probeRule, ruleHarness, previewText } from './ruleHarness';
 
 const spec = (p: Partial<PatternSpec>): PatternSpec => ({ ...EMPTY_PATTERN_SPEC, ...p });
 const matcher = (p: Partial<PatternSpec>): RegExp => compileKeywordPattern(buildPattern(spec(p)));
@@ -66,12 +65,12 @@ describe('rules store the builder rule and the pattern built from it', () => {
       .spec.match.find((p) => p.type === 'text')!.config as import('@shared/ruleKinds/host').TextConfig;
     expect(text.spec).toEqual(built);
 
-    const all = previewPattern(h.db, text.pattern, {}, null, now);
+    const all = previewText(h.rules, text.pattern);
     expect(all.matched).toBe(2);
     expect(all.hits.map((x) => x.channelName)).toEqual(['chat', 'deals']); // newest first
-    const inDeals = previewPattern(h.db, text, { channelIds: [deals] }, null, now);
+    const inDeals = previewText(h.rules, text, { channelIds: [deals] });
     expect(inDeals.hits.map((x) => x.text)).toEqual(['keyboard gb live now']);
-    expect(previewPattern(h.db, text, { channelIds: [deals] }, ['image'], now).matched).toBe(0);
+    expect(previewText(h.rules, text, { channelIds: [deals] }, ['image']).matched).toBe(0);
   });
 });
 

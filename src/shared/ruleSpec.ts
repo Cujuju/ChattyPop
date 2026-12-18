@@ -4,7 +4,7 @@ import { newGates } from './ruleGates';
 export { newGates } from './ruleGates';
 import { MESSAGE_TRIGGER } from './ruleKinds/host';
 import { SNOWFLAKE_ID } from './discord';
-import { asksJev, ruleKind, ruleKinds, type RuleKindLookup, type RuleSection } from './ruleKinds';
+import { asksJev, ruleKind, ruleKinds, type RuleKindLookup, type RuleSection, type RuleSections } from './ruleKinds';
 import { BUNDLED_PLUGINS } from './bundledPlugins';
 import { localManagedKey } from './bundledTypes';
 import {
@@ -46,13 +46,8 @@ function validatePart<S extends RuleSection>(section: S, p: RulePart, kindOf: Ru
   return k;
 }
 
-/** Validates parts and cross-part constraints; throws a message for the editor. */
-export function validateRuleSpec(
-  spec: RuleSpec,
-  discordSend: boolean,
-  builtin: string | null = null,
-  kindOf: RuleKindLookup = ruleKind,
-): void {
+/** Validates what decides a message: trigger, gates, matches and filters; throws a message for the editor. */
+export function validateRuleConditions(spec: RuleSpec, kindOf: RuleKindLookup = ruleKind): RuleSections['triggers'] | null {
   if (spec.v !== RULE_SPEC_VERSION) throw new Error('The rule could not be read.');
   const trigger = validatePart('triggers', spec.trigger, kindOf);
   const g = spec.gates;
@@ -68,6 +63,18 @@ export function validateRuleSpec(
   if (asked.length > 1) throw new Error('Pick at most one match that asks Jev.');
   if (asked.length && spec.trigger.type !== MESSAGE_TRIGGER)
     throw new Error('Matching by meaning or a Jev question works only when the rule starts on new messages.');
+  return trigger;
+}
+
+/** Validates parts and cross-part constraints; throws a message for the editor. */
+export function validateRuleSpec(
+  spec: RuleSpec,
+  discordSend: boolean,
+  builtin: string | null = null,
+  kindOf: RuleKindLookup = ruleKind,
+): void {
+  const trigger = validateRuleConditions(spec, kindOf);
+  const g = spec.gates;
   // Scheduled windows cover time and channels, not individual message matches or authors.
   if (trigger?.event === 'window') {
     if (spec.match.length || spec.narrow.length)

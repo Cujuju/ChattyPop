@@ -58,7 +58,7 @@ export const PHONE_CORE_METHODS = [
   'updateRule',
   'deleteRule',
   'setRuleGroup',
-  'patternPreview',
+  'rulePreview',
   // Settings → Plugins.
   'setPluginEnabled',
   'reloadPlugins',

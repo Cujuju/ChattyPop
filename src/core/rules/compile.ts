@@ -14,7 +14,7 @@ import { ruleText, type TextMessage } from '../arrival';
 import type { QuestionContext } from '../jev/messageQuestions';
 import type { RuleQuestion } from '../jev/questions';
 import type { RuleKinds, PreparedMatch, PreparedFilter, MatchContext } from './kinds';
-import type { LoadedRule } from './ruleStore';
+import type { LoadedRule, RuleRow } from './ruleStore';
 
 /** A rule ready to evaluate: its spec, and its conditions as sets and a regex. */
 export interface CompiledRule {
@@ -49,29 +49,38 @@ export function compileRule(r: LoadedRule, kinds: RuleKinds): CompiledRule | nul
   if (!r.spec || r.row.enabled !== 1) return null;
   if (kinds.unavailableRule(r.spec)) return null;
   try {
-    const { gates, match, narrow } = r.spec;
-    const matches = match.map((p) => kinds.prepareMatch(p));
-    return {
-      id: r.row.id,
-      name: r.row.name,
-      armedAt: r.row.armed_at,
-      discordSend: r.row.discord_send === 1,
-      builtin: r.row.builtin,
-      spec: r.spec,
-      guilds: setOf(gates.guildIds),
-      channels: setOf(gates.channelIds),
-      authors: setOf(gates.authorIds),
-      managed: r.row.builtin,
-      matches,
-      filters: narrow.map((p) => kinds.prepareFilter(p)),
-      byNarrow: !match.length,
-      matchesDirectly: r.spec.matchAll
-        ? match.every((p, i) => !!matches[i]!.direct && !asksJev(p))
-        : matches.some((p) => !!p.direct),
-    };
+    return compileSpec(r.row, r.spec, kinds);
   } catch {
     return null;
   }
+}
+
+/** A spec compiled for one rule row; a bad pattern throws. */
+export function compileSpec(
+  row: Pick<RuleRow, 'id' | 'name' | 'armed_at' | 'discord_send' | 'builtin'>,
+  spec: RuleSpec,
+  kinds: RuleKinds,
+): CompiledRule {
+  const { gates, match, narrow } = spec;
+  const matches = match.map((p) => kinds.prepareMatch(p));
+  return {
+    id: row.id,
+    name: row.name,
+    armedAt: row.armed_at,
+    discordSend: row.discord_send === 1,
+    builtin: row.builtin,
+    spec,
+    guilds: setOf(gates.guildIds),
+    channels: setOf(gates.channelIds),
+    authors: setOf(gates.authorIds),
+    managed: row.builtin,
+    matches,
+    filters: narrow.map((p) => kinds.prepareFilter(p)),
+    byNarrow: !match.length,
+    matchesDirectly: spec.matchAll
+      ? match.every((p, i) => !!matches[i]!.direct && !asksJev(p))
+      : matches.some((p) => !!p.direct),
+  };
 }
 
 /** What one message is: where it is, what it carries, its links and tags; each read from the database once, when first asked. */

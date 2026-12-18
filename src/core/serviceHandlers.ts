@@ -17,19 +17,17 @@ import { parseSearch } from './queries/search';
 import { searchOffThread } from './searchRuns';
 import type { RuleService } from './rules/ruleService';
 import { rankSearch } from './searchRankers';
-import { previewPattern } from './patternPreview';
 
 export const ruleHandlers = (
   rules: () => RuleService,
-  db: () => Db,
-): Pick<CoreMethods, 'rules' | 'createRule' | 'updateRule' | 'deleteRule' | 'setRuleGroup' | 'ruleRuns' | 'patternPreview'> => ({
+): Pick<CoreMethods, 'rules' | 'createRule' | 'updateRule' | 'deleteRule' | 'setRuleGroup' | 'ruleRuns' | 'rulePreview'> => ({
   rules: () => rules().list(),
   createRule: (input) => rules().create(input),
   updateRule: (id, input) => rules().update(id, input),
   deleteRule: (id) => rules().remove(id),
   setRuleGroup: (ids, group) => rules().setGroup(ids, group),
   ruleRuns: (ruleId, limit) => rules().runs(ruleId, limit),
-  patternPreview: (pattern, where, contains) => previewPattern(db(), pattern, where, contains),
+  rulePreview: (spec) => rules().preview(spec),
 });
 
 /** Search (reordered by plugins' search rankers), people (with Discord's cached profiles) and conversations, and the owner's emoji and commands. */

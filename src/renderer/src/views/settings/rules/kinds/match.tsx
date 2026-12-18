@@ -5,7 +5,6 @@ import { onCleanup } from '@plugin-sdk/renderer/containment';
 import type { CustomJevQuestion } from '@shared/jevQuestion';
 import { asksJev } from '@shared/ruleKinds';
 import { MESSAGE_TRIGGER, type TextConfig } from '@shared/ruleKinds/host';
-import type { ContentKind } from '@shared/messageContent';
 import type { HostJevFeature } from '@shared/settings';
 import { aiSettings } from '@/state/preferences';
 import { setOverlayCover } from '@/state/windows';
@@ -34,12 +33,11 @@ function NeedsSwitch(props: { feature: HostJevFeature }) {
 function TextEditor(props: KindProps<TextConfig>) {
   // props.spec holds the rule's other matches.
   const canAskJev = () => !props.spec || (props.spec.trigger.type === MESSAGE_TRIGGER && !props.spec.match.some((p) => asksJev(p)));
+  // The pattern dialog checks this pattern alone, in the rule's scope and filters; Conditions' Test it checks them all.
   const preview = (slot: PreviewProps) => (
-    <ArchivePreview
-      {...slot}
-      where={props.spec?.gates ?? {}}
-      contains={(props.spec?.narrow.find((p) => p.type === 'contains')?.config as ContentKind[] | undefined) ?? null}
-    />
+    <Show when={props.spec}>
+      {(spec) => <ArchivePreview spec={{ ...spec(), match: [{ type: 'text', config: slot.value }], matchAll: undefined }} />}
+    </Show>
   );
   // The toolkit opens a native modal inside the Settings window and rule form.
   onCleanup(() => setOverlayCover('patternWorkshop', null));
@@ -64,6 +62,7 @@ function TextEditor(props: KindProps<TextConfig>) {
         value={props.config}
         onChange={props.onChange}
         preview={preview}
+        tester={!props.spec}
         meaningBlocked={canAskJev() ? undefined : 'Similar meaning requires a message trigger and no other Jev question in this rule.'}
         meaningHint={aiSettings().jev.topicMeaning ? undefined : `Enable “${JEV_FEATURE_INFO.topicMeaning.label}” in Settings → Jev.`}
       />

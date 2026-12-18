@@ -12,7 +12,7 @@ import { hostRuleStack, ruleInput } from './hostRules';
 import { FakeJev } from './fakeJev';
 import { from, nextTs, rawMessage, seedArchive, tempDb } from './helpers';
 
-export { hostRuleStack, ruleInput, runsOf } from './hostRules';
+export { hostRuleStack, previewText, ruleInput, runsOf } from './hostRules';
 export { probeAction } from './pluginRuleProbe';
 
 // Registers the rule-probe plugin.

@@ -1,6 +1,8 @@
 // The host's rule services with no plugin's kinds, and rule inputs: what any plugin's rule tests build on.
 import { upgradeRuleSpec } from '@shared/ruleUpgrade';
-import type { RuleAction, RuleGates, RuleInput, RuleSpec } from '@shared/rules';
+import type { RuleAction, RuleGates, RuleInput, RulePreview, RuleSpec } from '@shared/rules';
+import type { ContentKind } from '@shared/messageContent';
+import type { TextMatch } from '@cujuju/solidjs-pattern-workshop/engine';
 import { newGates } from '@shared/ruleSpec';
 import type { AppEvent } from '@shared/contract';
 import type { JevFeature } from '@shared/settings';
@@ -73,6 +75,17 @@ export function ruleInput(
       actions,
     } as unknown as RuleSpec,
   };
+}
+
+/** The editor's archive check of a draft matching `text` alone, in `gates`, carrying any of `contains`. */
+export function previewText(
+  rules: Pick<RuleService, 'preview'>,
+  text: string | TextMatch,
+  gates: Partial<RuleGates> = {},
+  contains?: ContentKind[],
+): RulePreview {
+  const match = { text: typeof text === 'string' ? { pattern: text, spec: null } : text };
+  return rules.preview(ruleInput([], { match, gates, narrow: contains ? { contains } : {} }).spec);
 }
 
 /** More runs than any rule test makes. */

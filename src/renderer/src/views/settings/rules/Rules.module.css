@@ -412,6 +412,15 @@
   border-top: var(--cp-border-w) solid var(--cp-border);
 }
 
+/* Test it: the Conditions card's last band, inset like its fields. */
+.tester {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-3);
+  padding: var(--cp-space-4) var(--cp-space-7) var(--cp-space-6);
+  border-top: var(--cp-border-w) solid var(--cp-border);
+}
+
 .filterChoices {
   display: flex;
   flex-wrap: wrap;

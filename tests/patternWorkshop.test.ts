@@ -1,11 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { block, workshop, type TextMatch, type Workshop } from '@cujuju/solidjs-pattern-workshop/engine';
 import { ruleSubject } from '@shared/rules';
-import { previewPattern } from '../src/core/patternPreview';
 import { snippet } from '../src/core/queries/snippet';
 import { rerunSubjects } from '../src/core/jev/rerun';
 import { QUERY } from '../src/core/jev/questions';
-import { probeRule, ruleHarness } from './ruleHarness';
+import { probeRule, ruleHarness, previewText } from './ruleHarness';
 import { settleAsync } from './helpers';
 
 const config = (s: Workshop) => ({ workshop: s, spec: null, pattern: 'stale' });
@@ -41,7 +40,7 @@ describe('pattern workshop', () => {
     const message = h.say(hit);
     h.say(miss);
     expect(h.probe.runs.map((r) => r.event)).toMatchObject([{ m: { id: message.id } }]);
-    expect(previewPattern(h.db, saved, {}, null).hits.map((h) => h.messageId)).toEqual([message.id]);
+    expect(previewText(h.rules, saved).hits.map((h) => h.messageId)).toEqual([message.id]);
   });
 
   it('persists the spec and agrees on archive, action and alert text', async () => {
@@ -64,7 +63,7 @@ describe('pattern workshop', () => {
     h.say('Orbit 65 restock $180 keys.shop');
     h.say('Orbit 65 restock $99 keys.shop');
     await settleAsync();
-    expect(previewPattern(h.db, text, {}, null).matched).toBe(1);
+    expect(previewText(h.rules, text).matched).toBe(1);
     expect(h.probe.runs).toHaveLength(1);
     const event = h.probe.runs[0]!.event;
     if (event.kind !== 'message') throw Error('Expected a message');
@@ -82,7 +81,7 @@ describe('pattern workshop', () => {
     expect(rerunSubjects(h.db, QUERY.meaning)).toContain(ruleSubject(id));
     h.say('Orbit sale');
     expect(h.probe.runs).toHaveLength(0);
-    expect(previewPattern(h.db, text, {}, null).matched).toBe(1);
+    expect(previewText(h.rules, text).asked).toBe(1); // a local candidate; Jev decides
     expect(h.jev.requests).toHaveLength(0);
     h.jev.on.topicMeaning = true;
     h.jev.values[ruleSubject(id)] = 1;
