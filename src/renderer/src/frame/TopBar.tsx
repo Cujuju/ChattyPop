@@ -86,12 +86,12 @@ function LiveUpdatesWarning() {
   );
 }
 
-/** Rules: centred beside the panel toolbar, in the Rules section colour, so the rules window is always one click away. */
+/** Rules: centred after the panel toolbar and styled as a placed panel's button, on the Rules section tile. */
 function RulesButton() {
   return (
-    <button type="button" class={`${styles.iconButton} ${styles.rulesButton}`} data-section="rules" aria-label="Rules" title="Rules"
-      onClick={openRules}>
-      <Icon name="rules" class={styles.icon} />
+    <button type="button" class={`${styles.panelButton} ${styles.rulesButton}`} data-section="rules" data-placed="true" aria-label="Rules: open"
+      title="Rules: click to open" onClick={openRules}>
+      <SectionIcon section="rules" />
     </button>
   );
 }
