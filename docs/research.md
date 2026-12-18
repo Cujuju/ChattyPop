@@ -11,7 +11,7 @@ Researched 2026-09-24. Versions are from npm, nodejs.org and releases.electronjs
 | Stack | Latest Electron (and the Node it bundles). **SolidJS 1.9** (latest stable). |
 | Attachments | Download and archive as received; the owner can delete a stored file or compress it from the Attachments panel. |
 | Retention | User-set history depth (days, months, years or complete; a default, and per archived channel or DM, threads following their parent) and disk cap. Evict older content for newer. Compress history but keep summaries. |
-| Rules | Created in the UI; topics merged into them: an Alert action lists matches in Alerts with an optional toast. Edited in Settings → Rules (the Rules panel is retired), where the built-in rules' switches live too. No background running: closed means closed, except a server (`--server`, `docs/remote.md`), which runs until Quit. |
+| Rules | Created in the UI; topics merged into them: an Alert action lists matches in Alerts with an optional toast. The top bar and a Settings shortcut open the desktop Rules window, including built-in switches. Phones use Settings → Rules. No background running: closed means closed, except a server (`--server`, `docs/remote.md`), which runs until Quit. |
 | Summaries | Link back to source messages. |
 | Plugins | **Full trust** (the plugin author is the user). |
 | Right pane | **Embedded live Discord web client.** |
@@ -201,7 +201,7 @@ Principle: a redesign (layout, look, or both) should touch only the view layer: 
 | **Theme** (`src/theme/`) | Design tokens as CSS custom properties: color, type scale, spacing, radius, elevation, motion. One file per theme (F2 dark first). | Yes, for a visual redesign |
 | **Primitives** (`src/ui/`) | Button, Chip, Meter, Tabs, List row, Icon. Styled only from tokens. | Rarely |
 
-- **Panel registry**: `id → { title, icon, component, minSize }`. Panel IDs from F2: `channels`, `sync-status`, `summary`, `provider`, `alerts`, `links`, `chat`, `status-bar`. Retired: `topics` and `rules` (now Settings → Rules) and `sync-status` (now the status bar's capture dot and its tooltip); saved layouts drop them. The top bar is the app frame, not a panel. Plugins register panels through the same registry.
+- **Panel registry**: `id → { title, icon, component, minSize }`. Panel IDs from F2: `channels`, `sync-status`, `summary`, `provider`, `alerts`, `links`, `chat`, `status-bar`. Retired: `topics` and `rules` (now the Rules window on desktop and Settings → Rules on phones) and `sync-status` (now the status bar's capture dot and its tooltip); saved layouts drop them. The top bar is the app frame, not a panel. Plugins register panels through the same registry.
 - **Layout persistence**: the layout tree is JSON in settings, versioned. Unknown panel IDs (a removed plugin) render a "missing panel" placeholder instead of breaking the layout.
 - **Rules that keep redesigns cheap**:
   - No color, size or font literal outside `src/theme/`; lint for hex/px in components.

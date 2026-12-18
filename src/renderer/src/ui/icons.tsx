@@ -9,6 +9,7 @@ const GEAR =
 
 /** Each icon's shapes on the 24-unit grid; section icons and settings tabs reuse them. */
 export const ICON_SHAPES = {
+  rules: () => <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" />,
   // A person with a plus: add someone.
   addPerson: () => (
     <>

@@ -5,7 +5,7 @@ import { layoutPanelIds, openPanel } from '@/state/layout';
 import { liveUpdates, reconnectDiscord } from '@/state/liveUpdates';
 import { privacyMode, togglePrivacyMode } from '@/state/privacy';
 import { unreadCount } from '@/state/unread';
-import { openContextMenu, setSettingsOpen } from '@/state/ui';
+import { openContextMenu, openRules, setSettingsOpen } from '@/state/ui';
 import { EyeIcon } from '@/ui/EyeIcon';
 import { TopBarButton } from './TopBarButton';
 import { SectionIcon } from '@/ui/SectionIcon';
@@ -143,6 +143,7 @@ export function TopBar() {
       <PanelToolbar />
       <div class={styles.end}>
         <LiveUpdatesWarning />
+        <TopBarButton label="Rules" title="Rules" onClick={openRules} icon={(c) => <Icon name="rules" class={c} />} />
         <For each={topBarItems(HOST_ITEMS)}>{(item) => <item.Component />}</For>
         <Show when={controls?.chrome === 'controls' && controls}>{(c) => <WindowControls controls={c()} />}</Show>
       </div>

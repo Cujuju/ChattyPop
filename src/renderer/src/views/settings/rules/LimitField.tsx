@@ -11,9 +11,9 @@ const SPAN_OPTIONS = Object.entries(RULE_LIMIT_SPANS).map(([ms, span]) => ({ val
 export function LimitField(props: { id: string; limit: RuleLimit; onChange: (limit: RuleLimit | undefined) => void }) {
   return (
     <Field
-      label="Limit"
+      label="Run limit"
       for={props.id}
-      hint="Messages past the limit show in activity as not run."
+      hint="Extra matches appear as skipped in Recent runs."
       removeLabel="Remove the limit"
       onRemove={() => props.onChange(undefined)}
     >

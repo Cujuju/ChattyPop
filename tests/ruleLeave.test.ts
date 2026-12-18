@@ -1,5 +1,4 @@
-// Leaving a rule's editor with unsaved edits asks once; answering Discard drops the edits, also from an editor that stays
-// mounted (Settings closed over it), so it isn't dirty after and asks nothing on the next leave.
+// Discard resets a mounted editor. Keeping a draft cancels navigation.
 import { createRequire } from 'node:module';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,14 +21,25 @@ vi.mock('../src/renderer/src/state/dialogs', () => ({
 vi.mock('../src/renderer/src/state/events', () => ({ onAppEvent: () => undefined }));
 vi.mock('../src/renderer/src/state/managedControls', () => ({ managedControl: () => null }));
 vi.mock('../src/renderer/src/state/paged', () => ({ keyedById: undefined }));
-vi.mock('../src/renderer/src/state/ui', () => ({ openSettingsAt: () => undefined }));
+vi.stubGlobal('location', { search: '' });
+vi.stubGlobal('document', { documentElement: { dataset: {} } });
 vi.mock('../src/renderer/src/state/unsavedChanges', () => ({ guardUnsaved: () => undefined }));
 
 // A renderer module: imported by path so the node type-check doesn't follow it.
+const uiPath = '../src/renderer/src/state/ui';
+const ui = (await import(uiPath)) as {
+  rulesOpen(): boolean;
+  settingsOpen(): boolean;
+  openSettingsAt(section: string): void;
+  setRulesOpen(open: boolean): void;
+};
 const rulesPath = '../src/renderer/src/state/rules';
 const rules = (await import(rulesPath)) as {
   guardRulePage(dirty: () => boolean, discard: () => void): void;
   mayLeaveRulePage(): Promise<boolean>;
+  openRule(id: number): void;
+  openRuleId(): number | string | null;
+  startNewRule(): void;
 };
 
 /** A mounted editor whose draft differs from what's saved. */
@@ -45,6 +55,19 @@ function editor() {
 describe("leaving a rule's editor", () => {
   beforeEach(() => {
     env.asked = 0;
+  });
+
+  it('routes legacy Settings links, rule links and creation to the same desktop window', async () => {
+    ui.openSettingsAt('rules');
+    expect(ui.rulesOpen()).toBe(true);
+    ui.setRulesOpen(false);
+    rules.openRule(7);
+    await vi.waitFor(() => expect(ui.rulesOpen()).toBe(true));
+    expect(rules.openRuleId()).toBe(7);
+    rules.startNewRule();
+    await vi.waitFor(() => expect(rules.openRuleId()).toBe('new'));
+    expect(ui.settingsOpen()).toBe(false);
+    ui.setRulesOpen(false);
   });
 
   it('Discard drops the edits of an editor that stays mounted: the next leave asks nothing', async () => {

@@ -4,9 +4,13 @@ import { failureNotice, textDialog } from '@/state/dialogs';
 import { confirmDeleteRule, duplicateRule, setRuleGroup } from '@/state/rules';
 import type { MenuGroup } from '@/ui/menuTypes';
 
+export const byName = (a: string, b: string): number => a.localeCompare(b, undefined, { sensitivity: 'base' });
+export const ruleGroups = (items: readonly Rule[]): string[] =>
+  [...new Set(items.flatMap((r) => !r.builtin && r.group ? [r.group] : []))].sort(byName);
+
 /** Asks for a separator's name; null when cancelled or blank. */
 const askGroupName = (title: string, confirmLabel: string, value?: string): Promise<string | null> =>
-  textDialog({ title, message: 'Separator name', confirmLabel, value });
+  textDialog({ title, message: 'Group name', confirmLabel, value });
 
 /** An owner rule's menu; `groups` are the named groups in list order. */
 export function ruleMenu(r: Rule, groups: readonly string[]): MenuGroup[] {
@@ -16,11 +20,11 @@ export function ruleMenu(r: Rule, groups: readonly string[]): MenuGroup[] {
     {
       items: [
         {
-          label: 'Add separator…',
+          label: 'New group…',
           icon: 'plus',
           detail: 'A named group, starting with this rule',
           run: async () => {
-            const name = await askGroupName('Add separator', 'Add');
+            const name = await askGroupName('New group', 'Add');
             if (name) await regroup(name);
           },
         },
@@ -32,7 +36,7 @@ export function ruleMenu(r: Rule, groups: readonly string[]): MenuGroup[] {
                 exclusive: true,
                 items: [
                   ...groups.map((g) => ({ label: g, icon: 'group' as const, checked: r.group === g, run: () => regroup(g) })),
-                  { label: 'No separator', icon: 'close' as const, checked: r.group === null, run: () => regroup(null) },
+                  { label: 'Ungrouped', icon: 'close' as const, checked: r.group === null, run: () => regroup(null) },
                 ],
               }],
             }]
@@ -49,15 +53,15 @@ export function separatorMenu(name: string, ids: number[]): MenuGroup[] {
     {
       items: [
         {
-          label: 'Rename separator…',
+          label: 'Rename group…',
           icon: 'edit',
           run: async () => {
-            const next = await askGroupName('Rename separator', 'Rename', name);
+            const next = await askGroupName('Rename group', 'Rename', name);
             if (next && next !== name) await setRuleGroup(ids, next).catch(failureNotice("Couldn't rename the separator"));
           },
         },
         {
-          label: 'Remove separator',
+          label: 'Remove group',
           icon: 'trash',
           detail: 'Its rules stay, ungrouped',
           danger: true,

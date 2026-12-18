@@ -53,7 +53,7 @@ export function RuleActivity(props: { rule: Rule }) {
       .filter(Boolean)
       .join(' · ');
   return (
-    <Step title="Recent runs" note={summary()}>
+    <Step collapsed title="Recent runs" note={summary()}>
       <div class={styles.card}>
         <Show
           when={ruleRuns().length}

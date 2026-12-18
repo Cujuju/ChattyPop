@@ -15,7 +15,13 @@ import { ArchivePreview } from '../ArchivePreview';
 import type { KindProps, KindView } from './types';
 import styles from '../Rules.module.css';
 
-const JEV_WORDING = conditionWording('Match', 'Jev question', 'e.g. Does `message` announce a sale?');
+const JEV_WORDING = {
+  ...conditionWording('Match', 'Jev question', 'e.g. Does `message` announce a sale?'),
+  yes: 'Minimum confidence for “Yes”',
+  choice: 'Minimum confidence for selected answers',
+  tick: 'Match this answer',
+  choiceHint: 'Select the answers that should count as a match.',
+};
 /** Names the Settings → Jev switch a match needs while it is off. */
 function NeedsSwitch(props: { feature: HostJevFeature }) {
   return (
@@ -86,6 +92,7 @@ function JevEditor(props: KindProps<CustomJevQuestion>) {
         value={props.config}
         wording={JEV_WORDING}
         legendHidden
+        roomy
         optional={false}
         onChange={(q) => q && props.onChange(q)}
       />

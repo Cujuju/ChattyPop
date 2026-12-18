@@ -5,7 +5,6 @@ import { contentLabels } from '@shared/messageContent';
 import type { Rule, RuleInput, RuleSpec } from '@shared/rules';
 import { timedTriggerText, type TimedTrigger } from '@shared/ruleTime';
 import {
-  confirmDeleteRule,
   createRule,
   editsWhileAdded,
   guardRulePage,
@@ -16,6 +15,8 @@ import {
   setRuleEnabled,
 } from '@/state/rules';
 import { createAction, submitDraft } from '@/ui/action';
+import { openMenuAt } from '@/state/ui';
+import { ruleMenu, ruleGroups } from './ruleMenus';
 import { Icon } from '@/ui/icons';
 import { ActionsStep } from './ActionsStep';
 import { GatesStep } from './GatesStep';
@@ -53,7 +54,7 @@ const sortedKeys = (_key: string, v: unknown): unknown =>
 /** Its editable fields but `enabled`, which the rule's switch saves at once. */
 const fieldsOf = (input: RuleInput): string => JSON.stringify({ ...input, enabled: null }, sortedKeys);
 
-/** One rule as a page: name and actions, then When, If (not for a timed rule), Then and recent runs. `ruleId` null edits the draft. */
+/** One rule as a page: name, trigger, scope, conditions, actions and recent runs. `ruleId` null edits the draft. */
 export function RuleEditor(props: { ruleId: number | null; onClose: () => void }) {
   const stored = (): Rule | null =>
     props.ruleId === null ? null : (rules().find((r) => r.id === props.ruleId) ?? null);
@@ -103,10 +104,6 @@ export function RuleEditor(props: { ruleId: number | null; onClose: () => void }
       sent.settle(next);
     });
   };
-  const remove = (r: Rule): void =>
-    void action.run(async () => {
-      if (await confirmDeleteRule(r)) props.onClose();
-    });
 
   return (
     <form class={styles.editor} aria-label={stored() ? `Edit rule ${stored()!.name}` : 'New rule'} onSubmit={save}>
@@ -139,19 +136,23 @@ export function RuleEditor(props: { ruleId: number | null; onClose: () => void }
           >
             {(r) => (
               <>
-                <Show when={dirty()}>
-                  <button type="button" class="cp-button cp-icon-button" aria-label="Revert changes" title="Revert changes" disabled={busy()} onClick={revert}>
-                    <Icon name="undo" />
-                  </button>
-                  <button type="submit" class="cp-primary cp-icon-button" aria-label="Save" title="Save" disabled={busy()}>
-                    <Icon name="check" />
-                  </button>
-                </Show>
                 <Show when={!r().builtin}>
-                  <button type="button" class="cp-button cp-icon-button" data-tone="danger" aria-label="Delete rule" title="Delete rule" disabled={busy()} onClick={() => remove(r())}>
-                    <Icon name="trash" />
+                  <button
+                    type="button"
+                    class="cp-button cp-icon-button"
+                    aria-label="Rule options"
+                    title="Rule options"
+                    aria-haspopup="menu"
+                    disabled={busy()}
+                    onClick={(e) => openMenuAt(e.currentTarget, ruleMenu(r(), ruleGroups(rules())))}
+                  >
+                    <Icon name="more" />
                   </button>
                 </Show>
+                <Show when={dirty()}>
+                  <button type="button" class="cp-button" disabled={busy()} onClick={revert}>Revert</button>
+                </Show>
+                <button type="submit" class="cp-primary" disabled={busy() || !dirty()}>Save</button>
               </>
             )}
           </Show>
@@ -166,16 +167,18 @@ export function RuleEditor(props: { ruleId: number | null; onClose: () => void }
       </Show>
       <div class={styles.editorScroll}>
         <Show when={generation()} keyed>
-          <GatesStep
-            input={input()}
-            rule={stored()}
-            onSpec={setSpec}
-            onDiscordSend={(discordSend) => setInput((cur) => ({ ...cur, discordSend }))}
-          />
+          <GatesStep input={input()} rule={stored()} onSpec={setSpec} />
           <Show when={!timed()}>
             <MatchStep input={input()} rule={stored()} onSpec={setSpec} />
           </Show>
-          <ActionsStep spec={input().spec} timed={timed()} onChange={(actions) => setSpec({ actions })} />
+          <ActionsStep
+            spec={input().spec}
+            timed={timed()}
+            discordSend={input().discordSend}
+            onDiscordSend={(discordSend) => setInput((cur) => ({ ...cur, discordSend }))}
+            onLimit={(limit) => setSpec({ limit })}
+            onChange={(actions) => setSpec({ actions })}
+          />
         </Show>
         <Show when={stored()}>{(r) => <RuleActivity rule={r()} />}</Show>
       </div>

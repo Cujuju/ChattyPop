@@ -41,6 +41,11 @@ export function openPanelDialog(id: string): void {
 }
 export const closePanelDialog = (id: string): void => void setPanelDialogs(panelDialogs().filter((d) => d !== id));
 
+/** Desktop Rules has its own window. The phone keeps the Rules page in Settings. */
+export const RULES_SECTION = 'rules';
+export const [rulesOpen, setRulesOpen] = createSignal(false);
+export const openRules = (): void => openSettingsAt(RULES_SECTION);
+
 /** Whether the Settings dialog is open. Overlays hide the native Discord view, which always paints on top. */
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
 /** Settings' open tab id, restored on start (null: the first tab). */
@@ -55,6 +60,11 @@ export const [settingsSections, setSettingsSections] = createSetting<Record<stri
 export const [settingsSection, setSettingsSection] = createSignal<string | null>(null);
 /** Opens Settings at one section. */
 export function openSettingsAt(section: string): void {
+  if (section === RULES_SECTION && !inCompanion) {
+    if (rulesOpen()) raiseWindow(RULES_SECTION);
+    else setRulesOpen(true);
+    return;
+  }
   setSettingsSection(section);
   setSettingsOpen(true);
 }
