@@ -189,7 +189,9 @@ export class RuleMatcher {
       const a = answers[q.subject];
       const p = a ? q.match(a) : null;
       const current = this.current(r.id, signature); // skip rules turned off, deleted or re-asked meanwhile
-      if (p !== null && current && this.eligible(current, facts, req.ctx) && narrowPasses(current, facts))
+      // With matchAll, its other matches must still hold as the rule now reads.
+      const together = !current?.spec.matchAll || questionMatch(current, facts, this.self) !== null;
+      if (p !== null && current && together && this.eligible(current, facts, req.ctx) && narrowPasses(current, facts))
         this.hit(current, m, { kind: MATCH_KIND.meaning, probability: p, highlight: q.highlight ?? null }, liveAt, req.eventId);
     }
     for (const q of req.extras) {

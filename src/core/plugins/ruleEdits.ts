@@ -1,8 +1,8 @@
 // A declaring plugin's changes to the owner's rules: checked, applied only while the rule is as checked, undone exactly.
 import { isObj } from '@shared/normalize';
 import { PluginInactiveError } from '@shared/pluginCall';
-import type { Rule, RuleGates, RuleInput, RuleSpec } from '@shared/rules';
-import { validateRuleInput } from '@shared/ruleSpec';
+import { RULE_SPEC_VERSION, type Rule, type RuleGates, type RuleInput, type RuleSpec } from '@shared/rules';
+import { upgradeRuleSpec, validateRuleInput } from '@shared/ruleSpec';
 import type { RuleSection } from '@shared/ruleKinds';
 import { sameRuleInput, type AppliedRuleChange, type CheckedRuleChange, type RuleChange, type RuleKindInfo } from '@shared/ruleEdits';
 import type { PluginDescriptor } from '@shared/bundledTypes';
@@ -31,7 +31,7 @@ const UNREADABLE = 'The rule could not be read.';
 const inputOf = (r: Rule): RuleInput => ({ name: r.name, enabled: r.enabled, discordSend: r.discordSend, spec: r.spec });
 const turnedOff = (r: RuleInput): RuleInput => ({ ...r, enabled: false });
 /** Every spec and gate field; a misspelt one in a new edit would be ignored, e.g. a place list that never narrows. */
-const SPEC_FIELDS: Record<keyof RuleSpec, true> = { v: true, trigger: true, gates: true, match: true, narrow: true, actions: true, limit: true };
+const SPEC_FIELDS: Record<keyof RuleSpec, true> = { v: true, trigger: true, gates: true, match: true, matchAll: true, narrow: true, actions: true, limit: true };
 const GATE_FIELDS: Record<keyof RuleGates, true> = { guildIds: true, channelIds: true, authorIds: true, authorsNot: true, edits: true, missed: true };
 const unknownField = (o: Record<string, unknown>, known: object): string | undefined => Object.keys(o).find((k) => !Object.hasOwn(known, k));
 /**
@@ -41,6 +41,16 @@ const unknownField = (o: Record<string, unknown>, known: object): string | undef
 const part = (p: unknown, stored: boolean): boolean => isObj(p) && typeof p['type'] === 'string' && (stored || p['config'] !== undefined);
 const parts = (list: unknown, stored: boolean): boolean => Array.isArray(list) && list.every((p) => part(p, stored));
 const ids = (list: unknown): boolean => list === undefined || (Array.isArray(list) && list.every((id) => typeof id === 'string'));
+/** A plugin built against an older SDK writes an older rule format; it is upgraded as a stored rule is. */
+function currentFormat(raw: unknown): unknown {
+  const spec = isObj(raw) ? raw['spec'] : undefined;
+  if (!isObj(raw) || !isObj(spec) || typeof spec['v'] !== 'number' || spec['v'] >= RULE_SPEC_VERSION) return raw;
+  try {
+    return { ...raw, spec: upgradeRuleSpec(JSON.stringify(spec)) };
+  } catch {
+    throw new Error(UNREADABLE);
+  }
+}
 /** Optional place and people lists must be string arrays: anything else would read as "everywhere" or "anyone". */
 const gates = (g: unknown): boolean => isObj(g) && ids(g['guildIds']) && ids(g['channelIds']) && ids(g['authorIds'])
   && (g['authorsNot'] === undefined || typeof g['authorsNot'] === 'boolean');
@@ -88,7 +98,7 @@ export function ruleEdits(plugin: PluginDescriptor, kinds: RuleKinds, live: () =
   };
   /** A new edit: trimmed, and only with kinds this host declares, since others can't be checked. */
   const checkedInput = (raw: unknown): RuleInput => {
-    const input = validInput(raw, false);
+    const input = validInput(currentFormat(raw), false);
     input.name = input.name.trim();
     return input;
   };

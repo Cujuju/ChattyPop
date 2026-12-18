@@ -160,8 +160,8 @@ export function updateRule(db: Db, id: number, input: RuleInput, now: number): R
   return {
     jevChanged: questionSignature(was) !== questionSignature(input.spec),
     matchChanged:
-      JSON.stringify([was?.match, was?.narrow, was?.gates]) !==
-      JSON.stringify([input.spec.match, input.spec.narrow, input.spec.gates]),
+      JSON.stringify([was?.match, !!was?.matchAll, was?.narrow, was?.gates]) !==
+      JSON.stringify([input.spec.match, !!input.spec.matchAll, input.spec.narrow, input.spec.gates]),
   };
 }
 

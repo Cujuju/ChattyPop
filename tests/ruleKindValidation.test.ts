@@ -31,9 +31,10 @@ afterEach(() => {
 });
 
 describe('rule kind cross-part validation', () => {
-  it('rejects repeated match/filter types and action ids', () => {
+  it('accepts repeated match types, rejects repeated filter types and action ids', () => {
     const text = { type: 'text', config: { pattern: 'x', spec: null } };
-    expect(() => validateRuleSpec(spec({ match: [text, text] }), false)).toThrow(/only once/);
+    expect(() => validateRuleSpec(spec({ match: [text, text], matchAll: true }), false)).not.toThrow();
+    expect(() => validateRuleSpec(spec({ matchAll: 'yes' as unknown as boolean }), false)).toThrow(/could not be read/);
     const filter = { type: 'contains', config: ['voice'] };
     expect(() => validateRuleSpec(spec({ narrow: [filter, filter] }), false)).toThrow(/only once/);
     const a = file();

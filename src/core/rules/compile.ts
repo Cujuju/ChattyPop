@@ -3,6 +3,7 @@ import type { PreparedText } from '@cujuju/solidjs-pattern-workshop/engine';
 import type { Platform } from '@shared/links';
 import type { ContentKind } from '@shared/messageContent';
 import { runsOnMissed, type RuleSpec } from '@shared/rules';
+import { asksJev } from '@shared/ruleKinds';
 import type { RawUser } from '@shared/discord';
 import type { Hit } from './hit';
 import type { Db } from '../db';
@@ -11,6 +12,7 @@ import { contentReader } from '../queries/messageContent';
 import { readableText } from '../queries/readableText';
 import { ruleText, type TextMessage } from '../arrival';
 import type { QuestionContext } from '../jev/messageQuestions';
+import type { RuleQuestion } from '../jev/questions';
 import type { RuleKinds, PreparedMatch, PreparedFilter, MatchContext } from './kinds';
 import type { LoadedRule } from './ruleStore';
 
@@ -30,6 +32,8 @@ export interface CompiledRule {
   filters: PreparedFilter[];
   /** Nothing in its match: the gates and narrowing alone decide (e.g. every voice message). */
   byNarrow: boolean;
+  /** Its match can hold without asking Jev: any direct part, or with matchAll only direct parts. */
+  matchesDirectly: boolean;
 }
 
 const setOf = <T>(xs: T[] | undefined): Set<T> | null => (xs?.length ? new Set(xs) : null);
@@ -46,6 +50,7 @@ export function compileRule(r: LoadedRule, kinds: RuleKinds): CompiledRule | nul
   if (kinds.unavailableRule(r.spec)) return null;
   try {
     const { gates, match, narrow } = r.spec;
+    const matches = match.map((p) => kinds.prepareMatch(p));
     return {
       id: r.row.id,
       name: r.row.name,
@@ -57,9 +62,12 @@ export function compileRule(r: LoadedRule, kinds: RuleKinds): CompiledRule | nul
       channels: setOf(gates.channelIds),
       authors: setOf(gates.authorIds),
       managed: r.row.builtin,
-      matches: match.map((p) => kinds.prepareMatch(p)),
+      matches,
       filters: narrow.map((p) => kinds.prepareFilter(p)),
       byNarrow: !match.length,
+      matchesDirectly: r.spec.matchAll
+        ? match.every((p, i) => !!matches[i]!.direct && !asksJev(p))
+        : matches.some((p) => !!p.direct),
     };
   } catch {
     return null;
@@ -194,21 +202,35 @@ export const matchContext = (r: CompiledRule, facts: MessageFacts, self: RawUser
   rule: r,
   self,
 });
-/** A match needing no Jev after gates and narrowing pass; any direct match suffices, or narrowing alone when no match parts exist. */
+/**
+ * A match needing no Jev after gates and narrowing pass: any direct hit, or with matchAll a direct hit from every part
+ * (the first one's hit returned); narrowing alone when no match parts exist.
+ */
 export function directMatch(r: CompiledRule, facts: MessageFacts, self: RawUser | null = null): Hit | null {
   if (r.byNarrow) return { kind: 'pattern', probability: null, highlight: null };
+  const ctx = matchContext(r, facts, self);
+  let first: Hit | null = null;
   for (const p of r.matches) {
-    const hit = p.direct?.(p.config, matchContext(r, facts, self));
-    if (hit) return hit;
+    const hit = p.direct?.(p.config, ctx) ?? null;
+    if (hit && !r.spec.matchAll) return hit;
+    if (!hit && r.spec.matchAll) return null;
+    first ??= hit;
   }
-  return null;
+  return first;
 }
 
-/** The rule’s Jev question, or null when no registered match asks one; built-in owner questions require the owner to be known. */
+/**
+ * The rule’s Jev question, or null when no registered match asks one; built-in owner questions require the owner to be
+ * known. With matchAll, every part that asks nothing must hit directly first.
+ */
 export function questionMatch(r: CompiledRule, facts: MessageFacts, self: RawUser | null) {
+  const ctx = matchContext(r, facts, self);
+  let asked: RuleQuestion | null = null;
   for (const p of r.matches) {
-    const question = p.question?.(p.config, matchContext(r, facts, self));
-    if (question) return question;
+    const question = p.question?.(p.config, ctx) ?? null;
+    if (question && !r.spec.matchAll) return question;
+    if (question) asked ??= question;
+    else if (r.spec.matchAll && !p.direct?.(p.config, ctx)) return null;
   }
-  return null;
+  return asked;
 }

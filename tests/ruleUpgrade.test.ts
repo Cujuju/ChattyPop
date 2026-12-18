@@ -4,7 +4,7 @@ import { AFTER_MESSAGE } from '@plugin-sdk/shared';
 import { BUNDLED_PLUGINS } from '@shared/bundledPlugins';
 import type { PluginDescriptor } from '@shared/bundledTypes';
 import { upgradeRuleSpec, upgradeV3 } from '@shared/ruleUpgrade';
-import { actionInfo } from '@shared/rules';
+import { RULE_SPEC_VERSION, actionInfo } from '@shared/rules';
 import { MS_PER_HOUR } from '@shared/units';
 import { migrateRuleSpecs } from '../src/core/laterMigrations';
 import { tempDb } from './helpers';
@@ -129,7 +129,7 @@ describe('v3 to v4', () => {
     expect(stored.map((s) => JSON.parse(s))).toEqual(
       sources.map((s, i) => upgradeRuleSpec(JSON.stringify(s), i === 0 ? 'aimed_at_me' : null)),
     );
-    expect(db.prepare("SELECT json_extract(spec, '$.v') AS v FROM rules").all()).toEqual([{ v: 4 }, { v: 4 }]);
+    expect(db.prepare("SELECT json_extract(spec, '$.v') AS v FROM rules").all()).toEqual([{ v: RULE_SPEC_VERSION }, { v: RULE_SPEC_VERSION }]);
     migrateRuleSpecs(db);
     expect(db.prepare('SELECT spec FROM rules ORDER BY position').pluck().all()).toEqual(stored);
   });

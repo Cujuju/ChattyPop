@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defineCorePlugin, type CoreContext } from '@plugin-sdk/core';
 import { testPlugin } from '@plugin-sdk/core/testing';
 import { AFTER_MESSAGE, definePlugin, defineRuleAction } from '@plugin-sdk/shared';
-import type { RuleInput } from '@shared/rules';
+import { RULE_SPEC_VERSION, type RuleInput } from '@shared/rules';
 import { sameRuleInput } from '@shared/ruleEdits';
 import { insertRule } from '../src/core/rules/ruleStore';
 import { ruleEdits } from '../src/core/plugins/ruleEdits';
@@ -37,6 +37,12 @@ describe('rule edits', () => {
     expect(h.edits.at(-1)).toMatchObject({ ruleId: applied.ruleId, deleted: false });
     edits().undo(applied);
     expect(h.rules.list()).toHaveLength(0);
+  });
+
+  it('reads a rule in an older format, as a plugin built against an older SDK writes it', () => {
+    const input = probeInput();
+    const checked = edits().check({ op: 'create', input: { ...input, spec: { ...input.spec, v: RULE_SPEC_VERSION - 1 } as never } });
+    expect(checked.after.spec.v).toBe(RULE_SPEC_VERSION);
   });
 
   it('updates only while the rule is as checked, and undo restores the earlier rule', () => {

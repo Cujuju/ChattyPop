@@ -78,11 +78,15 @@ export function upgradeV3(spec: Json, builtin: string | null = null): Json {
   };
 }
 
+/** v4 → v5: matches may repeat a kind and may all be required (matchAll); a v4 rule keeps "any one". */
+const upgradeV4 = (spec: Json): Json => ({ ...spec, v: 5 });
+
 /** Upgrades from each older version to the next. */
 const UPGRADES: Readonly<Record<number, (spec: Json, builtin: string | null) => Json>> = {
   1: upgradeV1,
   2: upgradeV2,
   3: upgradeV3,
+  4: upgradeV4,
 };
 
 /** Upgrades stored or imported JSON independently of which plugins this build includes. */
