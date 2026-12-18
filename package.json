@@ -30,6 +30,7 @@
     "@cujuju/solidjs-color-picker": "0.3.0",
     "@cujuju/solidjs-hold-action": "0.1.0",
     "@cujuju/solidjs-hooks": "link:../solidjs-toolkit/packages/hooks",
+    "@cujuju/solidjs-pattern-workshop": "link:../solidjs-toolkit/packages/pattern-workshop",
     "@cujuju/solidjs-pill-number-picker": "0.6.1",
     "@cujuju/solidjs-seg-buttons": "0.3.0",
     "@cujuju/solidjs-tiling-window-manager": "link:../solidjs-toolkit/packages/tiling-window-manager",

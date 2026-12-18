@@ -1,5 +1,5 @@
 // Host match, filter and window-trigger implementations.
-import { prepareText, type PreparedText } from '@shared/patternMatch';
+import { prepareText, type PreparedText } from '@cujuju/solidjs-pattern-workshop/engine';
 import type { CustomJevQuestion } from '@shared/jevQuestion';
 import type { TextConfig } from '@shared/ruleKinds/host';
 import type { ContentKind } from '@shared/messageContent';

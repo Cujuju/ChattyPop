@@ -1,6 +1,6 @@
 import { onCleanup } from '@plugin-sdk/renderer/containment';
 import { Show, createSignal } from 'solid-js';
-import { patternName, textPatternOrEmpty } from '@shared/keywordPattern';
+import { patternName, textPatternOrEmpty } from '@cujuju/solidjs-pattern-workshop/engine';
 import { contentLabels } from '@shared/messageContent';
 import type { Rule, RuleInput, RuleSpec } from '@shared/rules';
 import { timedTriggerText, type TimedTrigger } from '@shared/ruleTime';

@@ -1,14 +1,17 @@
 // Keyword and Jev match editors and summaries.
 import { Show } from 'solid-js';
+import { PatternBuilder, type PreviewProps } from '@cujuju/solidjs-pattern-workshop';
+import { onCleanup } from '@plugin-sdk/renderer/containment';
 import type { CustomJevQuestion } from '@shared/jevQuestion';
 import { asksJev } from '@shared/ruleKinds';
 import { MESSAGE_TRIGGER, type TextConfig } from '@shared/ruleKinds/host';
 import type { ContentKind } from '@shared/messageContent';
 import type { HostJevFeature } from '@shared/settings';
 import { aiSettings } from '@/state/preferences';
+import { setOverlayCover } from '@/state/windows';
 import { conditionWording, JevQuestionField } from '@/ui/JevQuestionField';
 import { JEV_FEATURE_INFO } from '@/views/settings/jevFeatures';
-import { PatternBuilder } from '../PatternBuilder';
+import { ArchivePreview } from '../ArchivePreview';
 import type { KindProps, KindView } from './types';
 import styles from '../Rules.module.css';
 
@@ -23,14 +26,42 @@ function NeedsSwitch(props: { feature: HostJevFeature }) {
 }
 // Each editor edits a match the If step added (kind.create()); the step's field removes it.
 function TextEditor(props: KindProps<TextConfig>) {
-  return (
-    <PatternBuilder
-      value={props.config}
-      canAskJev={!props.spec || (props.spec.trigger.type === MESSAGE_TRIGGER && !props.spec.match.some(p=>p.type!=='text' && asksJev(p)))}
-      onChange={props.onChange}
+  const canAskJev = () =>
+    !props.spec || (props.spec.trigger.type === MESSAGE_TRIGGER && !props.spec.match.some((p) => p.type !== 'text' && asksJev(p)));
+  const preview = (slot: PreviewProps) => (
+    <ArchivePreview
+      {...slot}
       where={props.spec?.gates ?? {}}
       contains={(props.spec?.narrow.find((p) => p.type === 'contains')?.config as ContentKind[] | undefined) ?? null}
     />
+  );
+  // The toolkit opens a native modal inside the Settings window and rule form.
+  onCleanup(() => setOverlayCover('patternWorkshop', null));
+  return (
+    <div
+      on:beforetoggle={{
+        capture: true,
+        handleEvent(e) {
+          if (e.target instanceof HTMLDialogElement) setOverlayCover('patternWorkshop', e.newState === 'open' ? 'window' : null);
+        },
+      }}
+      onKeyDown={(e) => {
+        if (!e.target.closest('dialog:modal')) return;
+        if (e.key === 'Escape') e.stopPropagation();
+        if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
+      }}
+      onClick={(e) => {
+        if (e.target instanceof HTMLDialogElement) e.target.requestClose();
+      }}
+    >
+      <PatternBuilder
+        value={props.config}
+        onChange={props.onChange}
+        preview={preview}
+        meaningBlocked={canAskJev() ? undefined : 'Similar meaning requires a message trigger and no other Jev question in this rule.'}
+        meaningHint={aiSettings().jev.topicMeaning ? undefined : `Enable “${JEV_FEATURE_INFO.topicMeaning.label}” in Settings → Jev.`}
+      />
+    </div>
   );
 }
 function MeaningEditor(props: KindProps<string>) {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_PATTERN_SPEC, buildPattern, matchRanges, specProblem, type PatternSpec } from '@shared/keywordPattern';
-import { compileKeywordPattern, textPattern, textPatternOrEmpty } from '@shared/keywordPattern';
+import {
+  EMPTY_PATTERN_SPEC, buildPattern, compileKeywordPattern, matchRanges, specProblem,
+  textPattern, textPatternOrEmpty, type PatternSpec,
+} from '@cujuju/solidjs-pattern-workshop/engine';
 import { previewPattern } from '../src/core/patternPreview';
 import { ARRIVAL } from '../src/core/arrival';
 import { rawMessage } from './helpers';
@@ -67,8 +69,9 @@ describe('rules store the builder rule and the pattern built from it', () => {
     const all = previewPattern(h.db, text.pattern, {}, null, now);
     expect(all.matched).toBe(2);
     expect(all.hits.map((x) => x.channelName)).toEqual(['chat', 'deals']); // newest first
-    const inDeals = previewPattern(h.db, text.pattern, { channelIds: [deals] }, null, now);
+    const inDeals = previewPattern(h.db, text, { channelIds: [deals] }, null, now);
     expect(inDeals.hits.map((x) => x.text)).toEqual(['keyboard gb live now']);
+    expect(previewPattern(h.db, text, { channelIds: [deals] }, ['image'], now).matched).toBe(0);
   });
 });
 

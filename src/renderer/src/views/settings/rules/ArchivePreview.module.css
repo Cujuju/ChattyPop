@@ -1,0 +1,39 @@
+.previewText {
+  color: var(--cp-text-2);
+  font-size: var(--cp-text-md);
+  line-height: var(--cp-leading-normal);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Archive hits use the Rules colour even inside the workshop's per-block highlights. */
+.previewHit .previewText mark {
+  color: var(--cp-text-1);
+  background: color-mix(in srgb, var(--cp-section-rules) var(--cp-section-tile-mix), transparent);
+}
+
+.previewList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-2);
+}
+
+.previewHit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-1);
+  width: 100%;
+  padding: var(--cp-space-3) var(--cp-space-4);
+  border-radius: var(--cp-radius-sm);
+  text-align: left;
+}
+
+.previewHit:hover {
+  background: var(--cp-surface-hover);
+}
+
+.previewMeta {
+  color: var(--cp-text-muted);
+  font-family: var(--cp-font-sans);
+  font-size: var(--cp-text-2xs);
+}

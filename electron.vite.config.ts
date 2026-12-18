@@ -41,8 +41,8 @@ export default defineConfig(({ command }) => {
       define: versionDefine,
       build: {
         // Source installs load plugin-build tools on demand as external packages.
-        // The updater is bundled: a linked package isn't in the packaged app's node_modules.
-        externalizeDeps: { include: ['vite', 'vite-plugin-solid'], exclude: ['@cujuju/electron-updates'] },
+        // Linked packages aren't in the packaged app's node_modules.
+        externalizeDeps: { include: ['vite', 'vite-plugin-solid'], exclude: ['@cujuju/electron-updates', '@cujuju/solidjs-pattern-workshop'] },
         rolldownOptions: {
           // core runs in utilityProcess. index selects installed plugins before loading app; adjacent app and core entries preserve relative paths.
           input: {
@@ -87,7 +87,7 @@ export default defineConfig(({ command }) => {
         dedupe: ['solid-js'],
       },
       // The host and plugins share this toolkit; its Solid JSX needs the Solid transform rather than dependency prebundling.
-      optimizeDeps: { exclude: ['@cujuju/solidjs-hold-action'] },
+      optimizeDeps: { exclude: ['@cujuju/solidjs-hold-action', '@cujuju/solidjs-pattern-workshop'] },
       plugins: [solid(), bundledPlugins(import.meta.dirname, 'browser', plugins), pagesPlugin(rendererRoot, plugins)],
       define: versionDefine,
       build: {

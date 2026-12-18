@@ -57,7 +57,7 @@ export { ModelRows, type ModelRowsProps, type ProviderModels } from '@/views/set
 export { ChipField, RemovableChip } from '@/views/settings/rules/TermChips';
 // How things look (§14): the theme's look vocabulary; a plugin's own CSS modules hold structure only.
 export { look } from '@/theme/look';
-export { LinkButton } from '@/views/settings/rules/PatternBuilder';
+export { LinkButton } from '@/views/settings/rules/LinkButton';
 export { Checks, Field, RuleBadge } from '@/views/settings/rules/fields';
 export { AddPicker, ChipRow } from '@/views/settings/rules/pickers';
 export { RuleLookback } from '@/views/settings/rules/RuleLookback';

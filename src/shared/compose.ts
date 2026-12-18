@@ -1,7 +1,7 @@
 // The Archive composer's contract: a message the owner posts, GIF results, and the emoji and stickers they can pick.
 import type { PollDraft } from './polls';
 import { customEmojiMarkup, type CustomEmoji, type GuildEmoji } from './emoji';
-import { escapeRegex } from './keywordPattern';
+import { escapeRegex } from '@cujuju/solidjs-pattern-workshop/engine';
 import type { RawMessage } from './discord';
 import type { ArchiveEmoji } from './types/archive';
 import { DISCORD_UPLOAD_BYTES_MAX } from './discord';

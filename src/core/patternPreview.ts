@@ -1,7 +1,6 @@
 import type { ContentKind } from '@shared/messageContent';
-import { prepareText } from '@shared/patternMatch';
-import type { TextMatch, PatternPreview } from '@shared/keywordPattern';
-import type { RulePlaces } from '@shared/rules';
+import { prepareText, type TextMatch } from '@cujuju/solidjs-pattern-workshop/engine';
+import type { PatternPreview, RulePlaces } from '@shared/rules';
 import { MS_PER_DAY } from '@shared/units';
 import type { Db } from './db';
 import { inPlacesSql } from './queries/channelScope';

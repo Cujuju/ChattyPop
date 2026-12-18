@@ -1,6 +1,5 @@
 // Host declarations for message and timed triggers, matching, narrowing, files and commands.
-import { prepareText } from '../patternMatch';
-import type { TextMatch } from '../keywordPattern';
+import { prepareText, type TextMatch } from '@cujuju/solidjs-pattern-workshop/engine';
 import { validateCondition, validateJevSpec, type CustomJevQuestion } from '../jevQuestion';
 import { PLATFORMS, type Platform } from '../links';
 import { isContentKinds, type ContentKind } from '../messageContent';

@@ -18,6 +18,27 @@ export interface RulePart<C = unknown> {
 /** What starts a rule: a message, a newly applied tag, or a timed window. Tags applied by rules never start rules. */
 export type RuleTrigger = RulePart;
 
+/** A recent archived message a pattern matched, for the keyword editor's check. */
+export interface PatternPreviewHit {
+  messageId: string;
+  channelId: string;
+  channelName: string;
+  authorName: string;
+  ts: number;
+  /** Text around the match. */
+  text: string;
+}
+
+export interface PatternPreview {
+  /** Newest first, a limited number. */
+  hits: PatternPreviewHit[];
+  /** Every match among the scanned messages. */
+  matched: number;
+  scanned: number;
+  /** Start of the window searched. */
+  sinceTs: number;
+}
+
 /** A rule's Where: every channel of a picked server plus each picked channel. Both unset or empty means everywhere. */
 export interface RulePlaces {
   guildIds?: string[];

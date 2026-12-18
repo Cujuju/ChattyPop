@@ -17,9 +17,9 @@ import type { SearchSort } from './searchQuery';
 import type { AbsentPlugin } from './pluginRestore';
 import type { JevQueryOverrides, JevRerunRequest, JevRerunResult } from './jevQueries';
 import type { ProviderId } from './settings';
-import type { Rule, RuleInput, RulePlaces, RuleRun } from './rules';
+import type { PatternPreview, Rule, RuleInput, RulePlaces, RuleRun } from './rules';
 import type { CustomJevQuestion, JevQuestionSpec } from './jevQuestion';
-import type { PatternPreview, TextMatch } from './keywordPattern';
+import type { TextMatch } from '@cujuju/solidjs-pattern-workshop/engine';
 import type { JevSpend } from './jevSpend';
 import type {
   AppUsage,

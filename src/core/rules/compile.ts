@@ -1,5 +1,5 @@
 // Compiles rule gates/regexes per reload. Message facts load lazily once; gates, narrowing and direct matches require no Jev.
-import type { PreparedText } from '@shared/patternMatch';
+import type { PreparedText } from '@cujuju/solidjs-pattern-workshop/engine';
 import type { Platform } from '@shared/links';
 import type { ContentKind } from '@shared/messageContent';
 import { runsOnMissed, type RuleSpec } from '@shared/rules';

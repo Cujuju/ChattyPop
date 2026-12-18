@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { buildPattern, EMPTY_PATTERN_SPEC } from '@shared/keywordPattern';
-import { workshop } from '@shared/guidedPattern';
+import { buildPattern, EMPTY_PATTERN_SPEC, workshop } from '@cujuju/solidjs-pattern-workshop/engine';
 import { SETTINGS_KEYS } from '@shared/settings';
 import { ruleSubject } from '@shared/rules';
 import { ARRIVAL, type TextMessage } from '../src/core/arrival';
