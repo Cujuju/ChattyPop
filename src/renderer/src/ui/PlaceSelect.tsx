@@ -32,6 +32,15 @@ function placeOf(v: string): RailPlace | null {
   return at > 0 && (by === 'guild' || by === 'channel') ? { by, id: v.slice(at + 1) } : null;
 }
 
+/** A server or the Direct messages group, for both tree and flat pickers. */
+export function guildOption(g: DirectoryGuild, value: string, note?: string): SearchOption {
+  const dms = g.id === DM_GUILD_ID;
+  return {
+    value, label: dms ? DM_GROUP_NAME : g.name, note,
+    lead: () => (dms ? <Icon name="conversation" /> : <GuildIcon id={g.id} name={g.name} icon={g.icon} />),
+  };
+}
+
 export function PlaceSelect(props: PlaceSelectProps) {
   const picked = (id: string): boolean => props.place?.id === id;
   /** A server, then its listed channels under it; DMs are found by filtering, so the list stays a list of places. */
@@ -40,8 +49,7 @@ export function PlaceSelect(props: PlaceSelectProps) {
     if (!props.listsGuild(g) && !picked(g.id) && !channels.some((c) => picked(c.id))) return [];
     const dms = g.id === DM_GUILD_ID;
     return [
-      { value: valueOf({ by: 'guild', id: g.id }), label: dms ? DM_GROUP_NAME : g.name,
-        lead: () => (dms ? <Icon name="conversation" /> : <GuildIcon id={g.id} name={g.name} icon={g.icon} />) },
+      guildOption(g, valueOf({ by: 'guild', id: g.id })),
       ...channels.map((c): SearchOption => ({
         value: valueOf({ by: 'channel', id: c.id }), label: c.name, nested: true, searchOnly: dms && !picked(c.id),
         lead: () => (isDmChannel(c) ? <DmFace channel={c} small /> : channelSigil(c)),

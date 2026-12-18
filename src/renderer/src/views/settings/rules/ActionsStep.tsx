@@ -124,7 +124,7 @@ export function ActionsStep(props: {
       <div class={styles.inline}>
         <AddPicker
           label="Add action"
-          options={() => kinds().map((k) => ({ value: k.type, label: k.label, hint: hint(k.type) }))}
+          options={() => kinds().map((k) => ({ value: k.type, label: k.label, note: hint(k.type) }))}
           placeholder="Action"
           onPick={add}
         />

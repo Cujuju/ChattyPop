@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onMount, type JSX } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onMount } from 'solid-js';
 import { look } from '@/theme/look';
 import { Icon } from './icons';
 import { createListNav } from './listNav';
@@ -31,6 +31,21 @@ export interface SearchListHandle {
   focusSearch: () => void;
   scrollCurrent: () => void;
   onKey: (e: KeyboardEvent) => void;
+}
+
+/** Shared row content for searchable selects and add pickers. */
+export function SearchOptionContent(props: { option: SearchOption }) {
+  const o = () => props.option;
+  return (
+    <>
+      <Show when={o().lead}>{(draw) => <span class={styles.lead} aria-hidden="true">{draw()()}</span>}</Show>
+      <span class={styles.text}>
+        <span class={styles.label}><Show when={o().name} fallback={o().label}>{(draw) => draw()()}</Show></span>
+        <Show when={o().note}>{(note) => <span class={`${styles.note} ${look.text}`} data-size="xs" data-tone="muted">{note()}</span>}</Show>
+        <Show when={o().price}>{(price) => <span class={`${styles.note} ${look.text}`} data-size="xs" data-tone="success">{price()}</span>}</Show>
+      </span>
+    </>
+  );
 }
 
 /** Shared filter, grouping, selection and keyboard navigation for either picker surface. */
@@ -109,9 +124,6 @@ export function SearchList(props: {
     }
     if (r) props.onPick(r.o.value);
   }
-  const lead = (o: SearchOption | undefined): JSX.Element => (
-    <Show when={o?.lead}>{(draw) => <span class={styles.lead} aria-hidden="true">{draw()()}</span>}</Show>
-  );
   return (
     <div ref={root} class={styles.content} onKeyDown={onKey}>
       <input
@@ -179,12 +191,7 @@ export function SearchList(props: {
                         onMouseDown={press}
                         onClick={() => pick(r as PickRow)}
                       >
-                        {lead(o())}
-                        <span class={styles.text}>
-                          <span class={styles.label}><Show when={o().name} fallback={o().label}>{(draw) => draw()()}</Show></span>
-                          <Show when={o().note}>{(note) => <span class={`${styles.note} ${look.text}`} data-size="xs" data-tone="muted">{note()}</span>}</Show>
-                          <Show when={o().price}>{(price) => <span class={`${styles.note} ${look.text}`} data-size="xs" data-tone="success">{price()}</span>}</Show>
-                        </span>
+                        <SearchOptionContent option={o()} />
                         <Show when={o().value === props.value}>
                           <Icon name="check" class={styles.check} />
                         </Show>

@@ -23,7 +23,7 @@ export function mount() {
   return { root, dispose, pending, picked };
 }
 `;
-interface Option { value: string; label: string }
+interface Option { value: string; label: string; lead?: () => string; name?: () => string; note?: string }
 interface View {
   root: TestNode;
   dispose(): void;
@@ -89,14 +89,15 @@ it.each([false, true])('invalidates the open Who search on privacy changes, with
     (button.props.onClick as () => void)();
     const input = nodes(view.root).find((node) => node.tag === 'input')!;
     (input.props.onInput as (event: { currentTarget: { value: string } }) => void)({ currentTarget: { value: 'name' } });
-    const privateOptions = [{ value: 'private', label: 'Private name' }];
+    const privateOptions = [{ value: 'private', label: 'Fallback', lead: () => 'Avatar', name: () => 'Private name', note: 'username' }];
     if (cached) {
       view.pending.shift()!.answer(privateOptions);
       await settle();
-      expect(options(view).map(text)).toEqual(['Private name']);
+      expect(options(view).map(text)).toEqual(['AvatarPrivate nameusername']);
     }
     emit({ type: 'privacy-changed' });
     expect(options(view)).toEqual([]);
+    expect(text(view.root)).not.toContain('Private name');
     if (!cached) {
       view.pending.shift()!.answer(privateOptions);
       await settle();

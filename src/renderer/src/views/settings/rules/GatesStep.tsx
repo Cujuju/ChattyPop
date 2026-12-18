@@ -8,12 +8,14 @@ import { ruleKind, ruleKinds } from '@shared/ruleKinds';
 import { confirmDialog } from '@/state/dialogs';
 import type { Rule, RuleGates, RuleInput, RuleSpec } from '@shared/rules';
 import { findPeople, peopleByIds } from '@/state/rules';
+import { personOption } from '@/panels/chat/PersonName';
+import type { SearchOption } from '@/ui/SearchSelect';
 import { kindOffered } from '@/plugins/slots';
 import { countText } from '@/ui/format';
 import { Select } from '@/ui/Select';
 import { triggerView } from './kinds';
 import { Field, Step, listOrUndefined } from './fields';
-import { AddPicker, ChipRow, type PickOption } from './pickers';
+import { AddPicker, ChipRow } from './pickers';
 import { PlacePicker } from '../PlacePicker';
 import styles from './Rules.module.css';
 
@@ -76,10 +78,10 @@ export function GatesStep(props: {
   };
   const [people] = createResource(() => gates().authorIds ?? [], peopleByIds, { initialValue: [] });
   const personName = (id: string): string => people().find((p) => p.id === id)?.name ?? id;
-  const searchPeople = async (q: string): Promise<PickOption[]> =>
+  const searchPeople = async (q: string): Promise<SearchOption[]> =>
     (await findPeople(q, PEOPLE_SHOWN))
       .filter((p) => !gates().authorIds?.includes(p.id))
-      .map((p) => ({ value: p.id, label: p.name, hint: p.username ?? undefined }));
+      .map((p) => personOption({ userId: p.id, channelId: null, fallback: p.name, note: p.username ?? undefined }));
 
   /** The Also gates this trigger allows: edits need the message trigger. */
   const whichOffered = (): Which[] => [...(spec().trigger.type === MESSAGE_TRIGGER ? ['edits' as const] : []), 'missed'];
