@@ -37,7 +37,7 @@
 }
 
 /* Title bar (frameless window): the bar's gaps move the window; its groups take their own clicks (base.css). */
-.root[data-window-drag] > .toolbar,
+.root[data-window-drag] > .center,
 .root[data-window-drag] > .end > * {
   -webkit-app-region: no-drag;
 }
@@ -71,6 +71,13 @@
 /* macOS' traffic lights sit inset at the bar's left; full screen hides them. */
 .root[data-chrome='traffic-lights']:not([data-full-screen]) {
   padding-left: var(--cp-traffic-lights-w);
+}
+
+/* The bar's centre column: the panel toolbar, then Rules. */
+.center {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-2);
 }
 
 /* Panel toolbar: one ghost button per panel, showing its section tile. */
@@ -143,6 +150,24 @@
 
 .iconButton:hover {
   color: var(--cp-text-1);
+}
+
+/* Rules: its section colour on a tinted tile, like a placed panel's. */
+.rulesButton,
+.rulesButton:hover {
+  color: var(--cp-section);
+}
+
+.rulesButton {
+  background: color-mix(in srgb, var(--cp-section) var(--cp-toolbar-tile-mix), transparent);
+}
+
+.rulesButton:hover {
+  background: color-mix(in srgb, var(--cp-section) var(--cp-toolbar-tile-mix), var(--cp-surface-hover));
+}
+
+.rulesButton:active {
+  background: color-mix(in srgb, var(--cp-section) var(--cp-toolbar-tile-mix), var(--cp-surface-active));
 }
 
 /* A toggle that is on (privacy mode): a filled accent tile, so it can't be missed. */
