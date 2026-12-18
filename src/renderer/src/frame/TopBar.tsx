@@ -86,10 +86,10 @@ function LiveUpdatesWarning() {
   );
 }
 
-/** Rules: centred after the panel toolbar and styled as a placed panel's button, on the Rules section tile. */
+/** Rules: centred after the panel toolbar, styled as an unplaced panel button (flat, section-coloured icon): it opens its own window and is never docked. */
 function RulesButton() {
   return (
-    <button type="button" class={`${styles.panelButton} ${styles.rulesButton}`} data-section="rules" data-placed="true" aria-label="Rules: open"
+    <button type="button" class={`${styles.panelButton} ${styles.rulesButton}`} data-section="rules" data-placed="false" aria-label="Rules: open"
       title="Rules: click to open" onClick={openRules}>
       <SectionIcon section="rules" />
     </button>
