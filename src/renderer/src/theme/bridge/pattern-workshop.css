@@ -1,0 +1,84 @@
+:root {
+  --pw-width: min(var(--cp-dialog-w), calc(100vw - 2 * var(--cp-dialog-inset)));
+  --pw-max-height: calc(100dvh - 2 * var(--cp-dialog-inset));
+  --pw-scheme: var(--cp-color-scheme);
+  --pw-heading-height: var(--cp-panel-header-h);
+  --pw-accent: var(--cp-accent);
+  --pw-accent-2: var(--cp-accent-2);
+  --pw-accent-hover: var(--cp-accent-hover);
+  --pw-badge-line-h: var(--cp-badge-line-h);
+  --pw-border: var(--cp-border);
+  --pw-border-faint: var(--cp-border-faint);
+  --pw-border-strong: var(--cp-border-strong);
+  --pw-border-subtle: var(--cp-border-subtle);
+  --pw-border-w: var(--cp-border-w);
+  --pw-btn-h: var(--cp-btn-h);
+  --pw-btn-h-lg: var(--cp-btn-h-lg);
+  --pw-btn-h-sm: var(--cp-btn-h-sm);
+  --pw-chip: var(--cp-section-rules);
+  --pw-chip-mix: var(--cp-section-tile-mix);
+  --pw-danger: var(--cp-danger);
+  --pw-focus-ring-width: var(--cp-focus-ring-width);
+  --pw-font-mono: var(--cp-font-mono);
+  --pw-font-sans: var(--cp-font-sans);
+  --pw-info: var(--cp-info);
+  --pw-leading-none: var(--cp-leading-none);
+  --pw-leading-normal: var(--cp-leading-normal);
+  --pw-leading-relaxed: var(--cp-leading-relaxed);
+  --pw-link: var(--cp-link);
+  --pw-link-hover: var(--cp-link-hover);
+  --pw-panel-pad-x: var(--cp-panel-pad-x);
+  --pw-radius-full: var(--cp-radius-full);
+  --pw-radius-lg: var(--cp-radius-lg);
+  --pw-radius-md: var(--cp-radius-md);
+  --pw-radius-pill: var(--cp-radius-pill);
+  --pw-radius-sm: var(--cp-radius-sm);
+  --pw-radius-xs: var(--cp-radius-xs);
+  --pw-space-1: var(--cp-space-1);
+  --pw-space-2: var(--cp-space-2);
+  --pw-space-3: var(--cp-space-3);
+  --pw-space-4: var(--cp-space-4);
+  --pw-space-5: var(--cp-space-5);
+  --pw-space-6: var(--cp-space-6);
+  --pw-space-7: var(--cp-space-7);
+  --pw-space-8: var(--cp-space-8);
+  --pw-success: var(--cp-success);
+  --pw-surface-0: var(--cp-surface-0);
+  --pw-surface-1: var(--cp-surface-1);
+  --pw-surface-2: var(--cp-surface-2);
+  --pw-surface-3: var(--cp-surface-3);
+  --pw-surface-4: var(--cp-surface-4);
+  --pw-surface-5: var(--cp-surface-5);
+  --pw-surface-hover: var(--cp-surface-hover);
+  --pw-text-1: var(--cp-text-1);
+  --pw-text-2: var(--cp-text-2);
+  --pw-text-2xs: var(--cp-text-2xs);
+  --pw-text-base: var(--cp-text-base);
+  --pw-text-lg: var(--cp-text-lg);
+  --pw-text-md: var(--cp-text-md);
+  --pw-text-muted: var(--cp-text-muted);
+  --pw-text-on-accent: var(--cp-text-on-accent);
+  --pw-text-sm: var(--cp-text-sm);
+  --pw-text-xs: var(--cp-text-xs);
+  --pw-warning: var(--cp-warning);
+  --pw-weight-semibold: var(--cp-weight-semibold);
+  --pw-workshop-disabled: var(--cp-workshop-disabled);
+  --pw-workshop-dot: var(--cp-workshop-dot);
+  --pw-workshop-expected: var(--cp-workshop-expected);
+  --pw-workshop-flow: var(--cp-workshop-flow);
+  --pw-workshop-library: var(--cp-workshop-library);
+  --pw-workshop-limit: var(--cp-workshop-limit);
+  --pw-workshop-message: var(--cp-workshop-message);
+  --pw-workshop-number: var(--cp-workshop-number);
+  --pw-workshop-token: var(--cp-workshop-token);
+  --pw-workshop-violet: var(--cp-workshop-violet);
+}
+
+.pw-builder .pw-dialog {
+  box-shadow: var(--cp-shadow-dialog);
+  border-radius: var(--cp-radius-lg);
+}
+
+.pw-builder .pw-dialog::backdrop {
+  background: var(--cp-backdrop);
+}

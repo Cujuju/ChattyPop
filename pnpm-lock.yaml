@@ -208,6 +208,9 @@ importers:
       '@cujuju/solidjs-hooks':
         specifier: link:../solidjs-toolkit/packages/hooks
         version: link:../solidjs-toolkit/packages/hooks
+      '@cujuju/solidjs-pattern-workshop':
+        specifier: link:../solidjs-toolkit/packages/pattern-workshop
+        version: link:../solidjs-toolkit/packages/pattern-workshop
       '@cujuju/solidjs-pill-number-picker':
         specifier: 0.6.1
         version: 0.6.1(@cujuju/solidjs-hooks@solidjs-toolkit+packages+hooks)(solid-js@1.9.18)

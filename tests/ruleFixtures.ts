@@ -1,7 +1,7 @@
 // Named configuration bags keep rule fixture call sites concise.
 import type { Platform } from '@shared/links';
 import type { ContentKind } from '@shared/messageContent';
-import type { PatternSpec } from '@shared/keywordPattern';
+import type { TextMatch } from '@cujuju/solidjs-pattern-workshop/engine';
 import type { CustomJevQuestion } from '@shared/jevQuestion';
 import type { TimedTrigger } from '@shared/ruleTime';
 
@@ -14,7 +14,7 @@ export type TagTriggerSource = 'jev' | 'manual';
 /** Any configured field can match. With none, gates and LegacyRuleNarrow determine matching. Meaning and Jev require message triggers. */
 export interface LegacyRuleMatch {
   /** Keywords or /regex/; `spec` is the builder rule it was made from. */
-  text?: { pattern: string; spec: PatternSpec | null };
+  text?: TextMatch;
   /** A plain-words subject Jev matches by meaning (Settings → Jev → rules by meaning). */
   meaning?: string;
   /** Jev's answer to the owner's question meets its condition (Settings → Jev → rules with a Jev question). */

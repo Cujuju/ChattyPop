@@ -1,9 +1,7 @@
 // Keyword patterns finish on any text: highlighting skips empty matches by code point, builder wildcards can't backtrack combinatorially, and conditions run at the text start only.
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_PATTERN_SPEC, buildPattern, compileKeywordPattern, type PatternSpec } from '@shared/keywordPattern';
+import { EMPTY_PATTERN_SPEC, buildPattern, compileKeywordPattern, type PatternSpec } from '@cujuju/solidjs-pattern-workshop/engine';
 
 /** Far beyond a bounded run (milliseconds) plus worker start-up on a busy runner; the faults this guards never finish. */
 const DEADLINE_MS = 5_000;
@@ -11,14 +9,14 @@ const DEADLINE_MS = 5_000;
 const MESSAGE_CHARS = 2000;
 /** A long stored text: a Nitro message (4,000) plus its embeds (Discord caps them at 6,000 in total). */
 const LONG_TEXT_CHARS = 10_000;
-const MODULE = pathToFileURL(resolve(import.meta.dirname, '../src/shared/keywordPattern.ts')).href;
 
 /** Evaluates `expr` (with the real module as `k`) in a worker, so a hang fails the test instead of freezing the runner. */
 function bounded(expr: string, label = expr): Promise<unknown> {
   const w = new Worker(
     `const { parentPort } = require('node:worker_threads');
-     import(${JSON.stringify(MODULE)}).then((k) => parentPort.postMessage(${expr}));`,
-    { eval: true },
+     import('@cujuju/solidjs-pattern-workshop/engine').then((k) => parentPort.postMessage(${expr}));`,
+    // Use Node's built engine export. Vitest's cujuju-source condition requires Vite's TS resolver.
+    { eval: true, execArgv: [] },
   );
   return new Promise((done, fail) => {
     const timer = setTimeout(() => {

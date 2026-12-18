@@ -43,11 +43,3 @@
 .termRemove:hover {
   color: var(--cp-text-1);
 }
-
-.termInput {
-  flex: 1 1 auto;
-  min-width: var(--cp-space-8);
-  border: 0;
-  background: transparent;
-  outline: none;
-}

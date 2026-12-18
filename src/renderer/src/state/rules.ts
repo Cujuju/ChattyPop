@@ -2,11 +2,11 @@
 import { containedRoot, onCleanup } from '@plugin-sdk/renderer/containment';
 import { api } from '@/api';
 import type { ContentKind } from '@shared/messageContent';
-import type { PatternPreview, TextMatch } from '@shared/keywordPattern';
+import type { TextMatch } from '@cujuju/solidjs-pattern-workshop';
 import { createResource, createSignal } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import type { PersonMatch } from '@shared/contract';
-import { type Rule, type RuleInput, type RulePlaces, type RuleRun } from '@shared/rules';
+import type { PatternPreview, Rule, RuleInput, RulePlaces, RuleRun } from '@shared/rules';
 import type { RuleFileFormat } from '@shared/ruleKinds/host';
 import { newRuleInput } from '@shared/ruleSpec';
 import { confirmDialog } from './dialogs';

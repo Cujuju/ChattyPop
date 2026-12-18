@@ -4,7 +4,7 @@ import type { ModelOption } from '@shared/contract';
 import type { HostSettingsTabId } from '@shared/anchors';
 import { Select } from '@/ui/Select';
 import { openSettingsAt } from '@/state/ui';
-import { LinkButton } from './rules/PatternBuilder';
+import { LinkButton } from './rules/LinkButton';
 import { ModelList } from './ModelList';
 import { Note, Row, settingsControl as c } from './SettingsLayout';
 

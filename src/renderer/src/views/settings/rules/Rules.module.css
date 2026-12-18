@@ -919,3 +919,13 @@
 :global(html[data-surface='companion']) .actionCards > div {
   margin-inline: calc(-1 * var(--cp-space-7));
 }
+
+.linkButton {
+  align-self: flex-start;
+  color: var(--cp-link);
+  font-size: var(--cp-text-xs);
+}
+
+.linkButton:hover {
+  color: var(--cp-link-hover);
+}

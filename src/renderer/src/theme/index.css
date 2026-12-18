@@ -29,6 +29,7 @@
 /* Phone metrics after the themes: they re-scope size tokens on the phone surface. */
 @import './phone.css';
 @import './bridge/shared.css';
+@import './bridge/pattern-workshop.css';
 @import './bridge/seg-buttons.css';
 @import './bridge/accordion-dock.css';
 @import './bridge/collapsible.css';
