@@ -6,9 +6,11 @@ import { ICON_SHAPES } from './icons';
 import styles from './PanelHeader.module.css';
 
 /** 24-unit line icon paths, one per section; each caller's CSS sets stroke and size (here PanelHeader.module.css). */
-export const SECTION_ICON_PATHS: Record<PanelId | 'plugin' | 'settings', () => JSX.Element> = {
+export const SECTION_ICON_PATHS: Record<PanelId | 'plugin' | 'settings' | 'rules', () => JSX.Element> = {
   // A Settings screen shown as a panel (the phone's): a gear.
   settings: ICON_SHAPES.settings,
+  // The Rules window's top-bar button.
+  rules: ICON_SHAPES.rules,
   // Plugin panels: a plug.
   plugin: () => (
     <>

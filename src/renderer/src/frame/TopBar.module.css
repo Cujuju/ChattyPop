@@ -128,6 +128,12 @@
   cursor: grabbing;
 }
 
+/* Rules looks like a panel button but opens a window; it doesn't drag. */
+.rulesButton,
+.rulesButton:active {
+  cursor: pointer;
+}
+
 /* Only placed panels keep their tinted tile. */
 .panelButton[data-placed='true'] {
   --cp-header-tile-mix: var(--cp-toolbar-tile-mix);
@@ -150,24 +156,6 @@
 
 .iconButton:hover {
   color: var(--cp-text-1);
-}
-
-/* Rules: its section colour on a tinted tile, like a placed panel's. */
-.rulesButton,
-.rulesButton:hover {
-  color: var(--cp-section);
-}
-
-.rulesButton {
-  background: color-mix(in srgb, var(--cp-section) var(--cp-toolbar-tile-mix), transparent);
-}
-
-.rulesButton:hover {
-  background: color-mix(in srgb, var(--cp-section) var(--cp-toolbar-tile-mix), var(--cp-surface-hover));
-}
-
-.rulesButton:active {
-  background: color-mix(in srgb, var(--cp-section) var(--cp-toolbar-tile-mix), var(--cp-surface-active));
 }
 
 /* A toggle that is on (privacy mode): a filled accent tile, so it can't be missed. */
