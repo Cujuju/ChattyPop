@@ -2,7 +2,7 @@
 import { APP_RESTART_CHANNEL, MAIN_INVOKE, type AppEvent, type RendererApi } from '@shared/contract';
 import type { PluginCallResult } from '@shared/pluginCall';
 import type { ExportFormat, HtmlPage, PdfPage } from '@shared/htmlPage';
-import { DesktopUnreachableError, isPhoneDeviceSetting, phoneMayCallPlugin, phoneMayWriteSetting, type PhoneCall, type PhoneDiscordMethod } from '@shared/phone';
+import { DesktopUnreachableError, PHONE_SETTINGS_READ, phoneBatchSetting, phoneShare, type PhoneSettingResult, isPhoneDeviceSetting, phoneMayCallPlugin, phoneMayWriteSetting, type PhoneCall, type PhoneDiscordMethod } from '@shared/phone';
 import { SERVER_SCREEN_CORE_METHODS } from '@shared/remote';
 import { SCHEDULE_UNCONFIRMED } from '@shared/scheduledMessages';
 
@@ -29,6 +29,45 @@ function openerOf(t: PhoneTransport): Opener | null {
   return null;
 }
 
+/** Coalesce synchronous host reads without caching values across turns. Device and plugin reads retain their own routes. */
+function phoneSettingReads(transport: PhoneTransport) {
+  type Read = { resolve(value: unknown): void; reject(error: unknown): void };
+  let pending = new Map<string, Read[]>();
+  const single = (key: string) => transport.call({ group: 'core', method: 'getSetting', params: [key] });
+  async function flush(): Promise<void> {
+    if (!pending.size) return;
+    const batch = pending;
+    pending = new Map();
+    const keys = [...batch.keys()];
+    try {
+      const results = keys.length === 1 ? [{ value: await single(keys[0]!) }]
+        : await transport.call({ group: 'core', method: PHONE_SETTINGS_READ, params: keys }) as PhoneSettingResult[];
+      if (!Array.isArray(results) || results.length !== keys.length) throw new Error('Invalid phone settings reply.');
+      keys.forEach((key, i) => {
+        const result = results[i]!;
+        for (const read of batch.get(key)!) {
+          if ('value' in result) read.resolve(result.value);
+          else read.reject(new Error(`Could not read setting ${key}.`));
+        }
+      });
+    } catch (error) {
+      for (const reads of batch.values()) for (const read of reads) read.reject(error);
+    }
+  }
+  function get(key: string): Promise<unknown> {
+    if (isPhoneDeviceSetting(key)) return single(key);
+    if (!phoneShare(key)) return Promise.resolve(undefined);
+    if (!phoneBatchSetting(key)) return single(key);
+    return new Promise((resolve, reject) => {
+      if (!pending.size) queueMicrotask(() => void flush());
+      const reads = pending.get(key) ?? [];
+      reads.push({ resolve, reject });
+      pending.set(key, reads);
+    });
+  }
+  return { get, flush };
+}
+
 declare const phoneApi: unique symbol;
 /** The renderer API a phone page installs; only createPhoneRendererApi makes one, so an installed API is always the phone's. */
 export type PhoneRendererApi = RendererApi & { readonly [phoneApi]: true; readonly openExport?: Opener };
@@ -38,13 +77,18 @@ const ignored = (): void => {};
 
 /** The phone's renderer API over `transport`: calls the phone may make travel; the rest refuse or do nothing. */
 export function createPhoneRendererApi(transport: PhoneTransport): PhoneRendererApi {
+  const settings = phoneSettingReads(transport);
   const core = new Proxy({} as RendererApi['core'], {
-    get: (_t, method: string) =>
+    get: (_t, method: string) => {
+      if (method === 'getSetting') return settings.get;
       // Its own settings (PHONE_DEVICE_SETTINGS) and the PC's it may write reach its transport; view choices (density, filters) last this visit.
-      (SERVER_SCREEN_CORE_METHODS as readonly string[]).includes(method) ? unavailable('Account sign-in') : method === 'setSetting'
-        ? (key: string, value: unknown) =>
-            isPhoneDeviceSetting(key) || phoneMayWriteSetting(key) ? transport.call({ group: 'core', method, params: [key, value] }) : Promise.resolve()
-        : (...params: unknown[]) => transport.call({ group: 'core', method, params }),
+      return (SERVER_SCREEN_CORE_METHODS as readonly string[]).includes(method) ? unavailable('Account sign-in') : method === 'setSetting'
+        ? (key: string, value: unknown) => {
+            void settings.flush();
+            return isPhoneDeviceSetting(key) || phoneMayWriteSetting(key) ? transport.call({ group: 'core', method, params: [key, value] }) : Promise.resolve();
+          }
+        : (...params: unknown[]) => transport.call({ group: 'core', method, params });
+    },
   });
 
   type DiscordApi = RendererApi['discord'];
