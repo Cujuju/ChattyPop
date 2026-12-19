@@ -83,8 +83,8 @@ export function installedFiles(accepted: readonly InstalledPlugin[]): InstalledF
     if (!pending.has(id)) {
       const hashing = browserVersion(resolve(byId.get(id)!.dir, BROWSER_DIR));
       pending.set(id, hashing);
-      // Warm failures remain on the cached promise and surface when used.
-      void hashing.catch(() => undefined);
+      // Concurrent callers share a failure. A later reload can recover after a transient read error.
+      void hashing.catch(() => invalidate(id, hashing));
     }
     return pending.get(id)!;
   };

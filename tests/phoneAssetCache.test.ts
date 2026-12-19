@@ -77,14 +77,19 @@ describe('phone asset cache contracts', () => {
     } finally { hashing.mockRestore(); }
   });
 
-  it('keeps warm hashing errors for requests that use the failed plugin', async () => {
+  it('shares a failed hash in flight and recovers on the next request', async () => {
     const failure = new Error('Browser hashing failed.');
-    const hashing = vi.spyOn(browserVersions, 'browserVersion').mockRejectedValue(failure);
+    const hashing = vi.spyOn(browserVersions, 'browserVersion').mockRejectedValueOnce(failure);
     try {
       const files = installedFiles([plugin()]);
-      await expect(files.response(INSTALLED_INDEX, '')).rejects.toBe(failure);
-      await expect(files.response('probe', 'browser/shared.js')).rejects.toBe(failure);
+      await Promise.all([
+        expect(files.response(INSTALLED_INDEX, '')).rejects.toBe(failure),
+        expect(files.response('probe', 'browser/shared.js')).rejects.toBe(failure),
+      ]);
       expect(hashing).toHaveBeenCalledTimes(1);
+      expect((await files.response(INSTALLED_INDEX, '')).status).toBe(200);
+      expect((await files.response('probe', 'browser/shared.js')).status).toBe(200);
+      expect(hashing).toHaveBeenCalledTimes(2);
     } finally { hashing.mockRestore(); }
   });
 
