@@ -67,6 +67,14 @@ describe('plugin pages', () => {
     expect(hook(plugin, 'load')(join(rendererRoot, 'index.html'))).toBeUndefined();
   });
 
+  it('provides a script-independent reload link before a bundled page mounts', () => {
+    const { plugins, rendererRoot, page } = project();
+    writeFileSync(join(page, 'index.html'), HTML.replace('<body>', '<body><div id="root"></div>'));
+    const file = pageInputs(rendererRoot, { dirs: plugins })['probe']!;
+    const html = hook(pagesPlugin(rendererRoot, { dirs: plugins }), 'load')(file);
+    expect(html).toContain('<a href="">Reload</a></div><div id="root"></div>');
+  });
+
   it('copies the page’s public files to the output root, and none for a plugin left out', () => {
     const { plugins, rendererRoot } = project();
     const emitted = (selection?: string): string[] => {
