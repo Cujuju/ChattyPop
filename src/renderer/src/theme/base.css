@@ -161,6 +161,23 @@ body {
   user-select: none;
 }
 
+.cp-page-start {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--cp-space-4);
+  height: 100%;
+}
+
+.cp-page-start:has(+ #root:not(:empty)) {
+  display: none;
+}
+
+.cp-page-start a {
+  color: inherit;
+  padding: var(--cp-space-4);
+}
+
 #root {
   display: flex;
   flex-direction: column;
