@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/desktopConnection';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppEvent, ArchiveMessage, MessageWindow } from '@shared/contract';
 import { ArchiveChanges, NAMED_ROWS_MAX, changedMessages, wholeChannel } from '@shared/archiveChanges';
 import { postedArchiveMessage } from '@shared/postedMessage';
@@ -22,6 +23,9 @@ vi.mock('@plugin-sdk/renderer/settings', async () => {
   return { createSetting: (_key: string, initial: unknown) => [...createSignal(initial), { loaded: Promise.resolve() }] };
 });
 
+const desktop = new EventTarget();
+vi.stubGlobal('window', desktop);
+afterAll(() => vi.unstubAllGlobals());
 const archivePath = '../src/renderer/src/state/archive';
 const { archiveState, openArchive, openArchiveAt, atNewest } = await import(archivePath);
 const CHANNEL = '200000000000000001';
@@ -42,6 +46,18 @@ beforeEach(async () => {
 });
 
 describe('archive arrival and restore latency', () => {
+  it.each([true, false])('drops stale rows and retries only a still-selected channel (navigate away %s)', async (leave) => {
+    const next = '200000000000000002';
+    env.window.mockRejectedValueOnce(new DesktopUnreachableError());
+    await openArchive(next);
+    expect(archiveState.items).toHaveLength(0);
+    if (leave) await openArchive(CHANNEL);
+    else env.window.mockResolvedValueOnce({ items: [{ ...row(SECOND), channelId: next }], reachesNewest: true });
+    desktop.dispatchEvent(new Event(DESKTOP_CONNECTED_EVENT));
+    await vi.waitFor(() => expect(archiveState.items[0]?.channelId).toBe(leave ? CHANNEL : next));
+    expect(env.window).toHaveBeenCalledTimes(2);
+  });
+
   it('reads only catch-up for inserts, while preserving the raw database cursor', async () => {
     env.page.mockResolvedValue([row(SECOND)]);
     await change(true);
