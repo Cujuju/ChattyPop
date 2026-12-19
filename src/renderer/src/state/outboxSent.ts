@@ -18,15 +18,19 @@ export function createSentRows() {
   /** Archived copies win by id or nonce, including when the gateway beats the send response. */
   function reconcile(rows: readonly ArchiveMessage[]): void {
     setArchived(rows);
-    setSent((pending) => pending.filter((m) => !rows.some((row) => row.id === m.id || (row.nonce && row.nonce === m.nonce))));
+    setSent((pending) => {
+      if (!pending.length) return pending;
+      const remaining = pending.filter((m) => !rows.some((row) => row.id === m.id || (row.nonce && row.nonce === m.nonce)));
+      return remaining.length === pending.length ? pending : remaining;
+    });
   }
 
   function merge(channelId: string | null, rows: readonly ArchiveMessage[]): ArchiveMessage[] {
     const extra = sent().filter((m) => m.channelId === channelId && !rows.some((row) => row.id === m.id || (row.nonce && row.nonce === m.nonce)));
     if (!extra.length) return rows as ArchiveMessage[];
     return [...rows, ...extra.map((m) => {
-      const author = [...rows].reverse().find((row) => row.author.id === m.author.id)?.author ?? m.author;
-      const replied = rows.find((row) => row.id === m.replyToId);
+      const author = rows.findLast((row) => row.author.id === m.author.id)?.author ?? m.author;
+      const replied = m.replyToId && rows.find((row) => row.id === m.replyToId);
       return { ...m, author, reply: replied ? {
         messageId: replied.id, authorId: replied.author.id, authorName: replied.author.name,
         authorColor: replied.author.color, avatar: replied.author.avatar, content: replied.content, mentions: replied.mentions,

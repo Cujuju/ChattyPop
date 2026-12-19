@@ -85,8 +85,11 @@ export function createArchiveGate(
     }
     if (timerIsLive || pendingLive) return;
     // An aborted read might not have answered its changes; its replacement must answer them as well.
-    if (running) pending.merge(running);
-    controller?.abort();
+    // Backfill can wait for a live read. Cancelling it would defer the live result until the bulk timer.
+    if (running && (liveDelay === undefined || !running.liveChannelIds?.length)) {
+      pending.merge(running);
+      controller?.abort();
+    }
     clearTimer();
     timer = shown() ? setTimeout(flush, bulkDelay) : undefined;
   };

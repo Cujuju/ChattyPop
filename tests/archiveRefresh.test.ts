@@ -142,6 +142,19 @@ describe('SDK archive refresh gate over a fake event source', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the live read active when backfill arrives and reads backfill once later', async () => {
+    let finish!: () => void;
+    const read = vi.fn().mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    disposers.push(onArchiveChange({ kinds: ['messages'], liveDelayMs: 50 }, read));
+    source.send!({ type: 'archive-changed', ...archiveChange('c', ['messages'], true), liveChannelIds: ['c'] });
+    send('other');
+    expect(read.mock.calls[0]![1].aborted).toBe(false);
+    finish();
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect([...read.mock.calls[1]![0].channelIds]).toEqual(['other']);
+  });
+
   it('lets a live arrival supersede a bulk timer armed while a read is in flight', async () => {
     let finish!: () => void;
     const read = vi.fn().mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));

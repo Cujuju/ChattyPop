@@ -190,12 +190,14 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
   }
 
   function enqueue(job: OutboxJob<D>): void {
-    const id = add(job, { status: 'queued', error: null });
-    deps.mark?.('enqueue', job.message.nonce, id);
-    const before = saveSeq;
-    void pump(job.channelId);
-    // Coalesce enqueue with an immediate synchronous send/upload save; persist here when queued behind another item or locked.
-    if (saveSeq === before) save();
+    batchWrites(() => {
+      const id = add(job, { status: 'queued', error: null });
+      deps.mark?.('enqueue', job.message.nonce, id);
+      const before = saveSeq;
+      void pump(job.channelId);
+      // Coalesce enqueue with an immediate synchronous send/upload save; persist here when queued behind another item or locked.
+      if (saveSeq === before) save();
+    });
   }
 
   /**

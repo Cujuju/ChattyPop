@@ -22,11 +22,12 @@ export type ArchiveRow =
 /** Archive messages, day dividers and pending sends in display order. */
 export function createArchiveRows() {
   const ownAuthor = createOwnAuthor(archiveChannelId);
-  return createMemo<ArchiveRow[]>(() => {
+  const archive = createMemo(() => {
+    const items = archiveState.items;
     const out: ArchiveRow[] = [];
     let lastDayKey: number | null = null;
     let prev: ArchiveMessage | undefined;
-    for (const m of archiveState.items) {
+    for (const m of items) {
       const dayKey = localDayKey(m.ts);
       const newDay = dayKey !== lastDayKey;
       if (newDay) out.push({ kind: 'day', key: `day-${m.id}`, label: dayLabel(m.ts), messageId: m.id });
@@ -35,16 +36,20 @@ export function createArchiveRows() {
       out.push({ kind: 'msg', key: m.id, index: out.length, message: m, grouped });
       prev = m;
     }
-    // The owner's messages on their way follow the newest, under the owner's group when it's the last one.
+    return { rows: out, items, prev };
+  });
+  return createMemo<ArchiveRow[]>(() => {
+    const { rows, items, prev } = archive();
     const channelId = archiveChannelId();
-    if (channelId && atNewest()) {
-      // Use the newest archived own author, falling back to the channel's stored author.
-      const own = [...archiveState.items].reverse().find((m) => isSelf(m.author.id))?.author ?? ownAuthor() ?? null;
-      let grouped = prev !== undefined && isSelf(prev.author.id) && Date.now() - prev.ts < GROUP_GAP_MS;
-      for (const o of outgoing(channelId)) {
-        out.push({ kind: 'pending', key: `pending-${o.id}`, outgoing: o, own, grouped });
-        grouped = true;
-      }
+    if (!channelId || !atNewest()) return rows;
+    const pending = outgoing(channelId);
+    if (!pending.length) return rows;
+    const own = items.findLast((m) => isSelf(m.author.id))?.author ?? ownAuthor() ?? null;
+    let grouped = prev !== undefined && isSelf(prev.author.id) && Date.now() - prev.ts < GROUP_GAP_MS;
+    const out = rows.slice();
+    for (const o of pending) {
+      out.push({ kind: 'pending', key: `pending-${o.id}`, outgoing: o, own, grouped });
+      grouped = true;
     }
     return out;
   });
