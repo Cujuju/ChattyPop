@@ -43,6 +43,28 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('accepted sends', () => {
+  it('dispatches before notifying the sending panel', () => {
+    const { box, replies, enqueue } = setup();
+    box.dismissSending(CHANNEL);
+    const notifications: number[] = [];
+    createComputed(() => {
+      if (!box.sendingDismissed(CHANNEL)) notifications.push(replies.length);
+    });
+    enqueue();
+    expect(notifications).toEqual([1]);
+  });
+
+  it('leaves the accepted overlay stable on unrelated arrivals', () => {
+    const { sent } = setup();
+    let reads = 0;
+    createComputed(() => { sent.merge(CHANNEL, []); reads++; });
+    sent.reconcile([]);
+    expect(reads).toBe(1);
+    sent.accept(accepted());
+    sent.reconcile([]);
+    expect(reads).toBe(2);
+  });
+
   it('returns Discord’s full posted payload and the enforced nonce', async () => {
     const posted = accepted().message;
     const post = vi.fn(async (_path: string, _body: unknown) => posted);

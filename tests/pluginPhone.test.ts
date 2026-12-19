@@ -5,7 +5,8 @@ import { defineChannels, definePlugin } from '@plugin-sdk/shared';
 import { type PluginDescriptor } from '@shared/bundledTypes';
 import { checkBundled } from '@shared/bundledCheck';
 import { DEFAULT_PHONE_LOOK, PHONE_LOOK_KEYS, normalizePhoneLook, phoneLookEvent, phoneLookSetting, phoneLookWrite } from '@shared/phoneLook';
-import type { AppEvent } from '@shared/contract';
+import type { PhoneCall } from '@shared/phone';
+import type { AppEvent, RendererApi } from '@shared/contract';
 import type { DeliveredNotification } from '@shared/notifications';
 import { tempDir } from './helpers';
 
@@ -22,7 +23,7 @@ const { PhoneCallRefused, PhoneHub, PhoneRouteMissing } = await import('../src/m
 const { createMainContext } = await import('../src/main/plugins/context');
 const { whileActive } = await import('../src/main/plugins/states');
 const { readSecret, SECRET_FILES } = await import('../src/main/secretFile');
-const { PHONE_HOST_SETTINGS, PHONE_UNSHARED_SETTINGS } = await import('../src/shared/phone');
+const { PHONE_SETTINGS_READ, PHONE_HOST_SETTINGS, PHONE_UNSHARED_SETTINGS } = await import('../src/shared/phone');
 const { MAIN_INVOKE } = await import('../src/shared/contract');
 const { SETTINGS_KEYS } = await import('../src/shared/settings');
 const { rendererPages } = await import('../src/main/plugins/pages');
@@ -105,6 +106,36 @@ describe('phone settings', () => {
       hub.broadcast({ type: 'setting-changed', key, value });
     }
     expect(events).toEqual(Object.entries(PHONE_SEES).map(([key, value]) => ({ type: 'setting-changed', key, value })));
+  });
+
+  it('shares one phone request for host settings while preserving individual results and device overrides', async () => {
+    const path = '../src/plugin-sdk/renderer/shell/phoneApi';
+    const { createPhoneRendererApi } = await import(path) as {
+      createPhoneRendererApi(transport: { call(c: PhoneCall): Promise<unknown>; listen(): void }): RendererApi;
+    };
+    const core = { call: vi.fn(async (_method: string, key: string) => {
+      if (key === SETTINGS_KEYS.archive) throw new Error('read failed');
+      return key === SETTINGS_KEYS.ai ? 'stored' : undefined;
+    }) };
+    const hub = new PhoneHub({ core: core as never, discord: () => ({}) as never, main: async () => undefined, media: async () => new Response(), active: () => true });
+    const { gateway } = hub.connect('probe', { broadcast() {}, notify() {} });
+    const call = vi.fn((c: PhoneCall) => gateway.call(c.group, c.method, c.params));
+    const phone = createPhoneRendererApi({ call, listen() {} });
+    const read = phone.core.getSetting;
+    const results = await Promise.allSettled([read(SETTINGS_KEYS.ai), read(SETTINGS_KEYS.archive), read(SETTINGS_KEYS.ai), read(SETTINGS_KEYS.notifications), read(SETTINGS_KEYS.archivePlace)]);
+    expect(results).toEqual(['stored', new Error('Could not read setting archive.'), 'stored', undefined, undefined].map((value) =>
+      value instanceof Error ? { status: 'rejected', reason: value } : { status: 'fulfilled', value }));
+    expect(call).toHaveBeenCalledExactlyOnceWith({ group: 'core', method: PHONE_SETTINGS_READ, params: [SETTINGS_KEYS.ai, SETTINGS_KEYS.archive, SETTINGS_KEYS.notifications] });
+    for (const key of [...PHONE_LOOK_KEYS, SETTINGS_KEYS.chatDevice, 'plugin.digest.settings']) {
+      await read(key);
+      expect(call).toHaveBeenLastCalledWith({ group: 'core', method: 'getSetting', params: [key] });
+    }
+    for (const key of [...PHONE_LOOK_KEYS, SETTINGS_KEYS.chatDevice, SETTINGS_KEYS.archivePlace, SETTINGS_KEYS.ai, null]) {
+      await expect(gateway.call('core', PHONE_SETTINGS_READ, [SETTINGS_KEYS.ai, key])).rejects.toThrow(PhoneCallRefused);
+    }
+    call.mockClear();
+    await Promise.all([read(SETTINGS_KEYS.ai), phone.core.setSetting(SETTINGS_KEYS.ai, {}), read(SETTINGS_KEYS.ai)]);
+    expect(call.mock.calls.map(([c]) => c.method)).toEqual(['getSetting', 'setSetting', 'getSetting']);
   });
 
   it('writes config settings and plugin preferences; its own view choices and unshared keys never reach the PC', async () => {

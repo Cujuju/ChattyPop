@@ -1,5 +1,6 @@
 // Loaded archive windows and in-place refreshes after content or label changes.
-import { containedRoot, onCleanup } from '@plugin-sdk/renderer/containment';
+import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/desktopConnection';
+import { containedRoot, onCleanup, reportFailure } from '@plugin-sdk/renderer/containment';
 import { api } from '@/api';
 import { createEffect, createSelector, createSignal, type Accessor } from 'solid-js';
 import { normalizeArchivePlace, type ArchivePlace } from '@shared/archivePlace';
@@ -134,7 +135,18 @@ export async function openArchiveAt(place: ArchivePlace): Promise<void> {
   await open(place.channelId, place.messageId);
 }
 
+let connection = 0;
+let retryOpen: (() => void) | undefined;
+if (inCompanion && typeof window !== 'undefined') {
+  window.addEventListener?.(DESKTOP_CONNECTED_EVENT, () => {
+    connection++;
+    retryOpen?.();
+  });
+}
+
 async function open(channelId: string, around: string | null): Promise<void> {
+  retryOpen = undefined;
+  const startedOn = connection;
   setArchiveChannelId(channelId);
   if (!inCompanion && channelId !== lastArchiveChannel()) void setLastArchiveChannel(channelId);
   // Its last-read mark moves once the Archive shows it on screen (lastRead.ts).
@@ -145,6 +157,15 @@ async function open(channelId: string, around: string | null): Promise<void> {
   setArchiveOpening(true);
   try {
     if (await loadWindow(channelId, around)) setArchiveLoads((n) => n + 1);
+  } catch (error) {
+    if (ticket !== opens || archiveChannelId() !== channelId) return;
+    // A failed switch must never leave another channel's rows and paging cursor under this selection.
+    if (list.state.items[0]?.channelId !== channelId) list.reset();
+    if (!inCompanion || !(error instanceof DesktopUnreachableError)) throw error;
+    retryOpen = () => {
+      if (ticket === opens && archiveChannelId() === channelId) void open(channelId, around).catch(reportFailure);
+    };
+    if (connection !== startedOn) retryOpen();
   } finally {
     // A superseded open leaves the flag to the open that superseded it.
     if (ticket === opens) setArchiveOpening(false);

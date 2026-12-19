@@ -1,9 +1,11 @@
+import { DesktopUnreachableError } from '@shared/desktopConnection';
 import { ArchiveChanges, changeSet, matchingChange, type ArchiveChangeSet, type ArchiveDeps } from './archiveChangeSet';
 import type { ArchiveChange } from '@shared/contract';
 
 export interface ArchiveGate {
   accept(change: ArchiveChange): void;
   visibilityChanged(): void;
+  reconnected(): void;
   dispose(): void;
 }
 
@@ -20,6 +22,8 @@ export function createArchiveGate(
   const liveDelay = deps.liveDelayMs;
   const bulkDelay = deps.delayMs ?? delay;
   let dirty = false;
+  let connection = 0;
+  let missed = false;
   let live = true;
   let busy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -38,6 +42,8 @@ export function createArchiveGate(
     clearTimer();
     if (!live || !dirty || busy || !shown()) return;
     dirty = false;
+    missed = false;
+    const startedOn = connection;
     const wasLive = pendingLive;
     pendingLive = false;
     busy = true;
@@ -49,7 +55,14 @@ export function createArchiveGate(
     controller = mine;
     let result: unknown;
     try { result = run(changeSet(change), mine.signal); } catch (error) { report(error); }
-    Promise.resolve(result).catch((error) => { if (!mine.signal.aborted) report(error); }).finally(() => {
+    Promise.resolve(result).catch((error) => {
+      if (mine.signal.aborted) return;
+      if (liveDelay === undefined || !(error instanceof DesktopUnreachableError)) return report(error);
+      // EventSource already consumed the notification. Keep its changes until another event or reconnect.
+      pending.merge(change);
+      missed = true;
+      if (startedOn !== connection) dirty = true;
+    }).finally(() => {
       busy = false;
       controller = undefined;
       running = undefined;
@@ -85,8 +98,11 @@ export function createArchiveGate(
     }
     if (timerIsLive || pendingLive) return;
     // An aborted read might not have answered its changes; its replacement must answer them as well.
-    if (running) pending.merge(running);
-    controller?.abort();
+    // Backfill can wait for a live read. Cancelling it would defer the live result until the bulk timer.
+    if (running && (liveDelay === undefined || !running.liveChannelIds?.length)) {
+      pending.merge(running);
+      controller?.abort();
+    }
     clearTimer();
     timer = shown() ? setTimeout(flush, bulkDelay) : undefined;
   };
@@ -100,7 +116,13 @@ export function createArchiveGate(
       flush();
     }
   };
-  return { accept, visibilityChanged, dispose: () => {
+  const reconnected = (): void => {
+    connection++;
+    if (!missed) return;
+    dirty = true;
+    flush();
+  };
+  return { accept, visibilityChanged, reconnected, dispose: () => {
     live = false;
     clearTimer();
     controller?.abort();

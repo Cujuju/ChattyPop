@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseSync, runnerImport, transformWithOxc, type Plugin } from 'vite';
-import { INSTALLED_PAGE_SHELL } from './src/shared/installedBrowser';
+import { INSTALLED_PAGE_SHELL, withPageRecovery } from './src/shared/installedBrowser';
 import { HOST_MODULES, SHARED_HOST_MODULE, type Platform, type TierHostModuleId } from './src/shared/installedPlugins';
 
 /** Comma-separated plugin ids a build includes. Unset: every plugin folder (pluginFolders); `none` (or empty): none. */
@@ -298,7 +298,7 @@ const FIRST_MODULE_SCRIPT = /<script type="module"/;
 /** Prepends host bootstrap as the first module script. */
 function withBootstrap(html: string): string {
   if (!FIRST_MODULE_SCRIPT.test(html)) throw new Error('A plugin page needs a module script entry.');
-  return html.replace(FIRST_MODULE_SCRIPT, `<script type="module" src="${PAGE_BOOTSTRAP}"></script>\n    $&`);
+  return withPageRecovery(html).replace(FIRST_MODULE_SCRIPT, `<script type="module" src="${PAGE_BOOTSTRAP}"></script>\n    $&`);
 }
 
 /** Plugin pages load host bootstrap before their entry. Relative scripts resolve within page/; page/public files serve in development and copy to the output root. */

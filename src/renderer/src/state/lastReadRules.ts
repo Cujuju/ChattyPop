@@ -4,19 +4,23 @@ export function messageToMark(channelId: string | null, ready: string | null, se
   return channelId !== null && channelId === ready && seen !== undefined && seen !== marked ? seen : undefined;
 }
 
-/** Checks whether first unread is above loaded/drawn viewport. Onscreen or below-viewport messages count as reached. */
+/** Drawn keys are chronological, including day dividers and pending sends. Only a mounted unread row needs geometry. */
 export function firstUnreadAbove(
   first: { firstId: string; firstTs: number },
-  loaded: readonly { id: string; ts: number }[],
+  oldestTs: number | undefined,
   drawn: readonly string[],
-  rowTop: number | null,
-  viewTop: number,
+  rowByKey: (key: string) => { kind: 'msg'; index: number } | { kind: 'day' | 'pending' } | undefined,
+  aboveViewport: () => boolean,
 ): boolean {
-  const at = loaded.findIndex((m) => m.id === first.firstId);
-  if (at < 0) return loaded.length === 0 || first.firstTs <= loaded[0]!.ts;
-  if (rowTop !== null) return rowTop < viewTop;
-  const firstDrawn = loaded.findIndex((m) => drawn.includes(m.id));
-  return firstDrawn >= 0 && at < firstDrawn;
+  const unread = rowByKey(first.firstId);
+  if (unread?.kind !== 'msg') return oldestTs === undefined || first.firstTs <= oldestTs;
+  for (const key of drawn) {
+    const row = rowByKey(key);
+    if (row?.kind !== 'msg') continue;
+    if (unread.index < row.index) return true;
+    return drawn.includes(first.firstId) && aboveViewport();
+  }
+  return false;
 }
 
 /** What can change whether the Archive's read marks wait for a deliberate act. */

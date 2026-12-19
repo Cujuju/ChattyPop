@@ -1,6 +1,7 @@
 // What the phone may reach, whatever transport carries it (docs/plugin-architecture.md §3, phone points).
 import { isPluginPreference, phoneGetsEvent, phoneMayCall } from './bundledPlugins';
 import type { RendererApi, RendererCoreMethod } from './rendererApi';
+import { PHONE_LOOK_KEYS } from './phoneLook';
 import { SETTINGS_KEYS } from './settings';
 import { APP_RESTART_CHANNEL, MAIN_INVOKE, type AppEvent } from './types/ipc';
 
@@ -169,10 +170,17 @@ export const PHONE_HOST_SETTINGS: Readonly<Record<string, PhoneSettingShare>> = 
   [SETTINGS_KEYS.discordChat]: 'view',
 };
 
+/** Only shared host values with no per-device override can bypass the transport's individual setting handler. */
+export const phoneBatchSetting = (key: string): boolean =>
+  Object.hasOwn(PHONE_HOST_SETTINGS, key) && !PHONE_LOOK_KEYS.some((look) => look === key);
+
+export const PHONE_SETTINGS_READ = 'phoneSettings';
+export type PhoneSettingResult = { value: unknown } | { failed: true };
+
 export { PHONE_DEVICE_SETTINGS, PHONE_UNSHARED_SETTINGS, isPhoneDeviceSetting } from './phoneDevice';
 
 /** How the phone shares setting `key`: a host setting's PHONE_HOST_SETTINGS entry; every plugin preference is config. */
-const phoneShare = (key: string): PhoneSettingShare | undefined =>
+export const phoneShare = (key: string): PhoneSettingShare | undefined =>
   Object.hasOwn(PHONE_HOST_SETTINGS, key) ? PHONE_HOST_SETTINGS[key] : isPluginPreference(key) ? 'config' : undefined;
 
 /**
@@ -209,13 +217,4 @@ export interface PhoneCall {
   params: unknown[];
 }
 
-/** A phone call that got no answer from the desktop (no network, or a proxy found no app behind it): it may not have run. */
-export class DesktopUnreachableError extends Error {
-  override name = 'DesktopUnreachableError';
-  constructor() {
-    super('Can’t reach the desktop.');
-  }
-}
-
-/** Dispatched on `window` when a phone page's event stream (re)connects to the desktop. */
-export const DESKTOP_CONNECTED_EVENT = 'chattypop:desktop-connected';
+export { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from './desktopConnection';

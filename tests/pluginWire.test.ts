@@ -28,6 +28,23 @@ describe('the wire codec', () => {
     expect(decodeWire(encodeWire({ a: null, b: [null] }))).toEqual({ a: null, b: [null] });
   });
 
+  it('recognizes escaped tags and preserves ordinary keys in mixed replies', () => {
+    const reply = decodeWire(String.raw`{"__proto__":{"\u0024void":true},"bytes":{"$u\u0038":"AQI="},"other":{"$void":true,"extra":1}}`) as Record<string, unknown>;
+    expect(Object.getPrototypeOf(reply)).toBe(Object.prototype);
+    expect(Object.hasOwn(reply, '__proto__')).toBe(true);
+    expect(reply['__proto__']).toBeUndefined();
+    expect(reply['bytes']).toEqual(new Uint8Array([1, 2]));
+    expect(reply['other']).toEqual({ $void: true, extra: 1 });
+  });
+
+  it('encodes only the selected bytes on older WebKit and native encoders', () => {
+    const bytes = new Uint8Array([0, 1, 2, 3]).subarray(1, 3);
+    const expected = '{"$u8":"AQI="}';
+    expect(encodeWire(bytes)).toBe(expected);
+    Object.defineProperty(bytes, 'toBase64', { value: undefined });
+    expect(encodeWire(bytes)).toBe(expected);
+  });
+
   it('carries bytes, Node Buffers included, as Uint8Array', () => {
     const large = Uint8Array.from({ length: LARGE_BYTES }, (_, i) => i % 256);
     const back = decodeWire(encodeWire({ files: [{ bytes: large }], buffer: Buffer.from('hi') })) as { files: { bytes: Uint8Array }[]; buffer: Uint8Array };

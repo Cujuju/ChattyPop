@@ -4,7 +4,7 @@ import { checkCallRequest } from '@shared/readPriority';
 import { MAIN_INVOKE, type AppEvent, type CoreMethod } from '@shared/contract';
 import type { DeliveredNotification } from '@shared/notifications';
 import { PluginInactiveError, pluginCallResult, type PluginCallResult } from '@shared/pluginCall';
-import { PHONE_DISCORD_METHODS, phoneAppEvent, phoneMayCallCore, phoneMayCallMain, phoneMayWriteSetting, phoneSetting, type PhoneCallGroup, type PhoneDiscordMethod } from '@shared/phone';
+import { PHONE_DISCORD_METHODS, PHONE_SETTINGS_READ, phoneBatchSetting, type PhoneSettingResult, phoneAppEvent, phoneMayCallCore, phoneMayCallMain, phoneMayWriteSetting, phoneSetting, type PhoneCallGroup, type PhoneDiscordMethod } from '@shared/phone';
 import { momentaryAppEvent, remoteAppEvent, remoteMayCallCore, remoteMayCallDiscord, remoteMayCallMain } from '@shared/remote';
 import type { CoreClient } from '../coreClient';
 import type { MediaHandler } from '../media/mediaProtocol';
@@ -148,6 +148,17 @@ export class PhoneHub {
   }
 
   private async call(group: PhoneCallGroup, method: string, params: unknown[]): Promise<unknown> {
+    if (group === 'core' && method === PHONE_SETTINGS_READ) {
+      if (!params.every((key): key is string => typeof key === 'string' && phoneBatchSetting(key)) || new Set(params).size !== params.length)
+        throw new PhoneCallRefused('Expected distinct shared phone settings.');
+      return Promise.all(params.map(async (key): Promise<PhoneSettingResult> => {
+        try {
+          return { value: phoneSetting(key, await this.d.core.call('getSetting', key)) };
+        } catch {
+          return { failed: true };
+        }
+      }));
+    }
     // A setting as the phone may read it (phoneSetting), the same cut as its change events.
     if (group === 'core' && method === 'getSetting') return phoneSetting(String(params[0]), await this.d.core.call('getSetting', String(params[0])));
     // Settings the phone shares as config (phoneMayWriteSetting); any other write is refused below.

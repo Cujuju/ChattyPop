@@ -105,8 +105,11 @@ describe('installed plugins’ pages (main ctx.pages)', () => {
     expect(r.headers.get('content-type')).toBe('text/html; charset=utf-8');
     const html = await r.text();
     expect(r.headers.get('content-length')).toBe(String(new TextEncoder().encode(html).byteLength));
-    expect(html.replace(/browser\/cp-[a-f0-9]{64}\//g, 'browser/')).toBe(TEMPLATE.replace('</head>', [
+    const start = '<div class="cp-page-start" role="status">Opening ChattyPop&hellip; <a href="">Reload</a></div>';
+    const template = TEMPLATE.replace('<body>', `<body>${start}`);
+    expect(html.replace(/browser\/cp-[a-f0-9]{64}\//g, 'browser/')).toBe(template.replace('</head>', [
       SHELL_HEAD,
+      `<link rel="modulepreload" href="${INSTALLED_PHONE_PATH}phone/browser/page.js">`,
       `<link rel="stylesheet" href="${INSTALLED_PHONE_PATH}phone/browser/assets/page.css">`,
       `<meta name="${INSTALLED_PAGE_ENTRY_META}" content="${INSTALLED_PHONE_PATH}phone/browser/page.js">`,
       '</head>',
@@ -155,7 +158,9 @@ describe('installed plugins’ pages (main ctx.pages)', () => {
   });
 
   it('answers 500 when the build lacks the shell', async () => {
-    expect((await rendererPages(tempDir(), null, installedFiles([phone])).response('/phone.html')).status).toBe(500);
+    const response = await rendererPages(tempDir(), null, installedFiles([phone])).response('/phone.html');
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain('<a href="">Reload</a>');
   });
 });
 

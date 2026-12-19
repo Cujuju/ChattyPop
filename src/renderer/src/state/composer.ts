@@ -1,3 +1,4 @@
+import { batchWrites } from '@plugin-sdk/renderer/containment';
 // The Archive composer: sends a channel's draft (drafts.ts) as the owner, through the outbox.
 import { createSignal } from 'solid-js';
 import { unwrap } from 'solid-js/store';
@@ -33,29 +34,31 @@ export const outgoingText = (draft: SavedDraft): string =>
 
 /** Clears drafts/replies immediately while queuing text/stickers with built-in rewrites. Editing unsent entries restores them into empty drafts. */
 export function sendDraft(channelId: string, stickerId: string | null = null): void {
-  const replyTo = replyIn(channelId);
-  // Unwrapped: the saved draft is kept in IndexedDB, which can't clone a store proxy.
-  const target = replyTo ? unwrap(replyTarget()) : null;
-  const draft = takeDraft(channelId, target, true);
-  if (target) cancelReply();
-  const { files } = draft;
-  enqueue({
-    channelId,
-    label: convertedText(draft).trim() || (stickerId ? 'Sticker' : `${files.length} ${files.length === 1 ? 'file' : 'files'}`),
-    message: {
+  batchWrites(() => {
+    const replyTo = replyIn(channelId);
+    // Unwrapped: the saved draft is kept in IndexedDB, which can't clone a store proxy.
+    const target = replyTo ? unwrap(replyTarget()) : null;
+    const draft = takeDraft(channelId, target, true);
+    if (target) cancelReply();
+    const { files } = draft;
+    enqueue({
       channelId,
-      text: outgoingText(draft),
-      replyTo,
-      files: [],
-      stickerId,
-      gif: null,
-      nonce: newNonce(),
-      accountId: selfId(),
-    },
-    files,
-    mentions: pickedMentionNames(draft.mentions ?? []),
-    // A sticker isn't part of the draft, so a message with one can't go back.
-    draft: stickerId === null ? draft : null,
+      label: convertedText(draft).trim() || (stickerId ? 'Sticker' : `${files.length} ${files.length === 1 ? 'file' : 'files'}`),
+      message: {
+        channelId,
+        text: outgoingText(draft),
+        replyTo,
+        files: [],
+        stickerId,
+        gif: null,
+        nonce: newNonce(),
+        accountId: selfId(),
+      },
+      files,
+      mentions: pickedMentionNames(draft.mentions ?? []),
+      // A sticker isn't part of the draft, so a message with one can't go back.
+      draft: stickerId === null ? draft : null,
+    });
   });
 }
 

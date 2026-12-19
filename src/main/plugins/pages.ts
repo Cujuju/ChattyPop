@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
-import { INSTALLED_PAGE_ENTRY_META, INSTALLED_PAGE_SHELL, INSTALLED_PHONE_PATH } from '@shared/installedBrowser';
+import { INSTALLED_PAGE_ENTRY_META, INSTALLED_PAGE_SHELL, INSTALLED_PHONE_PATH, PAGE_RELOAD, withPageRecovery } from '@shared/installedBrowser';
 import type { InstalledFiles, InstalledPageReply } from './installedFiles';
 import { assetReply, HASHED_BUILD_ASSET, IMMUTABLE_ASSET, REVALIDATE_ASSET } from './assetCache';
 
@@ -76,8 +76,21 @@ async function shellHead(dir: string, devUrl: string | null): Promise<string | n
 function installedPage({ id, html, page }: InstalledPageReply, head: string): string | null {
   if (!HEAD_END.test(html)) return null;
   const url = (file: string): string => `${INSTALLED_PHONE_PATH}${id}/${file}`;
-  const tags = [head, ...page.styles.map((s) => `<link rel="stylesheet" href="${url(s)}">`), `<meta name="${INSTALLED_PAGE_ENTRY_META}" content="${url(page.entry)}">`];
-  return html.replace(HEAD_END, (end) => `${tags.join('\n')}\n${end}`);
+  const entry = url(page.entry);
+  const tags = [
+    head,
+    `<link rel="modulepreload" href="${entry}">`,
+    ...page.styles.map((s) => `<link rel="stylesheet" href="${url(s)}">`),
+    `<meta name="${INSTALLED_PAGE_ENTRY_META}" content="${entry}">`,
+  ];
+  return withPageRecovery(html).replace(HEAD_END, (end) => `${tags.join('\n')}\n${end}`);
+}
+
+/** A failed document request can still commit in WKWebView, bypassing the shell's offline screen. */
+function pageFailure(status: number): Response {
+  const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChattyPop</title><main>ChattyPop couldn’t load this page. Check that the desktop app is running. ${PAGE_RELOAD}</main></html>`;
+  return new Response(html, { status, headers: { 'content-type': MIME['.html']!, 'cache-control': 'no-store' } });
 }
 
 const htmlReply = (html: string): Response => assetReply(html, MIME['.html']!);
@@ -95,13 +108,16 @@ export function rendererPages(dir: string, devUrl: string | null, installed: Ins
         const slash = rest.indexOf('/');
         return slash < 0 ? installed.response(rest, '') : installed.response(rest.slice(0, slash), rest.slice(slash));
       }
-      const page = await installed?.page(path);
-      if (page instanceof Response) return page;
+      const page = await installed?.page(path).catch((error: unknown) => {
+        console.error('Failed to read the installed page', error);
+        return pageFailure(HTTP_INTERNAL_ERROR);
+      });
+      if (page instanceof Response) return page.body ? page : pageFailure(page.status);
       if (page) {
         const head = await shellHead(dir, devUrl);
-        if (!head) return new Response(null, { status: devUrl ? HTTP_BAD_GATEWAY : HTTP_INTERNAL_ERROR });
+        if (!head) return pageFailure(devUrl ? HTTP_BAD_GATEWAY : HTTP_INTERNAL_ERROR);
         const html = installedPage(page, head);
-        return html === null ? new Response(null, { status: HTTP_INTERNAL_ERROR }) : htmlReply(html);
+        return html === null ? pageFailure(HTTP_INTERNAL_ERROR) : htmlReply(html);
       }
       const publicFile = await installed?.publicFile(path, search);
       if (publicFile) return publicFile;
