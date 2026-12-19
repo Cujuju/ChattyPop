@@ -16,7 +16,7 @@ import styles from './Archive.module.css';
 /** A day divider names the message it heads. */
 export type ArchiveRow =
   | { kind: 'day'; key: string; label: string; messageId: string }
-  | { kind: 'msg'; key: string; message: ArchiveMessage; grouped: boolean }
+  | { kind: 'msg'; key: string; index: number; message: ArchiveMessage; grouped: boolean }
   | { kind: 'pending'; key: string; outgoing: Outgoing; own: ArchiveMessage['author'] | null; grouped: boolean };
 
 /** Archive messages, day dividers and pending sends in display order. */
@@ -32,7 +32,7 @@ export function createArchiveRows() {
       if (newDay) out.push({ kind: 'day', key: `day-${m.id}`, label: dayLabel(m.ts), messageId: m.id });
       lastDayKey = dayKey;
       const grouped = !newDay && canGroupMessage(prev, m);
-      out.push({ kind: 'msg', key: m.id, message: m, grouped });
+      out.push({ kind: 'msg', key: m.id, index: out.length, message: m, grouped });
       prev = m;
     }
     // The owner's messages on their way follow the newest, under the owner's group when it's the last one.

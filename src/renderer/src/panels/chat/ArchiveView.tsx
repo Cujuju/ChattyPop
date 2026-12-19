@@ -227,7 +227,8 @@ export function ArchiveView() {
     // are read from the page.
     createEffect(() => {
       const b = unreadBanner();
-      void [lookable(), acknowledged(), settled(), archiveState.items.length, vlog.log.keys(), vlog.extent(), vlog.log.shift(), b && vlog.log.startOf(b.firstId)];
+      if (!b) return;
+      void [lookable(), acknowledged(), settled(), rows(), vlog.log.keys(), vlog.extent(), vlog.log.shift(), vlog.log.startOf(b.firstId)];
       requestAnimationFrame(checkBanner);
     });
   });
@@ -235,9 +236,12 @@ export function ArchiveView() {
   const checkBanner = (): void => {
     const b = unreadBanner();
     if (!b || !scroller?.isConnected || !lookable() || !acknowledged() || !settled()) return;
-    const row = scroller.querySelector(`[data-row-key="${CSS.escape(b.firstId)}"]`);
-    const rowTop = row ? row.getBoundingClientRect().top : null;
-    if (!firstUnreadAbove(b, archiveState.items, vlog.log.keys(), rowTop, scroller.getBoundingClientRect().top)) dismissUnreadBanner();
+    const view = scroller;
+    const above = firstUnreadAbove(b, rows().find((r) => r.kind === 'msg')?.message.ts, vlog.log.keys(), vlog.rowByKey, () => {
+      const row = view.querySelector(`[data-row-key="${CSS.escape(b.firstId)}"]`);
+      return !!row && row.getBoundingClientRect().top < view.getBoundingClientRect().top;
+    });
+    if (!above) dismissUnreadBanner();
   };
   const jumpToUnread = (mark: UnreadMark): void => {
     dismissBanner();

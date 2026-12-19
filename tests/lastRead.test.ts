@@ -136,18 +136,22 @@ describe('last read: when the Archive moves the mark', () => {
 
 describe('last read: the banner', () => {
   const first = { firstId: 'm3', firstTs: 3 };
-  const loaded = [1, 2, 3, 4].map((n) => ({ id: `m${n}`, ts: n }));
+  const rows = new Map(['m1', 'm2', 'm3', 'm4'].map((key, index) => [key, { kind: 'msg' as const, index }]));
+  const lookup = (key: string) => rows.get(key) ?? (key === 'day' ? { kind: 'day' as const } : undefined);
+  const noMeasure = (): never => { throw new Error('Unexpected layout read'); };
 
-  it('points up while its first unread is above the view: older than the loaded window, or its top above the view', () => {
-    expect(firstUnreadAbove({ firstId: 'm0', firstTs: 0 }, loaded, ['m3', 'm4'], null, 100)).toBe(true);
-    expect(firstUnreadAbove(first, loaded, ['m3', 'm4'], 40, 100)).toBe(true);
-    expect(firstUnreadAbove(first, loaded, ['m4'], null, 100)).toBe(true);
+  it('checks the position only when the first unread is drawn', () => {
+    expect(firstUnreadAbove(first, 1, ['m3', 'm4'], lookup, () => true)).toBe(true);
+    expect(firstUnreadAbove(first, 1, ['m2', 'm3'], lookup, () => false)).toBe(false);
+    expect(firstUnreadAbove(first, 1, ['day', 'm4'], lookup, noMeasure)).toBe(true);
+    expect(firstUnreadAbove(first, 1, ['m1', 'm2'], lookup, noMeasure)).toBe(false);
+    expect(firstUnreadAbove(first, 1, ['day'], lookup, noMeasure)).toBe(false);
   });
 
-  it('has nothing to point to once its first unread is on screen or below the view', () => {
-    expect(firstUnreadAbove(first, loaded, ['m3', 'm4'], 120, 100)).toBe(false);
-    expect(firstUnreadAbove(first, loaded, ['m1', 'm2'], null, 100)).toBe(false);
-    expect(firstUnreadAbove({ firstId: 'm9', firstTs: 9 }, loaded, ['m4'], null, 100)).toBe(false);
+  it('compares unloaded messages with the oldest loaded timestamp', () => {
+    expect(firstUnreadAbove({ firstId: 'm0', firstTs: 0 }, 1, ['m3'], lookup, noMeasure)).toBe(true);
+    expect(firstUnreadAbove({ firstId: 'm9', firstTs: 9 }, 1, ['m4'], lookup, noMeasure)).toBe(false);
+    expect(firstUnreadAbove(first, undefined, [], () => undefined, noMeasure)).toBe(true);
   });
 });
 
