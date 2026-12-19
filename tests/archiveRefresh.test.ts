@@ -1,3 +1,4 @@
+import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/phone';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppEvent } from '@shared/contract';
@@ -15,7 +16,7 @@ const disposers: (() => void)[] = [];
 const send = (channel: string, kinds: Parameters<typeof archiveChange>[1] = ['messages'], inserts = false) => source.send!({ type: 'archive-changed', ...archiveChange(channel, kinds, inserts) });
 const flush = () => vi.advanceTimersByTimeAsync(ARCHIVE_REFRESH_DEBOUNCE_MS);
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => { disposers.splice(0).forEach((off) => off()); vi.useRealTimers(); });
+afterEach(() => { disposers.splice(0).forEach((off) => off()); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('SDK archive refresh gate over a fake event source', () => {
   it('matches a parent channel and its threads, excluding other parents', async () => {
@@ -140,6 +141,29 @@ describe('SDK archive refresh gate over a fake event source', () => {
     finish();
     await vi.advanceTimersByTimeAsync(50);
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['before rejection', 'after rejection', 'after navigation'])('recovers a missed live read on reconnect %s', async (timing) => {
+    const target = new EventTarget();
+    vi.stubGlobal('window', target);
+    const reconnect = () => target.dispatchEvent(new Event(DESKTOP_CONNECTED_EVENT));
+    const [channel, select] = createSignal('c');
+    const read = vi.fn().mockRejectedValueOnce(new DesktopUnreachableError());
+    disposers.push(onArchiveChange({ kinds: ['messages'], scope: () => ({ channelIds: [channel()] }), liveDelayMs: 50 }, read));
+    reconnect();
+    expect(read).not.toHaveBeenCalled();
+    source.send!({ type: 'archive-changed', ...archiveChange('c', ['messages'], true), liveChannelIds: ['c'] });
+    if (timing === 'before rejection') reconnect();
+    else {
+      await flush();
+      expect(read).toHaveBeenCalledOnce();
+      if (timing === 'after navigation') select('other');
+      reconnect();
+    }
+    await flush();
+    reconnect();
+    await flush();
+    expect(read).toHaveBeenCalledTimes(timing === 'after navigation' ? 1 : 2);
   });
 
   it('keeps the live read active when backfill arrives and reads backfill once later', async () => {
