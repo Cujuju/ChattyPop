@@ -29,7 +29,7 @@ function openerOf(t: PhoneTransport): Opener | null {
   return null;
 }
 
-/** Coalesce synchronous host reads without caching values across turns. Device and plugin reads retain their own routes. */
+/** Coalesce shared reads within a turn. Device and appearance overrides retain their own routes. */
 function phoneSettingReads(transport: PhoneTransport) {
   type Read = { resolve(value: unknown): void; reject(error: unknown): void };
   let pending = new Map<string, Read[]>();
