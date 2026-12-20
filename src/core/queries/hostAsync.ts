@@ -3,6 +3,7 @@ import type { UsedEmoji } from '@shared/compose';
 import type { UsedCommand } from '@shared/commands';
 import type { SavedChannelAccess } from '@shared/savedMessages';
 import type { SyncState } from '@shared/contract';
+import type { DirectoryRead } from '../reads/protocol';
 import type { Db } from '../db';
 import { archiveReadFence, readHost } from '../reads/archiveReads';
 import { decorateMessagesAsync, type MessageSnapshot } from './messageDecorations';
@@ -37,9 +38,12 @@ export async function messagePageAsync(db: Db, query: MessagePageQuery, signal?:
   return decorateMessagesAsync(snapshot!, () => { signal?.throwIfAborted(); fence(); return true; });
 }
 
-export async function messageWindowAsync(db: Db, query: MessagePageQuery, signal?: AbortSignal): Promise<MessageWindow> {
+export async function messageWindowAsync(db: Db, query: MessagePageQuery, signal?: AbortSignal, directory?: DirectoryRead): Promise<MessageWindow> {
   const fence = archiveReadFence(db);
-  const [result] = await readHost<{ snapshot: MessageSnapshot; reachesNewest: boolean }>(db, { kind: 'messageWindow', query }, signal, 'interactive');
+  type WindowSnapshot = Omit<MessageWindow, 'items'> & { snapshot: MessageSnapshot };
+  const [result] = await readHost<WindowSnapshot>(db, { kind: 'messageWindow', query, directory }, signal, 'interactive');
   signal?.throwIfAborted();
-  return { items: await decorateMessagesAsync(result!.snapshot, () => { signal?.throwIfAborted(); fence(); return true; }), reachesNewest: result!.reachesNewest };
+  const { snapshot, ...window } = result!;
+  const items = await decorateMessagesAsync(snapshot, () => { signal?.throwIfAborted(); fence(); return true; });
+  return { ...window, items };
 }

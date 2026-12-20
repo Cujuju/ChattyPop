@@ -128,7 +128,14 @@ parentPort!.on('message', async (message: ReadWorkerMessage) => {
         case 'syncState': rows = [syncState(conn, host.channelId)]; break;
         case 'ruleCatchUp': rows = [catchUpPage(conn, host.since, host.cursor)]; break;
         case 'messagePage': rows = [messagePageSnapshot(conn, host.query)]; break;
-        case 'messageWindow': rows = [messageWindowSnapshot(conn, host.query)]; break;
+        case 'messageWindow': {
+          const window = messageWindowSnapshot(conn, host.query);
+          const d = host.directory;
+          const guild = d && typeof host.query.channelId === 'string' && directory(conn, d.unseen, d.self, d.reader, d.notable, host.query.channelId).find((g) => g.channels.length);
+          const channel = guild && guild.channels[0];
+          rows = [guild && channel ? { ...window, channel: { ...channel, guildName: guild.name } } : window];
+          break;
+        }
         case 'messages': rows = [messageSnapshotByIds(conn, host.ids)]; break;
         case 'payloads': rows = [...archivePayloads(conn, host.ids)]; break;
         case 'parts': rows = [{ parts: [...messageParts(conn, host.ids)], texts: partTexts(conn, host.ids) }]; break;

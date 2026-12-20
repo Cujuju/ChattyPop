@@ -107,11 +107,14 @@ export function archiveHandlers(o: {
   };
   /** Whose messages are the owner's own: the account signed in, else the last one, so a restart counts none before READY. */
   const reader = (db: Db): string | null => o.selfId() ?? lastReader(db);
+  const directoryRead = (db: Db) => ({
+    unseen: o.lastSeenAt(), self: o.selfId(), reader: reader(db),
+    notable: aiSettingsFrom(getSetting(db, SETTINGS_KEYS.ai)).jev.catchUpBadges ? directoryMatch() : null,
+  });
   return {
     directory: () => {
       const db = o.ready().db;
-      const notable = aiSettingsFrom(getSetting(db, SETTINGS_KEYS.ai)).jev.catchUpBadges ? directoryMatch() : null;
-      return readHost<DirectoryGuild>(db, { kind: 'directory', unseen: o.lastSeenAt(), self: o.selfId(), reader: reader(db), notable }, undefined, 'interactive');
+      return readHost<DirectoryGuild>(db, { kind: 'directory', ...directoryRead(db) }, undefined, 'interactive');
     },
     channelUnread: (channelId, sinceId, localReadId) => {
       const db = o.ready().db;
@@ -251,7 +254,10 @@ export function archiveHandlers(o: {
     },
     newestStoredId: (channelId) => newestMessageId(o.ready().db, channelId),
     messagePage: (q) => messagePageAsync(o.ready().db, q),
-    messageWindow: (q) => messageWindowAsync(o.ready().db, q),
+    messageWindow: (q) => {
+      const db = o.ready().db;
+      return messageWindowAsync(db, q, undefined, q.includeChannel ? directoryRead(db) : undefined);
+    },
     messageById: (messageId) => messagesByIds(o.ready().db, [messageId])[0] ?? null,
     messagesByIds: (messageIds) => messagesByIds(o.ready().db, messageIds),
     ingestSyncPage: (channelId, page, direction, reachedEnd) => {

@@ -5,6 +5,7 @@ import { MS_PER_S } from '@shared/units';
 import { setSetting, type Db } from '../src/core/db';
 import { messagePage, messageWindow } from '../src/core/queries/messages';
 import { ARRIVAL } from '../src/core/arrival';
+import { closeArchiveReads } from '../src/core/reads/archiveReads';
 import { archiveHandlers } from '../src/core/archiveHandlers';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 
@@ -23,6 +24,29 @@ beforeEach(() => {
 });
 
 describe('archive restore window contract', () => {
+  it('includes only the selected visible channel alongside the original restore window on request', async () => {
+    archive.setChannelPolicy(HIDDEN, { hideInPrivacy: true });
+    setSetting(db, SETTINGS_KEYS.privacyMode, true);
+    const handlers = archiveHandlers({
+      ready: () => ({ db, archive }), emit: () => {}, noteChanged: vi.fn(),
+      backfillFromMs: () => START, selfId: () => null, lastSeenAt: () => START,
+      applyTextTier: async () => {}, autoArchiveSinceMs: () => null,
+    });
+    try {
+      const query = { channelId: CHANNEL, limit: PAGE_SIZE };
+      const guild = (await handlers.directory()).find((g) => g.channels.some((c) => c.id === CHANNEL))!;
+      const channel = guild.channels.find((c) => c.id === CHANNEL)!;
+      const plain = await handlers.messageWindow(query);
+      expect(plain).not.toHaveProperty('channel');
+      expect(await handlers.messageWindow({ ...query, includeChannel: true })).toEqual({
+        ...plain, channel: { ...channel, guildName: guild.name },
+      });
+      for (const channelId of [HIDDEN, 'missing']) {
+        expect(await handlers.messageWindow({ ...query, channelId, includeChannel: true })).not.toHaveProperty('channel');
+      }
+    } finally { await closeArchiveReads(db); }
+  });
+
   it('returns the same page and correct live boundary for older and newest anchors', () => {
     const all = messagePage(db, { channelId: CHANNEL, limit: HISTORY_SIZE });
     for (const around of [all[0]!.id, all.at(-1)!.id]) {
