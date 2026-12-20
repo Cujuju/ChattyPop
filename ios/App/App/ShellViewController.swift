@@ -47,16 +47,12 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
     private static weak var current: ShellViewController?
     /// Launch notification retained until a loaded bridge forwards it to the push delegate.
     private static var launchNotification: UNNotificationResponse?
-    /// Pairing link retained until a bridge is on screen to present its confirmation.
-    private static var pendingLink: URL?
     /// Uses the default dark backdrop until the page publishes its own. The underlying window remains visible around the keyboard’s rounded corners.
-    private static let ground = UIColor(red: 9 / 255, green: 11 / 255, blue: 16 / 255, alpha: 1)
+    static let ground = UIColor(red: 9 / 255, green: 11 / 255, blue: 16 / 255, alpha: 1)
     private var backdrop = ShellViewController.ground
     private var origin: URL?
     /// Page opened first instead of the saved origin's root, after a confirmed pairing link.
     var pairingURL: URL?
-    /// Replaces this bridge with a new session opening the confirmed pairing page.
-    var paired: ((URL) -> Void)?
     private var cookieStore: WKHTTPCookieStore?
     private var cookieRevision = 0
     private var cookieLookupInFlight = false
@@ -76,7 +72,7 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
     private static let keyboardDurationProperty = "--cp-keyboard-duration"
     private static let millisecondsPerSecond: Double = 1000
 
-    private static var savedOrigin: URL? {
+    static var savedOrigin: URL? {
         guard let value = UserDefaults.standard.string(forKey: originKey) else { return nil }
         return validatedOrigin(value)
     }
@@ -89,7 +85,7 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         return parts.url
     }
 
-    private static func pairingLink(_ url: URL) -> (origin: URL, page: URL)? {
+    static func pairingLink(_ url: URL) -> ShellPairingLink? {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.scheme == scheme, parts.host == linkHost, parts.path.isEmpty,
               parts.user == nil, parts.password == nil, parts.port == nil, parts.fragment == nil,
@@ -105,39 +101,18 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         page.path = "/pair"
         page.queryItems = [URLQueryItem(name: codeParameter, value: code)]
         guard let pageURL = page.url else { return nil }
-        return (origin, pageURL)
+        return ShellPairingLink(origin: origin, page: pageURL)
     }
 
-    /// Confirms a pairing link on the bridge on screen, or on the next one to appear (a link that launched the app).
-    static func handleLink(_ url: URL) {
-        guard pairingLink(url) != nil else { return }
-        if let current, current.viewIfLoaded?.window != nil { current.offerPairing(url) } else { pendingLink = url }
-    }
-
-    private func offerPairing(_ url: URL) {
-        guard let link = Self.pairingLink(url) else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let presenter = self.view.window?.rootViewController,
-                  presenter.presentedViewController == nil else { return }
-            let oldHost = Self.savedOrigin?.host
-            let message = oldHost.map { "This replaces \($0)." }
-            let alert = UIAlertController(title: "Pair with \(link.origin.host!)?", message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Pair", style: .default) { [weak self] _ in
-                guard let self else { return }
-                // Revokes the previous PC’s push registration before changing pairings.
-                if let previous = try? SharedPairing.read() { Self.unsubscribe(from: previous) }
-                do {
-                    try SharedPairing.write(nil)
-                } catch {
-                    NSLog("Could not clear companion pairing in the shared Keychain.")
-                }
-                UserDefaults.standard.set(link.origin.absoluteString, forKey: Self.originKey)
-                self.emojiCache?.close()
-                self.paired?(link.page)
-            })
-            presenter.present(alert, animated: true)
+    static func confirm(_ link: ShellPairingLink) {
+        if let previous = try? SharedPairing.previous() { unsubscribe(from: previous) }
+        do {
+            try SharedPairing.clear()
+        } catch {
+            NSLog("Could not clear companion pairing in the shared Keychain.")
         }
+        UserDefaults.standard.set(link.origin.absoluteString, forKey: originKey)
+        current?.emojiCache?.close()
     }
 
     /// Takes the notification tap that launched the app, before or after the first bridge loads.
@@ -156,14 +131,6 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         applyBackdrop()
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        if let url = Self.pendingLink {
-            Self.pendingLink = nil
-            offerPairing(url)
-        }
     }
 
     /// Requests DELETE /push with the pairing cookie. An unreachable PC retains its push registration until the phone is revoked in Settings.
@@ -214,7 +181,7 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         configuration.userContentController.addUserScript(WKUserScript(source: ready, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let cache = ShellEmojiCache(store: Self.emojiStore, downloader: ShellEmojiDownloader())
         emojiCache = cache
-        configuration.setURLSchemeHandler(ShellAssetSchemeHandler(thumbnails: Self.photoLibrary.thumbnails, emoji: cache) { Self.savedOrigin },
+        configuration.setURLSchemeHandler(ShellAssetSchemeHandler(thumbnails: { Self.photoLibrary.thumbnails }, emoji: cache) { Self.savedOrigin },
                                         forURLScheme: ShellAssetSchemeHandler.scheme)
         // Register before the initial page can request images. Loads await the first validated cookie snapshot.
         let store = configuration.websiteDataStore.httpCookieStore
@@ -252,7 +219,7 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
             guard let self else { return reply(nil, "The app is closing.") }
             self.photos(message, reply: reply)
         }, contentWorld: .page, name: Self.photosHandler)
-        Self.photoLibrary.changed = { [weak self] in self?.publishPhotosChanged() }
+
         network.start { [weak self] _ in self?.publishNetwork() }
     }
 
@@ -276,11 +243,7 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
                 ($0.domain == host || $0.domain == ".\(host)") && $0.path == "/" && $0.isSecure &&
                 ($0.expiresDate.map { $0 > Date() } ?? true)
             }
-            do {
-                try SharedPairing.write(cookie.map { CompanionPairing(origin: origin, token: $0.value) })
-            } catch {
-                NSLog("Could not update companion pairing in the shared Keychain.")
-            }
+            SharedPairing.publish(cookie.map { CompanionPairing(origin: origin, token: $0.value) })
             let candidate = cookie.flatMap { EmojiPairingContext(origin: origin, token: $0.value) }
             let context = candidate?.namespace == self.emojiPairing?.namespace ? self.emojiPairing : candidate
             self.emojiPairing = context
@@ -314,6 +277,10 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         container.backgroundColor = view.backgroundColor
         view = container
         container.addSubview(webView)
+        ShellLaunch().install(over: webView, in: container, retryURL: origin) { [weak self] in
+            guard let self, Self.current === self else { return }
+            self.preparePhotos()
+        }
         webView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             webView.topAnchor.constraint(equalTo: container.topAnchor),
@@ -437,9 +404,15 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         Self.mediaSaver.receive(message.body) { error in reply(nil, error) }
     }
 
+    /// Start photo prefetch after reveal, or when a photo request arrives first.
+    private func preparePhotos() {
+        Self.photoLibrary.changed = { [weak self] in self?.publishPhotosChanged() }
+    }
+
     /// A photo library or system picker request (ShellPhotoLibrary). Only the paired page may read the library or open a picker.
     fileprivate func photos(_ message: WKScriptMessage, reply: @escaping (Any?, String?) -> Void) {
         guard Self.isPairedPage(message.frameInfo) else { return reply(nil, "Only the paired page may read Photos.") }
+        preparePhotos()
         Self.photoLibrary.receive(message.body, presenter: self, reply: reply)
     }
 

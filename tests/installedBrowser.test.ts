@@ -2,7 +2,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { INSTALLED_INDEX, INSTALLED_PAGE_ENTRY_META, INSTALLED_PAGE_SHELL, INSTALLED_PHONE_PATH } from '@shared/installedBrowser';
+import { INSTALLED_INDEX, INSTALLED_PAGE_ENTRY_META, INSTALLED_PAGE_SHELL, INSTALLED_PHONE_PATH, PHONE_INDEX_ID } from '@shared/installedBrowser';
 import { HOST_MODULES_KEY, INSTALLED_FORMAT, PLUGIN_SDK_VERSION, type InstalledManifest, type InstalledPlugin } from '@shared/installedPlugins';
 import { installedFiles } from '../src/main/plugins/installedFiles';
 import { rendererPages } from '../src/main/plugins/pages';
@@ -114,6 +114,42 @@ describe('installed plugins’ pages (main ctx.pages)', () => {
       `<meta name="${INSTALLED_PAGE_ENTRY_META}" content="${INSTALLED_PHONE_PATH}phone/browser/page.js">`,
       '</head>',
     ].join('\n')));
+  });
+
+  it('sends the same versioned index and non-executing asset hints with a paired phone document', async () => {
+    const html = TEMPLATE.replace('<html>', '<html data-surface="companion">');
+    const owner = builtPlugin('owner', { 'page.html': html }, { page, styles: ['browser/view.css'] });
+    const files = installedFiles([{ ...owner, manifest: { ...owner.manifest, description: '</script><script>unexpected()</script>' } }]);
+    const dir = build();
+    writeFileSync(join(dir, 'bundled.html'), html);
+    const pages = rendererPages(dir, null, files);
+    const index = await (await pages.response('/installed/index.json')).json() as InstalledManifest[];
+    for (const path of ['/owner.html', '/bundled.html']) {
+      const response = await pages.response(path);
+      const body = await response.text();
+      expect(response.headers.get('cache-control')).toBe('private, no-cache');
+      expect(body).not.toContain('<script>unexpected()');
+      const prefix = `<script type="application/json" id="${PHONE_INDEX_ID}">`;
+      expect(JSON.parse(body.split(prefix)[1]!.split('</script>')[0]!)).toEqual(index);
+      const { shared, renderer, styles } = index[0]!.browser;
+      for (const file of [shared, renderer]) expect(body).toContain(`rel="modulepreload" href="/installed/owner/${file}"`);
+      expect(body).toContain(`rel="preload" as="style" href="/installed/owner/${styles[0]}"`);
+    }
+  });
+
+  it('keeps dev recovery headers and inlines an empty index for bundled phones without installed plugins', async () => {
+    const html = TEMPLATE.replace('<html>', '<html data-surface="companion">');
+    const headers = { 'content-type': 'text/html', 'cache-control': 'no-store', 'content-security-policy': "script-src 'self'" };
+    vi.stubGlobal('fetch', async () => new Response(html, { headers }));
+    try {
+      const pages = rendererPages('', 'http://localhost:5173', installedFiles([]));
+      const response = await pages.response('/bundled.html');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('content-security-policy')).toBe(headers['content-security-policy']);
+      expect(await response.text()).toContain(`id="${PHONE_INDEX_ID}">[]</script>`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('takes the shell from the dev server in development', async () => {

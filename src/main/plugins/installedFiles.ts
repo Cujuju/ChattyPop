@@ -2,7 +2,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { INSTALLED_CONTENT_TYPES, INSTALLED_INDEX, INSTALLED_PHONE_PATH } from '@shared/installedBrowser';
-import { INSTALLED_PAGE_PUBLIC_DIR, INSTALLED_PLATFORM_DIRS, type InstalledPage, type InstalledPlugin } from '@shared/installedPlugins';
+import { INSTALLED_PAGE_PUBLIC_DIR, INSTALLED_PLATFORM_DIRS, type InstalledManifest, type InstalledPage, type InstalledPlugin } from '@shared/installedPlugins';
 import { assetReply, contentTag, REVALIDATE_ASSET } from './assetCache';
 import { browserVersion, unversionedFile, versionedManifest } from './browserVersion';
 
@@ -29,6 +29,8 @@ export interface InstalledPageReply {
 
 /** Replies for installed plugins' browser files. */
 export interface InstalledFiles {
+  /** Same ordered, content-versioned snapshot for phone HTML and the standalone index. */
+  index(): Promise<InstalledManifest[]>;
   /** `name` is INSTALLED_INDEX or a plugin id; `path` a URL path from that plugin's folder, as its manifest names files. */
   response(name: string, path: string): Promise<Response>;
   /** The page at `/<id>.html`, or a status when its HTML is missing; null when no accepted plugin has a page there. */
@@ -92,6 +94,7 @@ export function installedFiles(accepted: readonly InstalledPlugin[]): InstalledF
     if (pending.get(id) === cached) pending.delete(id);
   };
   for (const id of byId.keys()) version(id);
+  const index = () => Promise.all(accepted.map(async (p) => versionedManifest(p.manifest, (await version(p.manifest.id)).hash)));
   const pages = new Map<string, InstalledPlugin>(accepted.flatMap((p) => (p.manifest.browser.page ? [[`/${p.manifest.id}.html`, p]] : [])));
   const publicFiles = new Map<string, { plugin: InstalledPlugin; file: string }>();
   for (const plugin of accepted) {
@@ -101,10 +104,11 @@ export function installedFiles(accepted: readonly InstalledPlugin[]): InstalledF
     }
   }
   return {
+    index,
     async response(name, path) {
       if (name === INSTALLED_INDEX) {
         if (path.replace(/^\/+/, '')) return status(HTTP_NOT_FOUND);
-        const manifests = await Promise.all(accepted.map(async (p) => versionedManifest(p.manifest, (await version(p.manifest.id)).hash)));
+        const manifests = await index();
         return assetReply(JSON.stringify(manifests), INSTALLED_CONTENT_TYPES['.json']!, false, HEADERS);
       }
       const plugin = byId.get(name);

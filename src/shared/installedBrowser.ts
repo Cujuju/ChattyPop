@@ -27,6 +27,9 @@ export const INSTALLED_PAGE_SHELL = 'installed-page.html';
 /** The meta naming an installed page's entry module (its URL), which the host's page bootstrap imports last. */
 export const INSTALLED_PAGE_ENTRY_META = 'chattypop-page-entry';
 
+/** Non-executable JSON snapshot in a paired phone document. */
+export const PHONE_INDEX_ID = 'cp-phone-index';
+
 export const PAGE_RELOAD = '<a href="">Reload</a>';
 
 /** Remains usable without scripts when a phone page fails before mounting. */

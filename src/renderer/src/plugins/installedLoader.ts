@@ -2,7 +2,7 @@
 import type { AnchorCatalog } from '@shared/bundledCheck';
 import type { PluginDescriptor } from '@shared/bundledTypes';
 import { hostModules, publishHostModules } from '@shared/hostModules';
-import { INSTALLED_INDEX, INSTALLED_PAGE_ENTRY_META, INSTALLED_PHONE_PATH, INSTALLED_SCHEME, pageSectionKey } from '@shared/installedBrowser';
+import { INSTALLED_INDEX, INSTALLED_PAGE_ENTRY_META, INSTALLED_PHONE_PATH, INSTALLED_SCHEME, PHONE_INDEX_ID, pageSectionKey } from '@shared/installedBrowser';
 import { acceptInstalled, missingImportsFrom } from '@shared/installedCheck';
 import { HOST_MODULES, parseInstalledManifest, type HostModuleId, type InstalledManifest, type TierHostModules } from '@shared/installedPlugins';
 import { checkSlotViews, type SlotViewsOf } from '@shared/slots';
@@ -164,6 +164,10 @@ export function windowIo(): LoaderIo {
   return {
     ...(pageId ? { page: { id: pageId, section } } : {}),
     async index() {
+      if (windowSurface() === 'phone') {
+        const snapshot = document.getElementById(PHONE_INDEX_ID)?.textContent;
+        if (snapshot) return JSON.parse(snapshot) as unknown;
+      }
       const r = await fetch(`${base()}${INSTALLED_INDEX}`, { cache: 'no-store' });
       if (!r.ok) throw new Error(`the installed-plugin index answered ${r.status}`);
       return r.json();

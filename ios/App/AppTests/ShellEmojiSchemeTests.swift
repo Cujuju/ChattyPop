@@ -49,7 +49,7 @@ final class ShellEmojiSchemeTests: XCTestCase {
 
     func testStoppedSchemeTaskIsNeverAnsweredAndOtherCallerRemainsLive() {
         let loader = ProbeLoader()
-        let handler = ShellAssetSchemeHandler(thumbnails: ShellThumbnails(), emoji: loader) { self.origin }
+        let handler = ShellAssetSchemeHandler(thumbnails: { ShellThumbnails() }, emoji: loader) { self.origin }
         let view = WKWebView()
         let stopped = SchemeTask(), live = SchemeTask()
         handler.webView(view, start: stopped)
@@ -64,7 +64,7 @@ final class ShellEmojiSchemeTests: XCTestCase {
 
     func testReentrantStopDuringResponseSuppressesDataAndFinish() {
         let loader = ProbeLoader()
-        let handler = ShellAssetSchemeHandler(thumbnails: ShellThumbnails(), emoji: loader) { self.origin }
+        let handler = ShellAssetSchemeHandler(thumbnails: { ShellThumbnails() }, emoji: loader) { self.origin }
         let view = WKWebView(), task = SchemeTask()
         task.receivedResponse = { handler.webView(view, stop: task) }
         handler.webView(view, start: task)
@@ -74,7 +74,7 @@ final class ShellEmojiSchemeTests: XCTestCase {
 
     func testUnknownOriginAndMalformedAssetFailWithoutCallingLoader() {
         let loader = ProbeLoader()
-        let handler = ShellAssetSchemeHandler(thumbnails: ShellThumbnails(), emoji: loader) { self.origin }
+        let handler = ShellAssetSchemeHandler(thumbnails: { ShellThumbnails() }, emoji: loader) { self.origin }
         let view = WKWebView()
         for document in [nil, "https://other.ts.net/page", "https://desktop.ts.net:444/page"] as [String?] {
             let task = SchemeTask(document: document)
@@ -105,7 +105,7 @@ final class ShellEmojiSchemeTests: XCTestCase {
             cache.replacePairing(with: pairing())
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
-            configuration.setURLSchemeHandler(ShellAssetSchemeHandler(thumbnails: ShellThumbnails(), emoji: cache) { self.origin }, forURLScheme: ShellAssetSchemeHandler.scheme)
+            configuration.setURLSchemeHandler(ShellAssetSchemeHandler(thumbnails: { ShellThumbnails() }, emoji: cache) { self.origin }, forURLScheme: ShellAssetSchemeHandler.scheme)
             let loaded = expectation(description: "WebKit renders both images in round \(round)")
             loaded.expectedFulfillmentCount = 2
             let reports = ImageReports { message in

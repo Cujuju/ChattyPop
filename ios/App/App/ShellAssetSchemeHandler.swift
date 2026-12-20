@@ -23,13 +23,13 @@ final class ShellAssetSchemeHandler: NSObject, WKURLSchemeHandler {
 
     /// The paired origin the page must be from; nil serves nothing.
     private let allowedOrigin: () -> URL?
-    private let thumbnails: ShellThumbnails
+    private let thumbnails: () -> ShellThumbnails
     private let emoji: any EmojiImageLoader
     /// Tasks WebKit hasn't stopped. Touched only on the main queue: a stopped task mustn't be answered.
     private var live = Set<ObjectIdentifier>()
     private var emojiTokens: [ObjectIdentifier: EmojiRequestToken] = [:]
 
-    init(thumbnails: ShellThumbnails, emoji: any EmojiImageLoader, allowedOrigin: @escaping () -> URL?) {
+    init(thumbnails: @escaping () -> ShellThumbnails, emoji: any EmojiImageLoader, allowedOrigin: @escaping () -> URL?) {
         self.thumbnails = thumbnails
         self.emoji = emoji
         self.allowedOrigin = allowedOrigin
@@ -64,7 +64,7 @@ final class ShellAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         }
         let side = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
             .first { $0.name == Self.sizeParameter }?.value.flatMap(Int.init) ?? Self.thumbMax
-        thumbnails.thumbnail(id: String(url.path.dropFirst()), side: min(max(side, 1), Self.thumbMax)) { [weak self] thumbnail in
+        thumbnails().thumbnail(id: String(url.path.dropFirst()), side: min(max(side, 1), Self.thumbMax)) { [weak self] thumbnail in
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard let thumbnail, let mime = UTType.jpeg.preferredMIMEType else { return self.fail(task, status: Self.notFoundStatus) }

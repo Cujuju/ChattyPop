@@ -12,6 +12,13 @@ and the versioned asset interface. Builds advertising `emojiCache` use it throug
 reconciliation is a subsequent phase.
 
 ## Decisions
+- **Launch.** An unpaired launch renders Welcome directly in SwiftUI without creating a web view.
+  Paired launches defer Photos initialization until reveal or first use. The system and the bridge use the same LaunchScreen storyboard, with the host splash mark centered on
+  the default shell backdrop. An isolated main-frame script waits for content in the installed page’s root or a
+  standalone document (welcome, pairing, offline, HTTP error) and a paint opportunity. The desktop build placeholder
+  has an empty root. Script failure or five seconds without content adds Reload without dismissing the mark.
+  Foregrounding a retained bridge leaves its view in place. Pairing snapshots for the share extension are serialized
+  off the main thread and unchanged successful writes are skipped.
 - **Thin shell.** The web view loads the paired desktop's phone page. UI and data stay on the desktop; only a welcome
   page and an offline page are bundled.
 - **The address comes from pairing, not the build (phase C).** The pairing link carries the desktop's origin, and the
@@ -114,8 +121,8 @@ Replaces phase A's build-time address.
    - Inside the shell, the page stays as it is (typed or prefilled code).
    - The button can't know whether the app is installed. The page says what it's for.
 3. **Native:**
-   - `App.swift`'s `.onOpenURL` sends links to `ShellViewController`, both at launch and while running. A link that
-     arrives before a bridge is on screen waits for the next one to appear.
+   - `App.swift`'s `.onOpenURL` validates links through `ShellViewController` and presents confirmation
+     in SwiftUI, including on cold launch without a bridge.
    - A valid link is:
      - scheme `chattypop`, host `pair`;
      - an `origin` that's `https`, has a host ending in `.ts.net` (Tailscale Serve is the only way the desktop is
@@ -127,7 +134,7 @@ Replaces phase A's build-time address.
      new view identity rebuilds `CapacitorView` as a new `ShellViewController`.
    - `ShellViewController.instanceDescriptor()` sets `serverURL` from the saved origin. The page then gets the
      Capacitor bridge and `errorPath` exactly as it would with `server.url`, and the app loads `/pair?code=…` first.
-   - With no saved origin, the bundled `index.html` shows "Scan the pairing QR on your PC with the Camera".
+   - With no saved origin, SwiftUI shows the QR instructions. The bundled `index.html` remains the Capacitor fallback.
    - Offline Retry: `offline.html` posts to a `shellRetry` script message handler that `ShellViewController`
      registers, which reloads the saved origin. There's no build-time address anymore.
    - The Keychain mirror (phase A) takes its origin from the saved one.
