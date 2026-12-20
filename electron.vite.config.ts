@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
-import solid from 'vite-plugin-solid';
+import { browserPlugins, devPages } from './scripts/devPages';
 import type { Plugin } from 'vite';
 import { appVersion } from './appVersion';
-import { NO_PLUGIN_SOURCE, bundledPlugins, devPluginSource, pageInputs, pagesPlugin, pluginDirs } from './bundledPlugins';
+import { NO_PLUGIN_SOURCE, bundledPlugins, devPluginSource, pageInputs, pluginDirs } from './bundledPlugins';
 
 const shared = resolve(import.meta.dirname, 'src/shared');
 /** Plugins import only the Plugin SDK (docs/plugin-architecture.md). */
@@ -34,6 +34,18 @@ const rendererRoot = resolve(import.meta.dirname, 'src/renderer');
 export default defineConfig(({ command }) => {
   // Development builds include local plugin clones; production builds exclude them.
   const plugins = command === 'serve' ? devPluginSource() : NO_PLUGIN_SOURCE;
+  const pages = pageInputs(rendererRoot, plugins);
+  const browserResolve = {
+    alias: {
+      '@shared': shared,
+      '@': resolve(import.meta.dirname, 'src/renderer/src'),
+      '@plugin-sdk': pluginSdk,
+      // dictionary-en exports only its Node loader; workers bundle its dictionary files directly.
+      '@spelling-dictionary': resolve(import.meta.dirname, 'node_modules/dictionary-en'),
+    },
+    // Linked @cujuju packages carry their own solid-js; a second runtime can't track this app's signals.
+    dedupe: ['solid-js'],
+  };
   return {
     main: {
       resolve: { alias: hostAliases },
@@ -75,20 +87,13 @@ export default defineConfig(({ command }) => {
         // Transforms the app page's import graph as the server starts, while main builds (scripts/dev.mjs), not on request.
         warmup: { clientFiles: ['./src/main.tsx'] },
       },
-      resolve: {
-        alias: {
-          '@shared': shared,
-          '@': resolve(import.meta.dirname, 'src/renderer/src'),
-          '@plugin-sdk': pluginSdk,
-          // dictionary-en exports only its Node loader; workers bundle its dictionary files directly.
-          '@spelling-dictionary': resolve(import.meta.dirname, 'node_modules/dictionary-en'),
-        },
-        // Linked @cujuju packages carry their own solid-js; a second runtime can't track this app's signals.
-        dedupe: ['solid-js'],
-      },
+      resolve: browserResolve,
       // The host and plugins share this toolkit; its Solid JSX needs the Solid transform rather than dependency prebundling.
       optimizeDeps: { exclude: ['@cujuju/solidjs-hold-action', '@cujuju/solidjs-pattern-workshop'] },
-      plugins: [solid(), bundledPlugins(import.meta.dirname, 'browser', plugins), pagesPlugin(rendererRoot, plugins)],
+      plugins: [
+        command === 'serve' && devPages({ root: rendererRoot, source: plugins, input: pages, resolve: browserResolve, define: versionDefine }),
+        ...browserPlugins(rendererRoot, plugins),
+      ],
       define: versionDefine,
       build: {
         rolldownOptions: {
@@ -97,7 +102,7 @@ export default defineConfig(({ command }) => {
             index: resolve(rendererRoot, 'index.html'),
             splash: resolve(rendererRoot, 'splash.html'),
             connect: resolve(rendererRoot, 'connect.html'),
-            ...pageInputs(rendererRoot, plugins),
+            ...pages,
           },
         },
       },

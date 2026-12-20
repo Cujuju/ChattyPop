@@ -1,6 +1,8 @@
 // Selected plugin pages build as <id>.html; relative scripts resolve within the plugin and public files copy to the output. Excluded plugins ship no page.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { createServer } from 'vite';
+import { devPages } from '../scripts/devPages';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INSTALLED_PAGE_BOOTSTRAP, PAGE_BOOTSTRAP, pageInputs, pagesPlugin } from '../bundledPlugins';
 import { INSTALLED_PAGE_SHELL } from '@shared/installedBrowser';
@@ -57,10 +59,12 @@ describe('plugin pages', () => {
     const plugin = pagesPlugin(rendererRoot, { dirs: plugins });
     const html = pageInputs(rendererRoot, { dirs: plugins })['probe']!;
     expect(hook(plugin, 'resolveId')(html, undefined)).toBe(html);
-    expect(hook(plugin, 'load')(html)).toBe(
+    const addWatchFile = vi.fn();
+    expect(hook(plugin, 'load').call({ addWatchFile }, html)).toBe(
       HTML.replace('<script type="module"', `<script type="module" src="${PAGE_BOOTSTRAP}"></script>
     <script type="module"`),
     );
+    expect(addWatchFile).toHaveBeenCalledWith(join(page, 'index.html'));
     expect(existsSync(join(resolve(import.meta.dirname, '../src/renderer'), PAGE_BOOTSTRAP))).toBe(true);
     expect(hook(plugin, 'resolveId')('./main.tsx', html)).toBe(join(page, 'main.tsx'));
     expect(hook(plugin, 'resolveId')('./main.tsx', join(rendererRoot, 'index.html'))).toBeUndefined();
@@ -71,7 +75,7 @@ describe('plugin pages', () => {
     const { plugins, rendererRoot, page } = project();
     writeFileSync(join(page, 'index.html'), HTML.replace('<body>', '<body><div id="root"></div>'));
     const file = pageInputs(rendererRoot, { dirs: plugins })['probe']!;
-    const html = hook(pagesPlugin(rendererRoot, { dirs: plugins }), 'load')(file);
+    const html = hook(pagesPlugin(rendererRoot, { dirs: plugins }), 'load').call({ addWatchFile: vi.fn() }, file);
     expect(html).toContain('<a href="">Reload</a></div><div id="root"></div>');
   });
 
@@ -84,6 +88,51 @@ describe('plugin pages', () => {
     };
     expect(emitted()).toEqual(['install/icon.png', 'sw.js']);
     expect(emitted('none')).toEqual([]);
+  });
+
+  it('bundles external pages, watches edits and leaves window HMR on the dev server', async () => {
+    const { plugins, rendererRoot: root, page } = project();
+    const source = { dirs: plugins };
+    mkdirSync(join(root, 'src/plugins'), { recursive: true });
+    writeFileSync(join(root, 'index.html'), '<html><head></head></html>');
+    writeFileSync(join(root, PAGE_BOOTSTRAP), 'window.ready = true;');
+    writeFileSync(join(root, INSTALLED_PAGE_BOOTSTRAP), 'window.installed = true;');
+    writeFileSync(join(page, 'main.tsx'), 'window.testPage = true;');
+    const input = pageInputs(root, source);
+    const bundle = devPages({ root, source, input });
+    const server = await createServer({
+      root, configFile: false, logLevel: 'silent', plugins: [bundle, pagesPlugin(root, source)],
+      server: { host: '127.0.0.1', port: 0 }, optimizeDeps: { noDiscovery: true },
+    });
+    try {
+      await server.listen();
+      const get = (path: string) => fetch(new URL(path, server.resolvedUrls!.local[0]!));
+      expect(await (await get('/index.html')).text()).toContain('/@vite/client');
+      const read = async () => (await get('/probe.html')).text();
+      const starting = await read();
+      if (starting.includes('dev-pages-ready.js')) {
+        expect(starting).toContain('Reload');
+        const ready = await get(/src="([^"]+)"/.exec(starting)![1]!);
+        expect(ready.headers.get('cache-control')).toBe('no-store');
+        expect(await ready.text()).toContain('location.reload()');
+      }
+      const html = await read();
+      expect(html).not.toContain('/@vite/client');
+      expect(await (await get('/' + INSTALLED_PAGE_SHELL)).text()).toContain('/assets/');
+      const entry = /src="(\/assets\/[^"]+\.js)"/.exec(html)![1]!;
+      const script = await get(entry);
+      expect(script.headers.get('cache-control')).toContain('immutable');
+      expect(await script.text()).toContain('testPage');
+      writeFileSync(join(page, 'main.tsx'), 'window.changedPage = true;');
+      await vi.waitFor(async () => {
+        const next = await read();
+        expect(next).toContain('/assets/');
+        expect(next).not.toContain(entry);
+      });
+      expect(await (await get(entry)).text()).toContain('testPage');
+    } finally {
+      await server.close();
+    }
   });
 
   it('serves development pages with the host bootstrap before the plugin entry', async () => {

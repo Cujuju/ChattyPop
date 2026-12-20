@@ -5,27 +5,11 @@ import { extname, join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { INSTALLED_PAGE_ENTRY_META, INSTALLED_PAGE_SHELL, INSTALLED_PHONE_PATH, PAGE_RELOAD, withPageRecovery } from '@shared/installedBrowser';
 import type { InstalledFiles, InstalledPageReply } from './installedFiles';
-import { assetReply, HASHED_BUILD_ASSET, IMMUTABLE_ASSET, REVALIDATE_ASSET } from './assetCache';
+import { MIME, assetReply, HASHED_BUILD_ASSET, IMMUTABLE_ASSET, REVALIDATE_ASSET } from './assetCache';
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_INTERNAL_ERROR = 500;
 const HTTP_BAD_GATEWAY = 502;
-
-/** MIME types of what the renderer build emits. */
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json',
-  '.webmanifest': 'application/manifest+json',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ttf': 'font/ttf',
-  '.wasm': 'application/wasm',
-};
 
 /** A file of the renderer build, or of its dev server, as a reply. */
 export interface Pages {
