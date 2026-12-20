@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
-import { INSTALLED_PAGE_ENTRY_META, INSTALLED_PAGE_SHELL, INSTALLED_PHONE_PATH, PAGE_RELOAD, withPageRecovery } from '@shared/installedBrowser';
+import { INSTALLED_PAGE_ENTRY_META, INSTALLED_PAGE_SHELL, INSTALLED_PHONE_PATH, PHONE_INDEX_ID, PAGE_RELOAD, withPageRecovery } from '@shared/installedBrowser';
 import type { InstalledFiles, InstalledPageReply } from './installedFiles';
 import { MIME, assetReply, HASHED_BUILD_ASSET, IMMUTABLE_ASSET, REVALIDATE_ASSET } from './assetCache';
 
@@ -77,7 +77,33 @@ function pageFailure(status: number): Response {
   return new Response(html, { status, headers: { 'content-type': MIME['.html']!, 'cache-control': 'no-store' } });
 }
 
-const htmlReply = (html: string): Response => assetReply(html, MIME['.html']!);
+/** Discover versioned modules alongside the host bundle. The loader still validates and executes them in registry order. */
+async function htmlReply(html: string, installed: InstalledFiles | null, original?: Response): Promise<Response> {
+  if (installed && /<html\b[^>]*\sdata-surface=["']companion["']/i.test(html) && HEAD_END.test(html)) {
+    // A transient versioning failure leaves the original loader's index request available.
+    const index = await installed.index().catch(() => null);
+    if (index) {
+      const tags: string[] = [];
+      for (const { id, browser } of index) {
+        const base = `${INSTALLED_PHONE_PATH}${id}/`;
+        for (const file of [browser.shared, browser.renderer]) {
+          if (file) tags.push(`<link rel="modulepreload" href="${base}${file}">`);
+        }
+        for (const file of browser.styles) tags.push(`<link rel="preload" as="style" href="${base}${file}">`);
+      }
+      // Manifest descriptions may contain closing script tags.
+      const json = JSON.stringify(index).replaceAll('<', '\\u003c');
+      tags.push(`<script type="application/json" id="${PHONE_INDEX_ID}">${json}</script>`);
+      html = html.replace(HEAD_END, (end) => tags.join('\n') + end);
+      const result = assetReply(html, MIME['.html']!);
+      original?.headers.forEach((value, name) => {
+        if (!['content-encoding', 'content-length', 'etag', 'last-modified', 'transfer-encoding'].includes(name)) result.headers.set(name, value);
+      });
+      return result;
+    }
+  }
+  return original ?? assetReply(html, MIME['.html']!);
+}
 
 /**
  * Pages for the renderer build at `dir`, or its dev server at `devUrl`, bound to this PC. `installed` serves
@@ -101,7 +127,7 @@ export function rendererPages(dir: string, devUrl: string | null, installed: Ins
         const head = await shellHead(dir, devUrl);
         if (!head) return pageFailure(devUrl ? HTTP_BAD_GATEWAY : HTTP_INTERNAL_ERROR);
         const html = installedPage(page, head);
-        return html === null ? pageFailure(HTTP_INTERNAL_ERROR) : htmlReply(html);
+        return html === null ? pageFailure(HTTP_INTERNAL_ERROR) : htmlReply(html, installed);
       }
       const publicFile = await installed?.publicFile(path, search);
       if (publicFile) return publicFile;
@@ -109,11 +135,17 @@ export function rendererPages(dir: string, devUrl: string | null, installed: Ins
         const target = devTarget(devUrl, path, search);
         if (!target) return new Response(null, { status: HTTP_NOT_FOUND });
         // Rejects dev-server redirects. External pages require manual reload instead of hot reload.
-        return (await fetch(target, { redirect: 'error' }).catch(() => null)) ?? new Response(null, { status: HTTP_BAD_GATEWAY });
+        const response = await fetch(target, { redirect: 'error' }).catch(() => null);
+        if (!response) return new Response(null, { status: HTTP_BAD_GATEWAY });
+        if (installed && response.ok && path.endsWith('.html') && response.headers.get('content-type')?.startsWith('text/html')) {
+          return htmlReply(await response.clone().text(), installed, response);
+        }
+        return response;
       }
       const file = staticFile(dir, path);
       const info = file ? await stat(file).catch(() => null) : null;
       if (!file || !info?.isFile()) return new Response(null, { status: HTTP_NOT_FOUND });
+      if (installed && extname(file) === '.html') return htmlReply(await readFile(file, 'utf8'), installed);
       const body = Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>;
       return new Response(body, { headers: {
         'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'content-length': String(info.size),

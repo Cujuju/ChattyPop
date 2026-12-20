@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { INSTALLED_PAGE_ENTRY_META, pageSectionKey } from '@shared/installedBrowser';
+import { INSTALLED_PAGE_ENTRY_META, PHONE_INDEX_ID, pageSectionKey } from '@shared/installedBrowser';
 import { INSTALLED_FORMAT, PLUGIN_SDK_VERSION, type InstalledManifest } from '@shared/installedPlugins';
 import type { PluginDescriptor } from '@shared/bundledTypes';
 
@@ -8,7 +8,7 @@ const LOADER_PATH = '../src/renderer/src/plugins/installedLoader';
 const { loadShared, loadRenderers, windowIo } = (await import(LOADER_PATH)) as {
   loadShared(io: unknown, sdk: object, build: readonly object[], catalog: null): Promise<Loaded[]>;
   loadRenderers(io: unknown, shared: readonly Loaded[], modules: object): Promise<{ plugin: PluginDescriptor }[]>;
-  windowIo(): { page?: { id: string; section: string | null } };
+  windowIo(): { index(): Promise<unknown>; page?: { id: string; section: string | null } };
 };
 
 function plugin(id: string, extra: Partial<PluginDescriptor> = {}): Loaded {
@@ -32,6 +32,20 @@ const settle = () => new Promise((done) => setTimeout(done, 0));
 
 describe('installed browser import scheduling', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('uses the phone document snapshot without a request and falls back for older servers', async () => {
+    const index = [plugin('probe').manifest];
+    const fetch = vi.fn(async () => Response.json(index));
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('window', {});
+    const doc = { querySelector: () => null, getElementById: (id: string) => id === PHONE_INDEX_ID ? { textContent: JSON.stringify(index) } : null };
+    vi.stubGlobal('document', doc);
+    expect(await windowIo().index()).toEqual(index);
+    expect(fetch).not.toHaveBeenCalled();
+    vi.stubGlobal('document', { ...doc, getElementById: () => null });
+    expect(await windowIo().index()).toEqual(index);
+    expect(fetch).toHaveBeenCalledWith('/installed/index.json', { cache: 'no-store' });
+  });
 
   it('gets page priority from the bootstrap entry, including versioned entries and blocked storage', () => {
     vi.stubGlobal('window', {});
