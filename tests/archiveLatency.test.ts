@@ -27,7 +27,7 @@ const desktop = new EventTarget();
 vi.stubGlobal('window', desktop);
 afterAll(() => vi.unstubAllGlobals());
 const archivePath = '../src/renderer/src/state/archive';
-const { archiveState, openArchive, openArchiveAt, atNewest } = await import(archivePath);
+const { archiveState, openArchive, openArchiveAt, atNewest, preparePhoneArchive, openRestoredArchive, archiveChannelId } = await import(archivePath);
 const CHANNEL = '200000000000000001';
 const FIRST = '1420000000000000000';
 const SECOND = '1420000000000000001';
@@ -46,6 +46,48 @@ beforeEach(async () => {
 });
 
 describe('archive arrival and restore latency', () => {
+  it('keeps the phone selection but waits for the Archive view before reading its remembered place', async () => {
+    const remembered = '200000000000000002';
+    env.window.mockResolvedValueOnce({ items: [{ ...row(FIRST), channelId: remembered }], reachesNewest: true });
+    const restored = preparePhoneArchive(() => openArchiveAt({ channelId: remembered, messageId: FIRST, bottom: 0 }));
+    expect(archiveChannelId()).toBe(remembered);
+    expect(env.window).not.toHaveBeenCalled();
+    openRestoredArchive([]);
+    openRestoredArchive([]);
+    await restored;
+    expect(env.window.mock.calls).toEqual([[{ channelId: remembered, around: FIRST, limit: 100 }]]);
+    expect(archiveState.items[0]?.channelId).toBe(remembered);
+  });
+
+  it('keeps the replacement for an opted-out channel deferred until the view opens', async () => {
+    const obsolete = preparePhoneArchive(() => openArchive('200000000000000002'));
+    const replacement = openArchive(CHANNEL);
+    await obsolete;
+    expect(archiveChannelId()).toBe(CHANNEL);
+    expect(env.window).not.toHaveBeenCalled();
+    openRestoredArchive([{ id: CHANNEL }]);
+    await replacement;
+    expect(env.window.mock.calls).toEqual([[{ channelId: CHANNEL, limit: 100 }]]);
+  });
+
+  it('a privacy refresh cannot supersede a first visit begun while the directory reloads', async () => {
+    const restored = preparePhoneArchive(() => openArchiveAt({ channelId: CHANNEL, messageId: FIRST, bottom: 0 }));
+    const privacy = env.listeners.get('privacy-changed')!({ type: 'privacy-changed' });
+    openRestoredArchive([{ id: CHANNEL }]);
+    await Promise.all([privacy, restored]);
+    expect(env.window.mock.calls).toEqual([[{ channelId: CHANNEL, around: FIRST, limit: 100 }]]);
+  });
+
+  it('a notification jump supersedes a hidden restore without waiting for the view', async () => {
+    const restored = preparePhoneArchive(() => {
+      const waiting = openArchive(CHANNEL);
+      return Promise.all([waiting, openArchive(CHANNEL, SECOND)]);
+    });
+    await restored;
+    openRestoredArchive([]);
+    expect(env.window.mock.calls).toEqual([[{ channelId: CHANNEL, around: SECOND, limit: 100 }]]);
+  });
+
   it.each([true, false])('drops stale rows and retries only a still-selected channel (navigate away %s)', async (leave) => {
     const next = '200000000000000002';
     env.window.mockRejectedValueOnce(new DesktopUnreachableError());

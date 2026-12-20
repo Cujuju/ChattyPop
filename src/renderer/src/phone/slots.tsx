@@ -38,7 +38,7 @@ const HOST_SECTIONS: readonly (PhoneSection & { id: HostPhoneSectionId })[] = [
 ];
 
 /** A channel row in the Channels panel (its documented hook, Channels.module.css). */
-const CHANNEL_ROW = 'section[aria-label="Channels"] button[aria-current]';
+const CHANNEL_ROW = 'section[aria-label="Channels"] [aria-current]';
 
 /** The host's drawer panes. */
 const HOST_DRAWER_ITEMS: readonly (PhoneDrawerItem & { id: HostPhoneDrawerItemId })[] = [
