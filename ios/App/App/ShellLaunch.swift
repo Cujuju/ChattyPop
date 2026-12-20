@@ -11,8 +11,10 @@ final class ShellLaunch: NSObject, WKScriptMessageHandler {
     private weak var webView: WKWebView?
     private weak var recovery: UIButton?
     private var retryURL: URL?
+    private var onReveal: (() -> Void)?
 
-    func install(over webView: WKWebView, in container: UIView, retryURL: URL?) {
+    func install(over webView: WKWebView, in container: UIView, retryURL: URL?, onReveal: (() -> Void)? = nil) {
+        self.onReveal = onReveal
         guard let screen = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view else { return }
         self.webView = webView
         self.retryURL = retryURL
@@ -39,6 +41,7 @@ final class ShellLaunch: NSObject, WKScriptMessageHandler {
         webView.accessibilityElementsHidden = false
         scripts.removeScriptMessageHandler(forName: Self.handler, contentWorld: .defaultClient)
         UIAccessibility.post(notification: .screenChanged, argument: nil)
+        if let onReveal { DispatchQueue.main.async(execute: onReveal) }
     }
 
     private func offerReload() {
