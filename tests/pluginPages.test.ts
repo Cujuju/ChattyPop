@@ -92,7 +92,9 @@ describe('plugin pages', () => {
 
   it('bundles external pages, watches edits and leaves window HMR on the dev server', async () => {
     const { plugins, rendererRoot: root, page } = project();
-    const source = { dirs: plugins };
+    const pluginAlias = join(plugins, '..', 'plugins-link');
+    symlinkSync(plugins, pluginAlias, 'junction');
+    const source = { dirs: pluginAlias };
     mkdirSync(join(root, 'src/plugins'), { recursive: true });
     writeFileSync(join(root, 'index.html'), '<html><head></head></html>');
     writeFileSync(join(root, PAGE_BOOTSTRAP), 'window.ready = true;');
@@ -125,11 +127,13 @@ describe('plugin pages', () => {
       expect(script.headers.get('cache-control')).toContain('immutable');
       expect(await script.text()).toContain('testPage');
       writeFileSync(join(page, 'main.tsx'), 'window.changedPage = true;');
-      await vi.waitFor(async () => {
+      const updated = await vi.waitFor(async () => {
         const next = await read();
         expect(next).toContain('/assets/');
         expect(next).not.toContain(entry);
+        return /src="(\/assets\/[^"]+\.js)"/.exec(next)![1]!;
       });
+      expect(await (await get(updated)).text()).toContain('changedPage');
       expect(await (await get(entry)).text()).toContain('testPage');
     } finally {
       await server.close();

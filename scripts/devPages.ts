@@ -1,10 +1,10 @@
 // The desktop keeps Vite HMR. External pages refresh on navigation and share a watched, in-memory build.
 import { realpathSync } from 'node:fs';
 import { Worker, type MessagePort } from 'node:worker_threads';
-import { extname, join, resolve } from 'node:path';
+import { delimiter, extname, join, resolve } from 'node:path';
 import { build, type InlineConfig, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
-import { bundledPlugins, pageInputs, pagesPlugin, type PluginSource } from '../bundledPlugins';
+import { bundledPlugins, pageInputs, pagesPlugin, pluginDirs, type PluginSource } from '../bundledPlugins';
 import { HASHED_BUILD_ASSET, IMMUTABLE_ASSET, MIME, REVALIDATE_ASSET } from '../src/main/plugins/assetCache';
 import { withPageRecovery } from '../src/shared/installedBrowser';
 
@@ -27,9 +27,11 @@ export function browserPlugins(root: string, source: PluginSource) {
 }
 
 /** Run transforms off the desktop server's request thread. The watcher never writes into the packaged renderer. */
-export async function watchPages({ root: directory, source, resolve, define }: PageBuild, port: MessagePort): Promise<void> {
-  // Vite canonicalizes its root. Virtual HTML paths must use the same spelling across symlinks and Windows short names.
+export async function watchPages({ root: directory, source: plugins, resolve, define }: PageBuild, port: MessagePort): Promise<void> {
+  // Virtual entries and watched modules must use the real paths reported by Vite and the filesystem.
   const root = realpathSync.native(directory);
+  const dirs = pluginDirs(plugins.dirs).map((dir) => realpathSync.native(dir));
+  const source = { ...plugins, dirs: dirs.join(delimiter) };
   let files: Snapshot;
   const publish: Plugin = {
     name: 'chattypop-page-snapshot',
