@@ -45,6 +45,46 @@ beforeEach(async () => {
   env.window.mockClear();
 });
 
+describe('phone directory startup', () => {
+  const path = '../src/renderer/src/state/phoneDirectory';
+  const channel = { id: CHANNEL, optedIn: true };
+
+  it('keeps the selected channel separate until the first frame and retires it on full publication', async () => {
+    const { phoneDirectoryStart } = await import(path);
+    const start = phoneDirectoryStart(true);
+    const wait = start.wait();
+    expect(start.beginWindow()).toBe(true);
+    start.pageMounted();
+    start.finishWindow(channel);
+    expect(start.wait()).toBe(wait);
+    expect(start.channel(CHANNEL)).toBe(channel);
+    expect(start.channel('other')).toBeUndefined();
+    start.release();
+    await wait;
+    expect(start.beginWindow()).toBe(false);
+    expect(start.channel(CHANNEL)).toBe(channel);
+    start.clear();
+    expect(start.channel(CHANNEL)).toBeUndefined();
+  });
+
+  it('releases on other tabs, unavailable metadata, opt-out and early drawer open', async () => {
+    const { phoneDirectoryStart } = await import(path);
+    expect(phoneDirectoryStart(false).wait()).toBeUndefined();
+    const other = phoneDirectoryStart(true);
+    other.pageMounted();
+    expect(other.wait()).toBeUndefined();
+    for (const result of [undefined, { ...channel, optedIn: false }, channel]) {
+      const start = phoneDirectoryStart(true);
+      start.beginWindow();
+      start.pageMounted();
+      if (result === channel) start.release();
+      start.finishWindow(result);
+      expect(start.wait()).toBeUndefined();
+      expect(start.channel(CHANNEL)).toBeUndefined();
+    }
+  });
+});
+
 describe('archive arrival and restore latency', () => {
   it('keeps the phone selection but waits for the Archive view before reading its remembered place', async () => {
     const remembered = '200000000000000002';

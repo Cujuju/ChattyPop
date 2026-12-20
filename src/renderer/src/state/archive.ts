@@ -4,8 +4,9 @@ import { containedRoot, onCleanup, reportFailure } from '@plugin-sdk/renderer/co
 import { api } from '@/api';
 import { createEffect, createSelector, createSignal, type Accessor } from 'solid-js';
 import { normalizeArchivePlace, type ArchivePlace } from '@shared/archivePlace';
-import type { ArchiveMessage } from '@shared/contract';
+import type { ArchiveMessage, MessageWindow } from '@shared/contract';
 import { DEFAULT_ARCHIVE_DENSITY, SETTINGS_KEYS, normalizeArchiveDensity, type ArchiveDensity } from '@shared/settings';
+import { phoneDirectory } from './phoneDirectory';
 import { setChatSource } from './chat';
 import { inCompanion, inPanelWindow } from './ui';
 import { channelById, refetchDirectory } from './directory';
@@ -112,22 +113,27 @@ const windowReads = new Map<string, Promise<boolean>>();
 
 /** Loads `channelId`'s newest page, or the page around `around`; resolves false when a later load superseded it. */
 async function loadWindow(channelId: string, around: string | null): Promise<boolean> {
+  const includeChannel = phoneDirectory.beginWindow();
+  let channel: MessageWindow['channel'];
+  let loaded = false;
   let reachesNewest = true;
   const seq = optimisticRows.startRead();
   const read = list.reload(async () => {
-    const page = await api.core.messageWindow({ channelId, limit: PAGE_SIZE, ...(around ? { around } : {}) });
+    const page = await api.core.messageWindow({ channelId, limit: PAGE_SIZE, ...(includeChannel && { includeChannel }), ...(around ? { around } : {}) });
+    if (page.channel?.id === channelId) channel = page.channel;
     reachesNewest = page.reachesNewest;
     return { items: page.items, reachedStart: !around && page.items.length < PAGE_SIZE };
   });
   windowReads.set(channelId, read);
   try {
-    const loaded = await read;
+    loaded = await read;
     if (loaded) {
       setAtNewest(reachesNewest);
       optimisticRows.confirmChannel(channelId, list.state.items.map((m) => m.id), seq);
     }
     return loaded;
   } finally {
+    if (includeChannel && windowReads.get(channelId) === read && archiveChannelId() === channelId) phoneDirectory.finishWindow(loaded ? channel : undefined);
     if (windowReads.get(channelId) === read) windowReads.delete(channelId);
   }
 }

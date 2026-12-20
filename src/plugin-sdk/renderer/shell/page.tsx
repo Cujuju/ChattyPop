@@ -2,6 +2,7 @@
 import type { JSX } from 'solid-js';
 import { render } from 'solid-js/web';
 import { rendererPluginsInstalled } from '@/plugins/installed';
+import { phoneDirectory } from '@/state/phoneDirectory';
 import { preparePhoneArchive } from '@/state/archive';
 import { inCompanion } from '@/state/ui';
 import { applyTheme } from '@/state/preferences';
@@ -22,7 +23,8 @@ export function startPage(view: () => JSX.Element): void {
     applyTheme();
     return inCompanion ? preparePhoneArchive(view) : view();
   }
-  void rendererPluginsInstalled().then(() =>
-    render(() => <Contained name="ChattyPop" shows="page"><Page /></Contained>, document.getElementById('root')!),
-  );
+  void rendererPluginsInstalled().then(() => {
+    render(() => <Contained name="ChattyPop" shows="page"><Page /></Contained>, document.getElementById('root')!);
+    phoneDirectory.pageMounted();
+  });
 }

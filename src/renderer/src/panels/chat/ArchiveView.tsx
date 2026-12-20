@@ -25,6 +25,7 @@ import { onUserScroll, onUserScrollNewer } from '@/ui/scrollIntent';
 import { createShown, createWindowFocused } from '@/ui/seen';
 import { overlayOpen } from '@/state/overlay';
 import { typing } from '@/state/typing';
+import { phoneDirectory } from '@/state/phoneDirectory';
 import { inCompanion } from '@/state/ui';
 import type { PanelId } from '@/panels/titles';
 import { chatFooterItems } from '@/plugins/slots';
@@ -90,6 +91,7 @@ export function ArchiveView() {
     const c = openDm();
     return c?.dm.archived !== 'on' ? c : undefined;
   };
+  const hasArchive = () => current() !== undefined || channels().length > 0 || !!unarchivedDm();
   const dmIn = (state: DmChannel['dm']['archived']): DmChannel | undefined => (unarchivedDm()?.dm.archived === state ? unarchivedDm() : undefined);
   /** The channel the composer posts to; a forum holds only posts (threads), and a group left or a message request takes none. */
   const postable = () => {
@@ -195,12 +197,14 @@ export function ArchiveView() {
   const dismissBanner = (): void => { acknowledge(); dismissUnreadBanner(); };
   onMount(() => {
     const shown = createShown(root, () => CHAT_PANEL);
+    if (inCompanion) onCleanup(phoneDirectory.release);
     const focused = createWindowFocused();
     // Read only while the owner can look at it: on screen, the window focused, nothing over the chat area.
     lookable = () => shown() && focused() && !overlayOpen();
     // Not deferred: a view that starts hidden must not follow.
     createEffect(
-      on(shown, (now) => {
+      on(shown, (now, previous) => {
+        if (inCompanion && previous && !now) phoneDirectory.release();
         if (!now) return void setOffScreen(true);
         if (!offScreen()) return;
         // Back on screen: follow again only from the bottom, before following resumes and scrolls there.
@@ -212,12 +216,13 @@ export function ArchiveView() {
     );
     // Leave the interactive read pool to the first window until its rows have had a frame to paint.
     if (inCompanion) createEffect(() => {
-      if (preloadReady() || !shown() || !settled() || !archiveLoads() || !(channels().length || unarchivedDm())) return;
+      if (preloadReady() || !shown() || !settled() || !archiveLoads() || !hasArchive()) return;
       const empty = archiveState.items.length === 0;
       if (!empty && vlog.log.inViewKey() === null) return;
       let frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => {
           performance.mark(empty ? 'cp:archive:empty' : 'cp:archive:first-row-frame');
+          phoneDirectory.release();
           setPreloadReady(true);
         });
       });
@@ -289,7 +294,7 @@ export function ArchiveView() {
         attachFiles(c.id, [...(e.dataTransfer?.files ?? [])]);
       }}
     >
-      <Show when={channels().length > 0 || unarchivedDm()} fallback={<p class="cp-panel-empty">Opt in a channel to start the archive.</p>}>
+      <Show when={hasArchive()} fallback={<p class="cp-panel-empty">Opt in a channel to start the archive.</p>}>
         <Show when={dmIn('stopped')}>{(c) => <NotArchivingBar channel={c()} />}</Show>
         <Show when={unread?.active()} keyed>
           {(entry) => <entry.Component {...entry.props} />}
