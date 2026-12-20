@@ -8,11 +8,12 @@ vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cj
 vi.mock('solid-js/store', () => createRequire(import.meta.url)('solid-js/store/dist/store.cjs') as Record<string, unknown>);
 
 /** Command list reads by channel, each answered by the test. */
+const ownCommands = vi.fn(async () => []);
 const reads = new Map<string, { answer(i: CommandIndex): void; fail(e: Error): void }[]>();
 vi.mock('@/api', () => ({
   api: {
     discord: { commands: (channelId: string) => new Promise((answer, fail) => reads.set(channelId, [...(reads.get(channelId) ?? []), { answer, fail }])) },
-    core: { ownCommands: async () => [] },
+    core: { ownCommands },
   },
 }));
 /** Two servers with a channel each: a channel search answers from the server it names. */
@@ -43,13 +44,16 @@ const apps = (channelId: string): string[] => menu.menuSections(channelId, '').f
 
 describe("the / menu's app commands", () => {
   it("are the open channel's, kept while it reloads, and never another channel's or its failure", async () => {
+    expect(ownCommands).not.toHaveBeenCalled();
     menu.openCommandMenu(A, GUILD);
+    expect(ownCommands).toHaveBeenCalledTimes(1);
     pending(A).answer(index('app-a'));
     await settle();
     expect(apps(A)).toEqual(['app-a']);
     // Reopening asks again and keeps the list shown until the new one lands.
     menu.openCommandMenu(A, GUILD);
     expect(apps(A)).toEqual(['app-a']);
+    expect(ownCommands).toHaveBeenCalledTimes(2);
     pending(A).fail(new Error('Discord is down'));
     await settle();
     expect(menu.commandsError()).toBe('Discord is down');

@@ -120,8 +120,10 @@ export function ArchiveView() {
 
   // Nothing selected yet: reopen the last channel shown, else the first archived one.
   createEffect(() => openRestoredArchive(channels()));
-  preloadExpressions(() => current()?.guildId);
-  preloadEmojiPictures(() => current()?.guildId);
+  const [preloadReady, setPreloadReady] = createSignal(!inCompanion);
+  const preloadGuild = () => preloadReady() ? current()?.guildId : undefined;
+  preloadExpressions(preloadGuild);
+  preloadEmojiPictures(preloadGuild);
 
   // Hidden views retain their reading position; visible unfocused windows keep following.
   const [offScreen, setOffScreen] = createSignal(false);
@@ -208,6 +210,19 @@ export function ArchiveView() {
         });
       }),
     );
+    // Leave the interactive read pool to the first window until its rows have had a frame to paint.
+    if (inCompanion) createEffect(() => {
+      if (preloadReady() || !shown() || !settled() || !archiveLoads() || !(channels().length || unarchivedDm())) return;
+      const empty = archiveState.items.length === 0;
+      if (!empty && vlog.log.inViewKey() === null) return;
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          performance.mark(empty ? 'cp:archive:empty' : 'cp:archive:first-row-frame');
+          setPreloadReady(true);
+        });
+      });
+      onCleanup(() => cancelAnimationFrame(frame));
+    });
     const reading = watchArchive(lookable, seenNewest, inCompanion);
     acknowledged = reading.acknowledged;
     acknowledge = reading.acknowledge;

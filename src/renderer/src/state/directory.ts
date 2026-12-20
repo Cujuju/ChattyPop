@@ -192,11 +192,17 @@ const derived = containedRoot(() => {
       }
     });
   });
-  const listOf = (threads: boolean, hostedAi: boolean) => createMemo((): readonly ArchivedChannel[] =>
-    directory().flatMap((g) =>
-      g.channels.filter((c) => c.optedIn && (threads || !isThread(c)) && !(hostedAi && c.localAiOnly)).map((c) => ({ ...c, guildName: g.name })),
-    ));
-  const lists = { ff: listOf(false, false), tf: listOf(true, false), fh: listOf(false, true), th: listOf(true, true) };
+  // Scan the directory and copy archived rows once. The other lists filter only that subset.
+  const archived = createMemo(() => directory().flatMap((g) =>
+    g.channels.filter((c) => c.optedIn).map((c) => ({ ...c, guildName: g.name })),
+  ));
+  const channels = createMemo(() => archived().filter((c) => !isThread(c)));
+  const lists = {
+    tf: archived,
+    ff: channels,
+    th: createMemo(() => archived().filter((c) => !c.localAiOnly)),
+    fh: createMemo(() => channels().filter((c) => !c.localAiOnly)),
+  };
   const byId = createMemo(() => new Map(directory().flatMap((g) => g.channels.map((c) => [c.id, c] as const))));
   const archivedById = createMemo(() => new Map(lists.tf().map((c) => [c.id, c] as const)));
   const serverGuildIds = createMemo(() => directory().filter((g) => g.id !== DM_GUILD_ID).map((g) => g.id), undefined, { equals: sameIds });

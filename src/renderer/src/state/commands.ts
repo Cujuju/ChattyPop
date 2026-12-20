@@ -32,14 +32,15 @@ const commandIndex = keyedResource(indexKey, (k) => api.discord.commands(k.chann
 
 /** Frequently used commands shown atop the menu, as many as Discord's own menu shows. */
 const FREQUENT_COMMANDS_MAX = 5;
-const [frequent, { refetch: refetchFrequent }] = containedRoot(() => createResource(() => api.core.ownCommands(FREQUENT_COMMANDS_MAX), { initialValue: [] }));
+const [frequent, { refetch: refetchFrequent }] = containedRoot(() => createResource(indexKey, () => api.core.ownCommands(FREQUENT_COMMANDS_MAX), { initialValue: [] }));
 
 /** Loads the channel's commands for the menu; asks again each time, so apps added since show up. */
 export function openCommandMenu(channelId: string, guildId: string): void {
-  void refetchFrequent();
   const k = indexKey();
-  if (k?.channelId === channelId) void commandIndex.refetch();
-  else setIndexKey({ channelId, guildId });
+  if (k?.channelId === channelId) {
+    void refetchFrequent();
+    void commandIndex.refetch();
+  } else setIndexKey({ channelId, guildId });
 }
 
 /** True while the menu's commands load. */
