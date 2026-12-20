@@ -1,5 +1,5 @@
 // Selected plugin pages build as <id>.html; relative scripts resolve within the plugin and public files copy to the output. Excluded plugins ship no page.
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
 import { devPages } from '../scripts/devPages';
@@ -98,8 +98,9 @@ describe('plugin pages', () => {
     writeFileSync(join(root, PAGE_BOOTSTRAP), 'window.ready = true;');
     writeFileSync(join(root, INSTALLED_PAGE_BOOTSTRAP), 'window.installed = true;');
     writeFileSync(join(page, 'main.tsx'), 'window.testPage = true;');
-    const input = pageInputs(root, source);
-    const bundle = devPages({ root, source, input });
+    const alias = join(plugins, '..', 'renderer-link');
+    symlinkSync(root, alias, 'junction');
+    const bundle = devPages({ root: alias, source });
     const server = await createServer({
       root, configFile: false, logLevel: 'silent', plugins: [bundle, pagesPlugin(root, source)],
       server: { host: '127.0.0.1', port: 0 }, optimizeDeps: { noDiscovery: true },

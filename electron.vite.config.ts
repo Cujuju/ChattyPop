@@ -91,7 +91,7 @@ export default defineConfig(({ command }) => {
       // The host and plugins share this toolkit; its Solid JSX needs the Solid transform rather than dependency prebundling.
       optimizeDeps: { exclude: ['@cujuju/solidjs-hold-action', '@cujuju/solidjs-pattern-workshop'] },
       plugins: [
-        command === 'serve' && devPages({ root: rendererRoot, source: plugins, input: pages, resolve: browserResolve, define: versionDefine }),
+        command === 'serve' && devPages({ root: rendererRoot, source: plugins, resolve: browserResolve, define: versionDefine }),
         ...browserPlugins(rendererRoot, plugins),
       ],
       define: versionDefine,

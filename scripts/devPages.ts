@@ -1,9 +1,10 @@
 // The desktop keeps Vite HMR. External pages refresh on navigation and share a watched, in-memory build.
+import { realpathSync } from 'node:fs';
 import { Worker, type MessagePort } from 'node:worker_threads';
 import { extname, join, resolve } from 'node:path';
 import { build, type InlineConfig, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
-import { bundledPlugins, pagesPlugin, type PluginSource } from '../bundledPlugins';
+import { bundledPlugins, pageInputs, pagesPlugin, type PluginSource } from '../bundledPlugins';
 import { HASHED_BUILD_ASSET, IMMUTABLE_ASSET, MIME, REVALIDATE_ASSET } from '../src/main/plugins/assetCache';
 import { withPageRecovery } from '../src/shared/installedBrowser';
 
@@ -15,7 +16,6 @@ const STARTING = withPageRecovery(`<!doctype html><html><head><meta name="viewpo
 interface PageBuild {
   root: string;
   source: PluginSource;
-  input: Record<string, string>;
   resolve?: InlineConfig['resolve'];
   define?: InlineConfig['define'];
 }
@@ -27,7 +27,9 @@ export function browserPlugins(root: string, source: PluginSource) {
 }
 
 /** Run transforms off the desktop server's request thread. The watcher never writes into the packaged renderer. */
-export async function watchPages({ root, source, input, resolve, define }: PageBuild, port: MessagePort): Promise<void> {
+export async function watchPages({ root: directory, source, resolve, define }: PageBuild, port: MessagePort): Promise<void> {
+  // Vite canonicalizes its root. Virtual HTML paths must use the same spelling across symlinks and Windows short names.
+  const root = realpathSync.native(directory);
   let files: Snapshot;
   const publish: Plugin = {
     name: 'chattypop-page-snapshot',
@@ -51,7 +53,7 @@ export async function watchPages({ root, source, input, resolve, define }: PageB
       watch: { skipWrite: true },
       reportCompressedSize: false,
       modulePreload: { polyfill: false },
-      rolldownOptions: { input },
+      rolldownOptions: { input: pageInputs(root, source) },
     },
   });
   if (!('on' in watcher)) throw new Error('Expected a watched page build.');
@@ -67,7 +69,7 @@ export function devPages(options: PageBuild): Plugin {
     name: 'chattypop-dev-pages',
     enforce: 'pre',
     configureServer(server) {
-      const pages = new Set(Object.keys(options.input).map((id) => '/' + id + '.html'));
+      const pages = new Set(Object.keys(pageInputs(options.root, options.source)).map((id) => '/' + id + '.html'));
       const ready = Promise.withResolvers<void>();
       let starting = true;
       let current: Snapshot = new Map();
