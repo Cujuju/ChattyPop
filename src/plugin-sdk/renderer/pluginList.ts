@@ -1,31 +1,29 @@
 // Owns the window’s single plugin-list fetch. SDK activity/callability and host state re-exports share it through the API leaf.
 import { containedRoot } from './containment';
 import { api, windowAudience } from '@/api';
-import { createResource, createSignal } from 'solid-js';
+import { createMemo, createResource } from 'solid-js';
 import { BUNDLED_PLUGINS, channelAudiences } from '@shared/bundledPlugins';
+import type { PluginInfo } from '@shared/plugins';
 import type { PluginDescriptor } from '@shared/bundledTypes';
 import { onAppEvent } from './appEvents';
 import { holdFirstPaint } from './firstPaint';
 import type { WindowMember } from './clients';
 
-const [loaded, setLoaded] = createSignal(false);
-/** Whether the plugin list has arrived from core. Reactive. */
-export const pluginsLoaded = loaded;
+const pending: PluginInfo[] = [];
 
 /** Bundled plugins and those found in the plugins folder, with status and commands. */
 const [list, { refetch }] = containedRoot(() => createResource(
   () => {
-    const fetched = api.core.plugins().then((all) => {
-      setLoaded(true);
-      return all;
-    });
+    const fetched = api.core.plugins();
     // The first paint hides an off plugin's panels, not shows them until the list arrives.
     holdFirstPaint(fetched);
     return fetched;
   },
-  { initialValue: [] },
+  { initialValue: pending },
 ));
 export const plugins = list;
+/** Publish readiness with the committed list. An empty result is distinct from the pending fallback. */
+export const pluginsLoaded = containedRoot(() => createMemo<boolean>((loaded) => loaded || (!list.error && list.latest !== pending), false));
 onAppEvent('plugins-changed', () => void refetch());
 
 /**
