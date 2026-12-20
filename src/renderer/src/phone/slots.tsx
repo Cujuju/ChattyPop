@@ -1,6 +1,9 @@
 // The phone's host slots (docs/plugin-architecture.md §3): its sections and drawer panes, host items first, for the
 // phone transport's page to show; plugins place theirs among them.
 import type { HostPhoneDrawerItemId, HostPhoneSectionId } from '@shared/anchors';
+import { Show, createSignal, onMount } from 'solid-js';
+import { onCleanup } from '@plugin-sdk/renderer/containment';
+import { phoneDirectory } from '@/state/phoneDirectory';
 import { ArchiveView } from '@/panels/chat/ArchiveView';
 import { ChannelsPanel } from '@/panels/channels';
 import { archiveChannelId } from '@/state/archive';
@@ -37,12 +40,34 @@ const HOST_SECTIONS: readonly (PhoneSection & { id: HostPhoneSectionId })[] = [
   },
 ];
 
+/** The transport owns the dialog. Keep the channel list mounted after its first opening. */
+function DrawerChannels() {
+  const [visited, setVisited] = createSignal(false);
+  let anchor!: HTMLTemplateElement;
+  onMount(() => {
+    const dialog = anchor.closest('dialog');
+    const mount = () => {
+      phoneDirectory.release();
+      setVisited(true);
+    };
+    if (!dialog || dialog.open) return mount();
+    const observer = new MutationObserver(() => {
+      if (!dialog.open) return;
+      observer.disconnect();
+      mount();
+    });
+    observer.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    onCleanup(() => observer.disconnect());
+  });
+  return <Show when={visited()} fallback={<template ref={anchor} />}><ChannelsPanel /></Show>;
+}
+
 /** A channel row in the Channels panel (its documented hook, Channels.module.css). */
-const CHANNEL_ROW = 'section[aria-label="Channels"] button[aria-current]';
+const CHANNEL_ROW = 'section[aria-label="Channels"] [aria-current]';
 
 /** The host's drawer panes. */
 const HOST_DRAWER_ITEMS: readonly (PhoneDrawerItem & { id: HostPhoneDrawerItemId })[] = [
-  { id: 'channels', label: 'channels', section: 'channels', Component: contained('Channels', ChannelsPanel, { header: { section: 'channels' } }), opensArchive: CHANNEL_ROW },
+  { id: 'channels', label: 'channels', section: 'channels', Component: contained('Channels', DrawerChannels, { header: { section: 'channels' } }), opensArchive: CHANNEL_ROW },
 ];
 
 /** The phone's sections: the Archive and active plugins' sections, in placement order. Reactive. */

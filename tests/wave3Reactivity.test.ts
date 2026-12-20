@@ -17,6 +17,7 @@ interface ReactivityMod {
   channelGuildId(id: string): string | undefined;
   serverGuildIds(): readonly string[];
   directory(): DirectoryGuild[];
+  archivedChannels(opts?: { threads?: boolean; hostedAi?: boolean }): readonly DirectoryChannel[];
   mountWatched(): {
     root: TestNode;
     dispose(): void;
@@ -70,10 +71,10 @@ describe('Wave 3 client-SolidJS reactivity contracts', () => {
       import { For, createMemo, createRenderEffect, createRoot, createSelector, createSignal } from 'solid-js';
       import { node, render } from '${CONTAINMENT_ADAPTER}';
       import { DM_GUILD_ID } from '@shared/discord';
-      import { channelGuildId, directory, isThread, refetchDirectory, serverGuildIds, threadsOf } from '@/state/directory';
+      import { archivedChannels, channelGuildId, directory, isThread, refetchDirectory, serverGuildIds, threadsOf } from '@/state/directory';
       import { __emit, __setNextDirectory } from '__stub_harness__';
 
-      export { channelGuildId, directory, serverGuildIds, threadsOf };
+      export { archivedChannels, channelGuildId, directory, serverGuildIds, threadsOf };
 
       export async function loadDirectory(guilds) {
         __setNextDirectory(guilds);
@@ -221,6 +222,7 @@ describe('Wave 3 client-SolidJS reactivity contracts', () => {
           const chId = `200000000000000${g}0${c}`;
           channels.push(serverChannel(chId, guildId, {
             optedIn: g === 0 && c === 0 ? (opts.g0c0OptedIn ?? true) : true,
+            localAiOnly: g === 0 && c === 1,
             newCount: g === 0 && c === 1 ? (opts.g0c1NewCount ?? 0) : 0,
           }));
         }
@@ -250,6 +252,11 @@ describe('Wave 3 client-SolidJS reactivity contracts', () => {
     expect(watchG0Ch1.value()).toBe('100000000000000000');
     expect(watchG1Ch0.value()).toBe('100000000000000001');
     expect(watchServers.value()).toHaveLength(8);
+
+    const all = mod.archivedChannels({ threads: true });
+    expect(mod.archivedChannels()).toEqual(all.filter((c) => c.kind !== 11));
+    expect(mod.archivedChannels({ hostedAi: true })).toEqual(all.filter((c) => c.kind !== 11 && c.id !== g0Ch1));
+    expect(mod.archivedChannels({ threads: true, hostedAi: true })).toEqual(all.filter((c) => c.id !== g0Ch1));
 
     // 2. threadsOf orders descending by lastTs and excludes empty/unopted threads.
     expect(mod.threadsOf('200000000000000000').map((t) => t.id)).toEqual(['300000000000000002', '300000000000000001']);

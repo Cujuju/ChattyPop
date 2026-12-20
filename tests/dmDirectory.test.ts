@@ -40,6 +40,11 @@ beforeEach(() => {
 });
 
 describe('directory: DMs', () => {
+  it('scopes a single DM to the signed-in account with its complete roster', () => {
+    const selected = (self: string) => directory(db, 0, self, self, null, DM).flatMap((g) => g.channels);
+    expect(selected(SELF)).toEqual(dms().filter((c) => c.id === DM));
+    expect(selected(OTHER_ACCOUNT)).toEqual([]);
+  });
   it("fills each DM's block from the gateway's list and read states", () => {
     putReadStates(db, [{ channelId: DM, mentionCount: 1, ackId: idAt(0), muteEndsMs: MUTED_FOREVER }], 'merge');
     expect(block(DM)).toEqual({

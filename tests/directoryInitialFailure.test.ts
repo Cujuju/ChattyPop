@@ -23,3 +23,26 @@ it('contains a synchronous bridge failure on the initial directory read and reco
     expect(directory()).toEqual([]);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it.each(['before', 'after'])('retries an unreachable directory once when desktop reconnects %s rejection', async (timing) => {
+  vi.resetModules();
+  const { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } = await import('@shared/desktopConnection');
+  const events = new EventTarget();
+  const reconnect = () => events.dispatchEvent(new Event(DESKTOP_CONNECTED_EVENT));
+  vi.stubGlobal('window', events);
+  vi.stubGlobal('reportError', vi.fn());
+  let reject!: (error: Error) => void;
+  env.read.mockReset().mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; })).mockResolvedValue([]);
+  try {
+    const path = '../src/renderer/src/state/directory';
+    await import(path);
+    if (timing === 'before') reconnect();
+    expect(env.read).toHaveBeenCalledTimes(1);
+    reject(new DesktopUnreachableError());
+    await new Promise((resolve) => setTimeout(resolve));
+    if (timing === 'after') reconnect();
+    await vi.waitFor(() => expect(env.read).toHaveBeenCalledTimes(2));
+    reconnect();
+    expect(env.read).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});

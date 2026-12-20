@@ -1,4 +1,5 @@
 import { batchWrites, containedRoot, createStore, reportFailure } from '@plugin-sdk/renderer/containment';
+import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/desktopConnection';
 import { sameIds } from '@plugin-sdk/renderer/settings';
 import { api } from '@/api';
 import { createComputed, createMemo, createResource, createSignal, untrack } from 'solid-js';
@@ -11,6 +12,7 @@ import { placesGuilds, type RulePlaces } from '@shared/rules';
 import { onAppEvent, onArchiveChange } from './events';
 import { setArchiveDirectory } from '@plugin-sdk/renderer/archiveScope';
 import { keyedById } from './paged';
+import { phoneDirectory } from './phoneDirectory';
 import { unreadCounts } from './unreadCounts';
 
 /** An in-place change to the directory an event carries, instead of reading it all again. */
@@ -18,9 +20,23 @@ type Patch = (guilds: DirectoryGuild[]) => DirectoryGuild[];
 /** Patches since the newest directory read began: its answer may predate them, so they apply to it again. */
 let sinceRead: Patch[] | null = null;
 
+let connection = 0;
+let retryDirectory = false;
+if (typeof window !== 'undefined') window.addEventListener?.(DESKTOP_CONNECTED_EVENT, () => {
+  connection++;
+  if (retryDirectory) void refetchDirectory();
+});
+
 async function readDirectory(): Promise<DirectoryGuild[]> {
+  retryDirectory = false;
   const patches: Patch[] = [];
   sinceRead = patches;
+  const wait = phoneDirectory.wait();
+  if (wait) {
+    await wait;
+    if (sinceRead !== patches) return [];
+  }
+  const startedOn = connection;
   try {
     const guilds = await api.core.directory();
     const result = patches.reduce((g, patch) => patch(g), guilds);
@@ -28,6 +44,10 @@ async function readDirectory(): Promise<DirectoryGuild[]> {
     return result;
   } catch (error) {
     // A failed read must not throw from directory() into every view; the next invalidation reads again.
+    if (sinceRead === patches && error instanceof DesktopUnreachableError) {
+      retryDirectory = true;
+      if (connection !== startedOn) queueMicrotask(() => { if (retryDirectory) void refetchDirectory(); });
+    }
     reportFailure(error);
     // A bridge may throw synchronously during createResource's first fetch, before directoryResult is assigned.
     await Promise.resolve();
@@ -40,6 +60,9 @@ async function readDirectory(): Promise<DirectoryGuild[]> {
 /** Servers and channels known to the archive, with opt-in flags and stored-message counts. */
 const [directoryResult, { refetch, mutate: mutateDirectory }] = containedRoot(() => createResource(readDirectory, { initialValue: [], storage: keyedById }));
 export const directory = (): DirectoryGuild[] => directoryResult() ?? [];
+containedRoot(() => createComputed(() => {
+  if (directory().length) phoneDirectory.clear();
+}));
 
 /** Window that collapses a local channel-read with the read-states-changed ack emitted milliseconds later. */
 const CHANNEL_READ_REFETCH_COALESCE_MS = 50;
@@ -56,6 +79,7 @@ function clearPendingReadTimer(): void {
 /** Each explicit invalidation reads core immediately, cancelling any pending read timer. */
 export const refetchDirectory = (): Promise<DirectoryGuild[] | null | undefined> => {
   clearPendingReadTimer();
+  phoneDirectory.release();
   const flight = Promise.resolve(refetch(false));
   refetchInFlight = flight;
   void flight.finally(() => {
@@ -192,11 +216,17 @@ const derived = containedRoot(() => {
       }
     });
   });
-  const listOf = (threads: boolean, hostedAi: boolean) => createMemo((): readonly ArchivedChannel[] =>
-    directory().flatMap((g) =>
-      g.channels.filter((c) => c.optedIn && (threads || !isThread(c)) && !(hostedAi && c.localAiOnly)).map((c) => ({ ...c, guildName: g.name })),
-    ));
-  const lists = { ff: listOf(false, false), tf: listOf(true, false), fh: listOf(false, true), th: listOf(true, true) };
+  // Scan the directory and copy archived rows once. The other lists filter only that subset.
+  const archived = createMemo(() => directory().flatMap((g) =>
+    g.channels.filter((c) => c.optedIn).map((c) => ({ ...c, guildName: g.name })),
+  ));
+  const channels = createMemo(() => archived().filter((c) => !isThread(c)));
+  const lists = {
+    tf: archived,
+    ff: channels,
+    th: createMemo(() => archived().filter((c) => !c.localAiOnly)),
+    fh: createMemo(() => channels().filter((c) => !c.localAiOnly)),
+  };
   const byId = createMemo(() => new Map(directory().flatMap((g) => g.channels.map((c) => [c.id, c] as const))));
   const archivedById = createMemo(() => new Map(lists.tf().map((c) => [c.id, c] as const)));
   const serverGuildIds = createMemo(() => directory().filter((g) => g.id !== DM_GUILD_ID).map((g) => g.id), undefined, { equals: sameIds });
@@ -222,16 +252,16 @@ export const archivedChannels = (opts: { threads?: boolean; hostedAi?: boolean }
   derived.lists[`${opts.threads ? 't' : 'f'}${opts.hostedAi ? 'h' : 'f'}` as keyof typeof derived.lists]();
 
 /** An archived channel or thread by id. */
-export const archivedChannelById = (id: string): ArchivedChannel | undefined => derived.archivedById().get(id);
+export const archivedChannelById = (id: string): ArchivedChannel | undefined => derived.archivedById().get(id) ?? phoneDirectory.channel(id);
 
 /** '#name' (or '@name' for a DM), then ' · server' when `guildName` is given. */
 export const channelLabel = (c: DirectoryChannel, guildName?: string): string => `${channelSigil(c)}${c.name}${guildName ? ` · ${guildName}` : ''}`;
 
 /** A known channel by id. */
-export const channelById = (id: string): DirectoryChannel | undefined => derived.byId().get(id);
+export const channelById = (id: string): DirectoryChannel | undefined => derived.byId().get(id) ?? phoneDirectory.channel(id);
 
 /** Stable per-channel guild id; notifies only when this channel's own guild mapping is added, changed or removed. */
-export const channelGuildId = (id: string): string | undefined => guildByChannel[id];
+export const channelGuildId = (id: string): string | undefined => guildByChannel[id] ?? phoneDirectory.channel(id)?.guildId;
 
 /** Non-DM server ids in sidebar order; unchanged across channel count or DM activity updates. */
 export const serverGuildIds = (): readonly string[] => derived.serverGuildIds();
@@ -242,10 +272,14 @@ export const placesGuildIds = (places: RulePlaces | undefined): string[] =>
 
 /** Archived threads (and forum posts) of a channel that hold messages, most recently active first. */
 export const threadsOf = (parentId: string): readonly DirectoryChannel[] => derived.threadsByParent().get(parentId) ?? EMPTY_CHANNELS;
-onAppEvent('opt-in-changed', () => void refetchDirectory());
-onAppEvent('privacy-changed', () => void refetchDirectory());
+function scopeChanged(): void {
+  phoneDirectory.clear();
+  void refetchDirectory();
+}
+onAppEvent('opt-in-changed', scopeChanged);
+onAppEvent('privacy-changed', scopeChanged);
 // A closed DM's avatar comes from its messages, which needs the owner known: read before READY named them, it had none.
-onAppEvent('self-changed', () => void refetchDirectory());
+onAppEvent('self-changed', scopeChanged);
 
 const [loading, setLoading] = createSignal<ReadonlySet<string>>(new Set());
 /** Guild ids (or '' for the server list) whose directory fetch is in flight. */

@@ -200,7 +200,7 @@ export interface CoreMethods {
   /** The channel's newest stored message, deleted ones included; null when none is stored. */
   newestStoredId(channelId: string): string | null;
   messagePage(q: MessagePageQuery): Promise<ArchiveMessage[]>;
-  messageWindow(q: MessagePageQuery): Promise<MessageWindow>;
+  messageWindow(q: MessagePageQuery & { includeChannel?: boolean }): Promise<MessageWindow>;
   /** One archived message as the Archive shows it; null when not archived or hidden by privacy mode. */
   messageById(messageId: string): ArchiveMessage | null;
   /** Archived messages by id, as the Archive shows them, in no set order; ids not archived or hidden by privacy mode are left out. */

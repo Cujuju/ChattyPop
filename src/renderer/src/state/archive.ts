@@ -4,8 +4,9 @@ import { containedRoot, onCleanup, reportFailure } from '@plugin-sdk/renderer/co
 import { api } from '@/api';
 import { createEffect, createSelector, createSignal, type Accessor } from 'solid-js';
 import { normalizeArchivePlace, type ArchivePlace } from '@shared/archivePlace';
-import type { ArchiveMessage } from '@shared/contract';
+import type { ArchiveMessage, MessageWindow } from '@shared/contract';
 import { DEFAULT_ARCHIVE_DENSITY, SETTINGS_KEYS, normalizeArchiveDensity, type ArchiveDensity } from '@shared/settings';
+import { phoneDirectory } from './phoneDirectory';
 import { setChatSource } from './chat';
 import { inCompanion, inPanelWindow } from './ui';
 import { channelById, refetchDirectory } from './directory';
@@ -47,8 +48,26 @@ const [lastArchivePlace, setLastArchivePlace, { loaded: lastArchivePlaceLoaded }
 const [lastArchiveChannelReady, setLastArchiveChannelReady] = createSignal(false);
 void Promise.all([lastArchiveChannelLoaded, lastArchivePlaceLoaded]).then(() => setLastArchiveChannelReady(true));
 
+/** The companion selects a channel during page setup, even when another section owns the screen. */
+let preparingPhone = false;
+let pendingRestore: ((show: boolean) => void) | undefined;
+
+export function preparePhoneArchive<T>(render: () => T): T {
+  preparingPhone = true;
+  try {
+    return render();
+  } finally {
+    preparingPhone = false;
+  }
+}
+
 /** Nothing open yet: opens the last channel the Archive showed if `listed` holds it (where the owner last looked), else the first listed. Waits for the stored ones to load. */
 export function openRestoredArchive(listed: readonly { id: string }[]): void {
+  if (pendingRestore) {
+    const restore = pendingRestore;
+    pendingRestore = undefined;
+    restore(true);
+  }
   if (archiveChannelId() || !lastArchiveChannelReady()) return;
   const last = lastArchiveChannel();
   const pick = listed.find((c) => c.id === last) ?? listed[0];
@@ -94,22 +113,27 @@ const windowReads = new Map<string, Promise<boolean>>();
 
 /** Loads `channelId`'s newest page, or the page around `around`; resolves false when a later load superseded it. */
 async function loadWindow(channelId: string, around: string | null): Promise<boolean> {
+  const includeChannel = phoneDirectory.beginWindow();
+  let channel: MessageWindow['channel'];
+  let loaded = false;
   let reachesNewest = true;
   const seq = optimisticRows.startRead();
   const read = list.reload(async () => {
-    const page = await api.core.messageWindow({ channelId, limit: PAGE_SIZE, ...(around ? { around } : {}) });
+    const page = await api.core.messageWindow({ channelId, limit: PAGE_SIZE, ...(includeChannel && { includeChannel }), ...(around ? { around } : {}) });
+    if (page.channel?.id === channelId) channel = page.channel;
     reachesNewest = page.reachesNewest;
     return { items: page.items, reachedStart: !around && page.items.length < PAGE_SIZE };
   });
   windowReads.set(channelId, read);
   try {
-    const loaded = await read;
+    loaded = await read;
     if (loaded) {
       setAtNewest(reachesNewest);
       optimisticRows.confirmChannel(channelId, list.state.items.map((m) => m.id), seq);
     }
     return loaded;
   } finally {
+    if (includeChannel && windowReads.get(channelId) === read && archiveChannelId() === channelId) phoneDirectory.finishWindow(loaded ? channel : undefined);
     if (windowReads.get(channelId) === read) windowReads.delete(channelId);
   }
 }
@@ -124,7 +148,7 @@ export async function openArchive(channelId: string, messageId?: string): Promis
   if (inPanelWindow) return api.showInMainWindow(channelId, messageId);
   setFocusMessageId(messageId ?? null);
   setOpeningPlace(null);
-  await open(channelId, messageId ?? null);
+  await requestOpen(channelId, messageId ?? null, messageId !== undefined);
 }
 
 /** Opens `place`'s channel around its message, the view putting it back where it was; at the newest when it is gone. */
@@ -132,7 +156,7 @@ export async function openArchiveAt(place: ArchivePlace): Promise<void> {
   if (inPanelWindow) return api.showInMainWindow(place.channelId, place.messageId);
   setFocusMessageId(null);
   setOpeningPlace(place);
-  await open(place.channelId, place.messageId);
+  await requestOpen(place.channelId, place.messageId, false);
 }
 
 let connection = 0;
@@ -141,6 +165,19 @@ if (inCompanion && typeof window !== 'undefined') {
   window.addEventListener?.(DESKTOP_CONNECTED_EVENT, () => {
     connection++;
     retryOpen?.();
+  });
+}
+
+function requestOpen(channelId: string, around: string | null, jump: boolean): Promise<void> {
+  // The directory may replace an opted-out selection before the first visit.
+  const defer = !jump && (preparingPhone || (pendingRestore !== undefined && around === null));
+  pendingRestore?.(false);
+  pendingRestore = undefined;
+  // A jump must load immediately: its completion selects the Archive pane.
+  if (!defer) return open(channelId, around);
+  return new Promise<void>((resolve) => {
+    pendingRestore = (show) => resolve(show && archiveChannelId() === channelId ? open(channelId, around) : undefined);
+    setArchiveChannelId(channelId);
   });
 }
 
@@ -204,16 +241,22 @@ export function keepArchivePlace(lookable: Accessor<boolean>): void {
 onAppEvent('privacy-changed', async () => {
   const channelId = archiveChannelId();
   if (!channelId) return;
+  const before = opens;
   await refetchDirectory();
   if (archiveChannelId() !== channelId) return;
   if (!channelById(channelId)) {
+    pendingRestore?.(false);
+    pendingRestore = undefined;
     setArchiveChannelId(null); // the Archive view opens the first visible channel
     const seq = optimisticRows.startRead();
     // A reload, so reads begun before privacy changed can't restore the hidden channel's messages.
     if (await list.reload(async () => ({ items: [], reachedStart: true }))) optimisticRows.confirmChannel(null, [], seq);
     return;
   }
-  await loadWindow(channelId, focusMessageId());
+  // An open begun after the privacy change already reads the new scope.
+  if (pendingRestore || opens !== before) return;
+  if (archiveOpening()) await open(channelId, openingPlace()?.messageId ?? focusMessageId());
+  else await loadWindow(channelId, focusMessageId());
 });
 
 /** Each channel's row reads (catch-up, refreshes), queued so each applies after those begun before it: none restores an older snapshot. */

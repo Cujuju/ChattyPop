@@ -9,6 +9,7 @@ const probe = definePlugin({ manifest: { id: 'probe', name: 'Probe', version: '1
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
 
 const env = vi.hoisted(() => ({
+  firstList: Promise.withResolvers<void>(),
   subscriptions: 0,
   fetches: 0,
   on: true,
@@ -26,6 +27,7 @@ vi.stubGlobal('window', {
     core: {
       plugins: async () => {
         env.fetches++;
+        await env.firstList.promise;
         return [{ id: probe.manifest.id, bundled: true, status: env.on ? 'active' : 'disabled' }];
       },
     },
@@ -47,9 +49,20 @@ const sdkPath = '../src/plugin-sdk/renderer/index';
 describe('renderer shared state', () => {
   it('one event subscription and one plugin list fetch serve host stores and the SDK alike', async () => {
     const hostEvents = (await import(hostEventsPath)) as Readers;
-    const hostPlugins = (await import(hostPluginsPath)) as { pluginActive(id: string): boolean; plugins(): unknown[] };
+    const hostPlugins = (await import(hostPluginsPath)) as { pluginActive(id: string): boolean; plugins(): unknown[]; pluginsLoaded(): boolean };
     const sdk = (await import(sdkPath)) as Readers & { isActive(p: typeof probe): boolean };
+    const { createRoot, createEffect } = createRequire(import.meta.url)('solid-js/dist/solid.cjs') as typeof import('solid-js');
+    const published: number[] = [];
+    const dispose = createRoot((dispose) => {
+      createEffect(() => {
+        if (hostPlugins.pluginsLoaded()) published.push(hostPlugins.plugins().length);
+      });
+      return dispose;
+    });
+    env.firstList.resolve();
     await settle();
+    dispose();
+    expect(published).toEqual([1]);
     expect(env.subscriptions).toBe(1);
     expect(env.fetches).toBe(1);
     expect(hostPlugins.pluginActive(probe.manifest.id)).toBe(true);

@@ -18,11 +18,15 @@ export function directory(
   selfId: string | null = null,
   readerId: string | null = selfId,
   notable: SqlPart | null = directoryMatch(),
+  channelId?: string,
 ): DirectoryGuild[] {
+  const scope = channelId === undefined ? {} : { channelId };
   const guilds = db
     .prepare(`SELECT id, name, icon, hide_in_privacy AS hideInPrivacy FROM guilds LEFT JOIN guild_order o ON o.guild_id = guilds.id
-       WHERE id NOT IN (SELECT id FROM hidden_ids) ORDER BY id != @dms, o.position IS NULL, o.position, name COLLATE NOCASE`)
-    .all({ dms: DM_GUILD_ID }) as {
+       WHERE id NOT IN (SELECT id FROM hidden_ids)
+         ${channelId === undefined ? '' : 'AND id = (SELECT guild_id FROM channels WHERE id = @channelId)'}
+       ORDER BY id != @dms, o.position IS NULL, o.position, name COLLATE NOCASE`)
+    .all({ dms: DM_GUILD_ID, ...scope }) as {
     id: string;
     name: string;
     icon: string | null;
@@ -54,9 +58,10 @@ export function directory(
        --
        LEFT JOIN users peer ON peer.id = COALESCE(c.peer_id, CASE WHEN c.kind = @dm AND c.recipients IS NULL AND @self != '' THEN (SELECT m.author_id FROM messages m
          WHERE m.channel_id = c.id AND m.author_id != @self ORDER BY m.ts DESC LIMIT 1) END)
-       WHERE ${visibleChannelSql('c.id')} AND ${ownPrivateChannelSql('c')} ORDER BY c.position, c.name`,
+       WHERE ${channelId === undefined ? '' : 'c.id = @channelId AND'} ${visibleChannelSql('c.id')} AND ${ownPrivateChannelSql('c')} ORDER BY c.position, c.name`,
     )
     .all({
+      ...scope,
       unseen: unseenSince,
       dm: DM_CHANNEL_TYPE,
       self: selfId ?? '',

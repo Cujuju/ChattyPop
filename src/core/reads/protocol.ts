@@ -6,7 +6,8 @@ export interface ReadConnection { path: string; key: string | null; idleCloseMs?
 export interface ReadFold { table: string; keys: string[]; values: Record<string, 'sum' | 'max' | 'min' | 'latest' | 'earliest'>; orderBy?: string }
 export interface FoldResult { keys: Record<string, unknown>[]; rows: Record<string, unknown>[] }
 export interface ReadCompute { source: string; partition: unknown; data: unknown; fold?: ReadFold }
-export type HostRead = { kind: 'directory'; unseen: number; self: string | null; reader: string | null; notable: { sql: string; params: Record<string, unknown> } | null }
+export interface DirectoryRead { unseen: number; self: string | null; reader: string | null; notable: { sql: string; params: Record<string, unknown> } | null }
+export type HostRead = ({ kind: 'directory' } & DirectoryRead)
   | { kind: 'unjudged'; now: number; limit: number }
   | { kind: 'ownReactions'; limit: number }
   | { kind: 'personProfile'; userId: string }
@@ -16,7 +17,8 @@ export type HostRead = { kind: 'directory'; unseen: number; self: string | null;
   | { kind: 'savedWritableChannels'; accountId: string }
   | { kind: 'syncState'; channelId: string }
   | { kind: 'ruleCatchUp'; since: number; cursor?: CatchUpCursor }
-  | { kind: 'messagePage' | 'messageWindow'; query: MessagePageQuery }
+  | { kind: 'messagePage'; query: MessagePageQuery }
+  | { kind: 'messageWindow'; query: MessagePageQuery; directory?: DirectoryRead }
   | { kind: 'linkPreviews'; ids: number[]; scope?: ArchiveToolScope }
   | { kind: 'messages' | 'payloads' | 'parts'; ids: string[] };
 export interface ReadQuery { sql: string; params: readonly unknown[] | Record<string, unknown>; compute?: ReadCompute; host?: HostRead }

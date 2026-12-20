@@ -180,7 +180,7 @@ function ChannelRow(props: { channel: DirectoryChannel }) {
       class={isThread(c()) ? `${styles.channel} ${styles.thread}` : styles.channel}
       aria-current={isShownChannel(c().id)}
       data-local-only={c().localAiOnly}
-      onClick={(e) => { if (!fold(e)) openChannel(c()); }}
+      onClick={(e) => { if (fold(e)) e.stopPropagation(); else openChannel(c()); }}
       onDblClick={fold}
       onContextMenu={(e) => openContextMenu(e, channelMenu(c()))}
     >

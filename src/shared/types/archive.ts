@@ -385,6 +385,8 @@ export type ReadStateScope = 'merge' | 'replace' | 'reset';
 
 /** An opening page and its live-arrival boundary, from one core call. */
 export interface MessageWindow {
+  /** Selected channel for the first phone frame, when visible to this account. */
+  channel?: DirectoryChannel & { guildName: string };
   items: ArchiveMessage[];
   reachesNewest: boolean;
 }
