@@ -12,6 +12,12 @@ and the versioned asset interface. Builds advertising `emojiCache` use it throug
 reconciliation is a subsequent phase.
 
 ## Decisions
+- **Launch.** The system and the bridge use the same LaunchScreen storyboard, with the host splash mark centered on
+  the default shell backdrop. An isolated main-frame script waits for content in the installed page’s root or a
+  standalone document (welcome, pairing, offline, HTTP error) and a paint opportunity. The desktop build placeholder
+  has an empty root. Script failure or five seconds without content adds Reload without dismissing the mark.
+  Foregrounding a retained bridge leaves its view in place. Pairing snapshots for the share extension are serialized
+  off the main thread and unchanged successful writes are skipped.
 - **Thin shell.** The web view loads the paired desktop's phone page. UI and data stay on the desktop; only a welcome
   page and an offline page are bundled.
 - **The address comes from pairing, not the build (phase C).** The pairing link carries the desktop's origin, and the

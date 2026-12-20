@@ -126,9 +126,9 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
             alert.addAction(UIAlertAction(title: "Pair", style: .default) { [weak self] _ in
                 guard let self else { return }
                 // Revokes the previous PC’s push registration before changing pairings.
-                if let previous = try? SharedPairing.read() { Self.unsubscribe(from: previous) }
+                if let previous = try? SharedPairing.previous() { Self.unsubscribe(from: previous) }
                 do {
-                    try SharedPairing.write(nil)
+                    try SharedPairing.clear()
                 } catch {
                     NSLog("Could not clear companion pairing in the shared Keychain.")
                 }
@@ -276,11 +276,7 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
                 ($0.domain == host || $0.domain == ".\(host)") && $0.path == "/" && $0.isSecure &&
                 ($0.expiresDate.map { $0 > Date() } ?? true)
             }
-            do {
-                try SharedPairing.write(cookie.map { CompanionPairing(origin: origin, token: $0.value) })
-            } catch {
-                NSLog("Could not update companion pairing in the shared Keychain.")
-            }
+            SharedPairing.publish(cookie.map { CompanionPairing(origin: origin, token: $0.value) })
             let candidate = cookie.flatMap { EmojiPairingContext(origin: origin, token: $0.value) }
             let context = candidate?.namespace == self.emojiPairing?.namespace ? self.emojiPairing : candidate
             self.emojiPairing = context
@@ -314,6 +310,7 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         container.backgroundColor = view.backgroundColor
         view = container
         container.addSubview(webView)
+        ShellLaunch().install(over: webView, in: container, retryURL: origin)
         webView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             webView.topAnchor.constraint(equalTo: container.topAnchor),
