@@ -108,13 +108,14 @@ describe('phone settings', () => {
     expect(events).toEqual(Object.entries(PHONE_SEES).map(([key, value]) => ({ type: 'setting-changed', key, value })));
   });
 
-  it('shares one phone request for host settings while preserving individual results and device overrides', async () => {
+  it('shares one phone request for host settings and declared preferences while preserving individual results and device overrides', async () => {
     const path = '../src/plugin-sdk/renderer/shell/phoneApi';
     const { createPhoneRendererApi } = await import(path) as {
       createPhoneRendererApi(transport: { call(c: PhoneCall): Promise<unknown>; listen(): void }): RendererApi;
     };
     const core = { call: vi.fn(async (_method: string, key: string) => {
       if (key === SETTINGS_KEYS.archive) throw new Error('read failed');
+      if (key === 'plugin.digest.settings') return 'preference';
       return key === SETTINGS_KEYS.ai ? 'stored' : undefined;
     }) };
     const hub = new PhoneHub({ core: core as never, discord: () => ({}) as never, main: async () => undefined, media: async () => new Response(), active: () => true });
@@ -122,15 +123,15 @@ describe('phone settings', () => {
     const call = vi.fn((c: PhoneCall) => gateway.call(c.group, c.method, c.params));
     const phone = createPhoneRendererApi({ call, listen() {} });
     const read = phone.core.getSetting;
-    const results = await Promise.allSettled([read(SETTINGS_KEYS.ai), read(SETTINGS_KEYS.archive), read(SETTINGS_KEYS.ai), read(SETTINGS_KEYS.notifications), read(SETTINGS_KEYS.archivePlace)]);
-    expect(results).toEqual(['stored', new Error('Could not read setting archive.'), 'stored', undefined, undefined].map((value) =>
+    const results = await Promise.allSettled([read(SETTINGS_KEYS.ai), read(SETTINGS_KEYS.archive), read(SETTINGS_KEYS.ai), read(SETTINGS_KEYS.notifications), read(SETTINGS_KEYS.archivePlace), read('plugin.digest.settings')]);
+    expect(results).toEqual(['stored', new Error('Could not read setting archive.'), 'stored', undefined, undefined, 'preference'].map((value) =>
       value instanceof Error ? { status: 'rejected', reason: value } : { status: 'fulfilled', value }));
-    expect(call).toHaveBeenCalledExactlyOnceWith({ group: 'core', method: PHONE_SETTINGS_READ, params: [SETTINGS_KEYS.ai, SETTINGS_KEYS.archive, SETTINGS_KEYS.notifications] });
-    for (const key of [...PHONE_LOOK_KEYS, SETTINGS_KEYS.chatDevice, 'plugin.digest.settings']) {
+    expect(call).toHaveBeenCalledExactlyOnceWith({ group: 'core', method: PHONE_SETTINGS_READ, params: [SETTINGS_KEYS.ai, SETTINGS_KEYS.archive, SETTINGS_KEYS.notifications, 'plugin.digest.settings'] });
+    for (const key of [...PHONE_LOOK_KEYS, SETTINGS_KEYS.chatDevice]) {
       await read(key);
       expect(call).toHaveBeenLastCalledWith({ group: 'core', method: 'getSetting', params: [key] });
     }
-    for (const key of [...PHONE_LOOK_KEYS, SETTINGS_KEYS.chatDevice, SETTINGS_KEYS.archivePlace, SETTINGS_KEYS.ai, null]) {
+    for (const key of [...PHONE_LOOK_KEYS, SETTINGS_KEYS.chatDevice, SETTINGS_KEYS.archivePlace, 'plugin.unknown.settings', SETTINGS_KEYS.ai, null]) {
       await expect(gateway.call('core', PHONE_SETTINGS_READ, [SETTINGS_KEYS.ai, key])).rejects.toThrow(PhoneCallRefused);
     }
     call.mockClear();

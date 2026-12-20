@@ -325,7 +325,10 @@ export function pagesPlugin(rendererRoot: string, source: PluginSource): Plugin 
     load(id) {
       if (id.replaceAll(sep, '/') === shellId) return SHELL_HTML;
       const dir = pageOf(id);
-      return dir ? withBootstrap(readFileSync(join(dir, basename(PAGE_HTML)), 'utf8')) : undefined;
+      if (!dir) return;
+      const file = join(dir, basename(PAGE_HTML));
+      this.addWatchFile(file);
+      return withBootstrap(readFileSync(file, 'utf8'));
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

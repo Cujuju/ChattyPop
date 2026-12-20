@@ -1,5 +1,21 @@
 import { createHash } from 'node:crypto';
 
+/** MIME types of what the renderer build emits. */
+export const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
+};
+
 /** Mutable entry points always contact the host; versioned assets stay private to this browser. */
 export const REVALIDATE_ASSET = 'private, no-cache';
 export const IMMUTABLE_ASSET = 'private, max-age=31536000, immutable';

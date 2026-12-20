@@ -170,9 +170,9 @@ export const PHONE_HOST_SETTINGS: Readonly<Record<string, PhoneSettingShare>> = 
   [SETTINGS_KEYS.discordChat]: 'view',
 };
 
-/** Only shared host values with no per-device override can bypass the transport's individual setting handler. */
+/** Only declared shared settings with no per-device override can bypass the transport's individual setting handler. */
 export const phoneBatchSetting = (key: string): boolean =>
-  Object.hasOwn(PHONE_HOST_SETTINGS, key) && !PHONE_LOOK_KEYS.some((look) => look === key);
+  phoneShare(key) !== undefined && !PHONE_LOOK_KEYS.some((look) => look === key);
 
 export const PHONE_SETTINGS_READ = 'phoneSettings';
 export type PhoneSettingResult = { value: unknown } | { failed: true };
