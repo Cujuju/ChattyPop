@@ -27,7 +27,7 @@ const desktop = new EventTarget();
 vi.stubGlobal('window', desktop);
 afterAll(() => vi.unstubAllGlobals());
 const archivePath = '../src/renderer/src/state/archive';
-const { archiveState, openArchive, openArchiveAt, atNewest, preparePhoneArchive, openRestoredArchive, archiveChannelId } = await import(archivePath);
+const { archiveState, loadOlder, openArchive, openArchiveAt, atNewest, preparePhoneArchive, openRestoredArchive, archiveChannelId } = await import(archivePath);
 const CHANNEL = '200000000000000001';
 const FIRST = '1420000000000000000';
 const SECOND = '1420000000000000001';
@@ -92,11 +92,37 @@ describe('archive arrival and restore latency', () => {
     const restored = preparePhoneArchive(() => openArchiveAt({ channelId: remembered, messageId: FIRST, bottom: 0 }));
     expect(archiveChannelId()).toBe(remembered);
     expect(env.window).not.toHaveBeenCalled();
-    openRestoredArchive([]);
-    openRestoredArchive([]);
+    openRestoredArchive([], 1);
+    openRestoredArchive([], 1);
     await restored;
     expect(env.window.mock.calls).toEqual([[{ channelId: remembered, around: FIRST, limit: 100 }]]);
     expect(archiveState.items[0]?.channelId).toBe(remembered);
+  });
+
+  it('pages from a full phone viewport with the normal cursor and page size', async () => {
+    env.window.mockResolvedValueOnce({ items: [row(SECOND)], reachesNewest: true });
+    const restored = preparePhoneArchive(() => openArchive(CHANNEL));
+    openRestoredArchive([], 1);
+    await restored;
+    expect(env.window.mock.calls).toEqual([[{ channelId: CHANNEL, limit: 1 }]]);
+    expect(archiveState.reachedStart).toBe(false);
+    expect(archiveState.viewportWindow).toBe(true);
+    env.page.mockResolvedValueOnce([row(FIRST)]);
+    await loadOlder();
+    expect(env.page.mock.calls).toEqual([[{ channelId: CHANNEL, limit: 100, before: SECOND }]]);
+    expect(archiveState.items.map((m: ArchiveMessage) => m.id)).toEqual([FIRST, SECOND]);
+    expect(archiveState.reachedStart).toBe(true);
+    await openArchive(CHANNEL);
+    expect(env.window).toHaveBeenLastCalledWith({ channelId: CHANNEL, limit: 100 });
+    expect(archiveState.viewportWindow).toBe(false);
+  });
+
+  it('caps a tall phone viewport and stops at a short page', async () => {
+    const restored = preparePhoneArchive(() => openArchive(CHANNEL));
+    openRestoredArchive([], 101);
+    await restored;
+    expect(env.window.mock.calls).toEqual([[{ channelId: CHANNEL, limit: 100 }]]);
+    expect(archiveState.reachedStart).toBe(true);
   });
 
   it('keeps the replacement for an opted-out channel deferred until the view opens', async () => {

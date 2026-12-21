@@ -50,7 +50,7 @@ void Promise.all([lastArchiveChannelLoaded, lastArchivePlaceLoaded]).then(() => 
 
 /** The companion selects a channel during page setup, even when another section owns the screen. */
 let preparingPhone = false;
-let pendingRestore: ((show: boolean) => void) | undefined;
+let pendingRestore: ((show: boolean, limit?: number) => void) | undefined;
 
 export function preparePhoneArchive<T>(render: () => T): T {
   preparingPhone = true;
@@ -62,11 +62,11 @@ export function preparePhoneArchive<T>(render: () => T): T {
 }
 
 /** Nothing open yet: opens the last channel the Archive showed if `listed` holds it (where the owner last looked), else the first listed. Waits for the stored ones to load. */
-export function openRestoredArchive(listed: readonly { id: string }[]): void {
+export function openRestoredArchive(listed: readonly { id: string }[], initialRows?: number): void {
   if (pendingRestore) {
     const restore = pendingRestore;
     pendingRestore = undefined;
-    restore(true);
+    restore(true, initialRows);
   }
   if (archiveChannelId() || !lastArchiveChannelReady()) return;
   const last = lastArchiveChannel();
@@ -91,7 +91,10 @@ const list = createPagedList<ArchiveMessage>(
   (oldest) => query({ channelId: oldest.channelId, limit: PAGE_SIZE, before: oldest.id }),
   (newest) => query({ channelId: newest.channelId, limit: PAGE_SIZE, after: newest.id }),
 );
+const [viewportWindow, setViewportWindow] = createSignal(false);
 export const archiveState = {
+  /** Only an unanchored phone restore can request less than a full page. */
+  get viewportWindow() { return viewportWindow(); },
   get items() {
     const base = atNewest() ? sentRows.merge(archiveChannelId(), list.state.items) : list.state.items;
     return optimisticRows.apply(base);
@@ -112,17 +115,18 @@ export const [atNewest, setAtNewest] = createSignal(true);
 const windowReads = new Map<string, Promise<boolean>>();
 
 /** Loads `channelId`'s newest page, or the page around `around`; resolves false when a later load superseded it. */
-async function loadWindow(channelId: string, around: string | null): Promise<boolean> {
+async function loadWindow(channelId: string, around: string | null, limit = PAGE_SIZE): Promise<boolean> {
+  setViewportWindow(limit < PAGE_SIZE);
   const includeChannel = phoneDirectory.beginWindow();
   let channel: MessageWindow['channel'];
   let loaded = false;
   let reachesNewest = true;
   const seq = optimisticRows.startRead();
   const read = list.reload(async () => {
-    const page = await api.core.messageWindow({ channelId, limit: PAGE_SIZE, ...(includeChannel && { includeChannel }), ...(around ? { around } : {}) });
+    const page = await api.core.messageWindow({ channelId, limit, ...(includeChannel && { includeChannel }), ...(around ? { around } : {}) });
     if (page.channel?.id === channelId) channel = page.channel;
     reachesNewest = page.reachesNewest;
-    return { items: page.items, reachedStart: !around && page.items.length < PAGE_SIZE };
+    return { items: page.items, reachedStart: !around && page.items.length < limit };
   });
   windowReads.set(channelId, read);
   try {
@@ -176,12 +180,16 @@ function requestOpen(channelId: string, around: string | null, jump: boolean): P
   // A jump must load immediately: its completion selects the Archive pane.
   if (!defer) return open(channelId, around);
   return new Promise<void>((resolve) => {
-    pendingRestore = (show) => resolve(show && archiveChannelId() === channelId ? open(channelId, around) : undefined);
+    pendingRestore = (show, initialRows) => {
+      // Anchored windows need rows on both sides of the saved position.
+      const limit = !around && initialRows ? Math.min(initialRows, PAGE_SIZE) : PAGE_SIZE;
+      resolve(show && archiveChannelId() === channelId ? open(channelId, around, limit) : undefined);
+    };
     setArchiveChannelId(channelId);
   });
 }
 
-async function open(channelId: string, around: string | null): Promise<void> {
+async function open(channelId: string, around: string | null, limit = PAGE_SIZE): Promise<void> {
   retryOpen = undefined;
   const startedOn = connection;
   setArchiveChannelId(channelId);
@@ -193,14 +201,14 @@ async function open(channelId: string, around: string | null): Promise<void> {
   performance.mark('cp:restore:start', { detail });
   setArchiveOpening(true);
   try {
-    if (await loadWindow(channelId, around)) setArchiveLoads((n) => n + 1);
+    if (await loadWindow(channelId, around, limit)) setArchiveLoads((n) => n + 1);
   } catch (error) {
     if (ticket !== opens || archiveChannelId() !== channelId) return;
     // A failed switch must never leave another channel's rows and paging cursor under this selection.
     if (list.state.items[0]?.channelId !== channelId) list.reset();
     if (!inCompanion || !(error instanceof DesktopUnreachableError)) throw error;
     retryOpen = () => {
-      if (ticket === opens && archiveChannelId() === channelId) void open(channelId, around).catch(reportFailure);
+      if (ticket === opens && archiveChannelId() === channelId) void open(channelId, around, limit).catch(reportFailure);
     };
     if (connection !== startedOn) retryOpen();
   } finally {

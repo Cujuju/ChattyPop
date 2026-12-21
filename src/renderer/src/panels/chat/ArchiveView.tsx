@@ -69,7 +69,7 @@ export function ArchiveView() {
     rows,
     estimatePx: (r) => (r.kind === 'day' ? ESTIMATED_DAY_PX : r.grouped ? ESTIMATED_GROUPED_PX : ESTIMATED_ROW_PX),
     olderThresholdRows: LOAD_OLDER_THRESHOLD_ROWS,
-    loadOlder,
+    loadOlder: pageOlder,
     following: () => log.following(),
     hasOlder: () => !archiveState.reachedStart,
     // After a jump, the window may stop short of the newest message: page newer ones in toward it.
@@ -79,6 +79,15 @@ export function ArchiveView() {
     // The footer lies over the log's bottom: the log ends above it, its own top padding clearing the newest row.
     endPadPx: footer.height,
   });
+
+  // The log prefetches two screens. Wait for upward scrolling unless the first window leaves the viewport short.
+  async function pageOlder(): Promise<void> {
+    if (archiveState.viewportWindow && scroller && vlog.log.distanceFromBottom() <= AT_NEWEST_SLOP_PX) {
+      const first = archiveState.items[0];
+      if (first && (vlog.log.bottomOf(first.id) ?? 0) >= scroller.clientHeight) return;
+    }
+    await loadOlder();
+  }
 
   const channels = () => archivedChannels({ threads: true });
   const current = createMemo(() => archivedChannelById(archiveChannelId() ?? ''));
@@ -120,8 +129,9 @@ export function ArchiveView() {
     else toggleSelected(message);
   };
 
-  // Nothing selected yet: reopen the last channel shown, else the first archived one.
-  createEffect(() => openRestoredArchive(channels()));
+  // Budget one screen of short grouped messages plus the older-page threshold.
+  const initialRows = inCompanion ? Math.ceil(window.innerHeight / ESTIMATED_GROUPED_PX) + LOAD_OLDER_THRESHOLD_ROWS : undefined;
+  createEffect(() => openRestoredArchive(channels(), initialRows));
   const [preloadReady, setPreloadReady] = createSignal(!inCompanion);
   const preloadGuild = () => preloadReady() ? current()?.guildId : undefined;
   preloadExpressions(preloadGuild);
