@@ -1,8 +1,9 @@
 // The archive's media size (archive status): a file removed between listing and measuring is skipped, and a failed
 // scan is never remembered, so the next request walks again.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MS_PER_HOUR, MS_PER_MIN } from '@shared/units';
 import { tempDir } from './helpers';
 
 const fs = vi.hoisted(() => ({ statFailures: [] as NodeJS.ErrnoException[], statCalls: 0 }));
@@ -11,10 +12,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return {
     ...real,
     stat: async (...args: Parameters<typeof real.stat>) => {
+      const found = await real.stat(...args);
+      if (found.isDirectory()) return found; // files only: a folder's own time is read too
       fs.statCalls++;
       const failure = fs.statFailures.shift();
       if (failure) throw failure;
-      return real.stat(...args);
+      return found;
     },
   };
 });
@@ -34,6 +37,7 @@ function media(): string {
 afterEach(() => {
   fs.statFailures.length = 0;
   fs.statCalls = 0;
+  vi.useRealTimers();
 });
 
 describe('media folder size', () => {
@@ -49,5 +53,52 @@ describe('media folder size', () => {
     const before = fs.statCalls;
     await expect(size.get()).resolves.toBe(2 * FILE_BYTES);
     expect(fs.statCalls).toBeGreaterThan(before);
+  });
+
+  /** Each `read` is past the walk's own short cache, and long after the fixture's files were written. */
+  const reader = (dir: string) => {
+    let now = Date.now() + MS_PER_HOUR;
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    const size = new DirSize(dir);
+    return async (after = MS_PER_MIN): Promise<{ bytes: number; files: number }> => {
+      vi.setSystemTime((now += after));
+      fs.statCalls = 0;
+      const bytes = await size.get();
+      return { bytes, files: fs.statCalls };
+    };
+  };
+
+  it('reads the files of a changed folder only: added, removed and replaced ones', async () => {
+    const dir = media();
+    const read = reader(dir);
+    expect(await read()).toEqual({ bytes: 2 * FILE_BYTES, files: 2 });
+    expect(await read()).toEqual({ bytes: 2 * FILE_BYTES, files: 0 });
+
+    writeFileSync(join(dir, 'shard', 'added.bin'), Buffer.alloc(FILE_BYTES));
+    expect(await read()).toEqual({ bytes: 3 * FILE_BYTES, files: 2 });
+    writeFileSync(join(dir, 'other.partial'), Buffer.alloc(3 * FILE_BYTES));
+    renameSync(join(dir, 'other.partial'), join(dir, 'other.bin'));
+    expect(await read()).toEqual({ bytes: 5 * FILE_BYTES, files: 1 });
+    rmSync(join(dir, 'shard'), { recursive: true });
+    expect(await read()).toEqual({ bytes: 3 * FILE_BYTES, files: 1 });
+    expect(await read()).toEqual({ bytes: 3 * FILE_BYTES, files: 0 });
+  });
+
+  it('follows a file that is still being written, though its folder keeps its time', async () => {
+    const dir = media();
+    const read = reader(dir);
+    const written = new Date(Date.now() + MS_PER_MIN); // the moment of the first read
+    utimesSync(join(dir, 'other.bin'), written, written);
+    expect(await read()).toMatchObject({ bytes: 2 * FILE_BYTES });
+    appendFileSync(join(dir, 'other.bin'), Buffer.alloc(FILE_BYTES));
+    expect(await read()).toMatchObject({ bytes: 3 * FILE_BYTES });
+  });
+
+  it('reads every file again after an hour, for disks that never move a folder\'s time', async () => {
+    const dir = media();
+    const read = reader(dir);
+    await read();
+    appendFileSync(join(dir, 'other.bin'), Buffer.alloc(FILE_BYTES));
+    expect(await read(MS_PER_HOUR)).toEqual({ bytes: 3 * FILE_BYTES, files: 2 });
   });
 });
