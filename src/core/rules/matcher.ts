@@ -99,9 +99,10 @@ export class RuleMatcher {
     const req = m.content || m.linked ? this.request(eventId, m, askJev ? ask : [], ctx, null, askJev) : null;
     if (req) this.asking(m, req);
     const settle = () => { this.answered(m, req); this.engine.kinds.settle({ eventId, m, answers: null }); };
+    // An open judgment took the message whatever its age (rejudge), so the edit replacing its text is too.
     const asked =
       req !== null &&
-      this.judge.judge(req.jev, m, req.questions, (a) => { this.answered(m, req); this.apply(m, a, req, liveAt); }, settle, req.certain, req.fresh);
+      this.judge.judge(req.jev, m, req.questions, (a) => { this.answered(m, req); this.apply(m, a, req, liveAt); }, settle, req.certain, req.fresh, ctx.undecided !== undefined);
     if (!asked) settle();
   }
 

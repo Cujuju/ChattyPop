@@ -58,9 +58,9 @@ export interface BatchResult {
 export class MessageJudge {
   constructor(private readonly db: PluginDb, private readonly source: 'rule' | 'archive' = 'rule') {}
 
-  /** Fire-and-forget judgment with text-certain answers. Returns false if nothing settles; otherwise invokes exactly one fresh-answer or failure callback. */
-  judge(jev: DecisionProvider, m: TextMessage, questions: Record<string, Question>, onAnswers: (a: Answers) => void, onFailed: () => void, certain: Answers = {}, fresh: Fresh = ALWAYS_FRESH): boolean {
-    if ((!m.content && !m.linked) || m.ts < Date.now() - MEANING_LOOKBACK_MS) return false;
+  /** Fire-and-forget judgment with text-certain answers. Returns false if nothing settles, as for a message past MEANING_LOOKBACK_MS unless `anyAge`; otherwise invokes exactly one fresh-answer or failure callback. */
+  judge(jev: DecisionProvider, m: TextMessage, questions: Record<string, Question>, onAnswers: (a: Answers) => void, onFailed: () => void, certain: Answers = {}, fresh: Fresh = ALWAYS_FRESH, anyAge = false): boolean {
+    if ((!m.content && !m.linked) || (!anyAge && m.ts < Date.now() - MEANING_LOOKBACK_MS)) return false;
     // Every message-level Jev call passes here: a local-AI-only channel's text never goes to Jev (OpenRouter).
     const asked = isLocalOnly(this.db, m.channelId) ? {} : questions;
     if (!Object.keys(asked).length && !Object.keys(certain).length) return false;

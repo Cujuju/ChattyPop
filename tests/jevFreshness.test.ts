@@ -1,6 +1,7 @@
 // A Jev answer belongs to the question it answered: one that changed or went away meanwhile is neither stored nor acted on.
 import { describe, expect, it } from 'vitest';
 import type { RawMessage } from '@shared/discord';
+import { MS_PER_DAY } from '@shared/units';
 import type { DecisionRequest, DecisionResult, Question } from '../src/core/ai/decisions';
 import { ARRIVAL, type Arrival } from '../src/core/arrival';
 import type { Db } from '../src/core/db';
@@ -8,7 +9,7 @@ import { storeDerivedText } from '../src/core/derivedText';
 import { registerMessageQuestion } from '../src/core/jev/messageQuestions';
 import { addedTextArrival, textMessage } from '../src/core/queries/messageText';
 import type { FakeJev } from './fakeJev';
-import { settleAsync } from './helpers';
+import { rawMessage, settleAsync } from './helpers';
 import { probeRule, ruleHarness, runsOf, type Harness } from './ruleHarness';
 
 /** Holds Jev's requests while `holding`; `release` answers the held ones in the order they were asked. */
@@ -162,6 +163,22 @@ describe('a rule that skips edited messages', () => {
     for (const i of [3, 4]) await hold.release(i);
     expect(runsOf(h, id).map(([message]) => message)).toEqual(expect.arrayContaining([both.id, plain.id]));
     expect(runsOf(h, polls)).toHaveLength(1);
+  });
+
+  it('judges an edit made while a run on past messages asks about one older than live judging takes', async () => {
+    const { h, id, hold } = setup();
+    const m = rawMessage('c1', Date.now() - 2 * MS_PER_DAY, 'GB opens firday');
+    h.archive.ingestMessages([m], ARRIVAL.sync);
+    expect(hold.held).toHaveLength(0);
+    const run = h.matcher.rejudge([textMessage(h.db, m.id)!], new Set([`rule:${id}`]));
+    edit(h, m, 'GB opens friday');
+    expect(hold.held).toHaveLength(2);
+    await hold.release(0);
+    await hold.release(1);
+    await run;
+    expect(judgments(h.db, m.id)).toEqual([{ subject: `rule:${id}`, value: 0.99 }]);
+    edit(h, m, 'GB opens friday!');
+    expect(hold.held).toHaveLength(2);
   });
 
   it('asks nothing about an edit made after its answer', async () => {
