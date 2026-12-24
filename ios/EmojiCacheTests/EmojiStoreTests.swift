@@ -29,6 +29,70 @@ final class EmojiStoreTests: XCTestCase {
         XCTAssertEqual(excluded, true)
     }
 
+    func testStoringImagesLeavesTheIndexToTheNextFlush() async throws {
+        let root = temporaryRoot(), context = pairing(), index = root.appendingPathComponent("index.json")
+        let store = ShellEmojiStore(root: root)
+        try await store.recover()
+        await store.activate(namespace: context.namespace, generation: context.generation)
+        let before = try Data(contentsOf: index)
+        for number in 1...3 { try await stored(store, emojiKey(number), emojiAsset(), context) }
+        XCTAssertEqual(try Data(contentsOf: index), before)
+        // The app ended before a flush: the next start still has every image.
+        let restarted = ShellEmojiStore(root: root)
+        try await restarted.recover()
+        for number in 1...3 {
+            let read = try await restarted.read(emojiKey(number), namespace: context.namespace)
+            XCTAssertEqual(read?.data, emojiAsset().data)
+        }
+        try await store.flush()
+        XCTAssertGreaterThan(try Data(contentsOf: index).count, before.count)
+    }
+
+    func testFlushedIndexFitsTheSpaceReservedForIt() async throws {
+        let clock = TestClock(), context = pairing(), root = temporaryRoot()
+        var policy = EmojiCachePolicy(); policy.diskBytesMax = 40_000
+        let store = ShellEmojiStore(root: root, policy: policy, clock: { clock.now() })
+        try await store.recover()
+        await store.activate(namespace: context.namespace, generation: context.generation)
+        // The longest id, so each entry is as large as it gets for its size.
+        for number in 0..<100 {
+            clock.advance()
+            let key = EmojiAssetKey(id: String(repeating: "9", count: 18) + String(100 + number), representation: .webp)!
+            try await stored(store, key, emojiAsset(), context)
+        }
+        let kept = await store.stats()
+        XCTAssertGreaterThan(kept.sizeEvictions, 0)
+        try await store.flush()
+        let flushed = await store.stats()
+        XCTAssertEqual(flushed.entries, kept.entries)
+        XCTAssertLessThanOrEqual(flushed.totalStorageBytes, policy.diskBytesMax)
+    }
+
+    func testLargeImagesReplacingManySmallOnesCountTheOldIndex() async throws {
+        let clock = TestClock(), context = pairing(), root = temporaryRoot()
+        var policy = EmojiCachePolicy(); policy.diskBytesMax = 100_000
+        let store = ShellEmojiStore(root: root, policy: policy, clock: { clock.now() })
+        try await store.recover()
+        await store.activate(namespace: context.namespace, generation: context.generation)
+        for number in 1...130 {
+            clock.advance()
+            try await stored(store, emojiKey(number), emojiAsset(), context)
+        }
+        try await store.flush()
+        for number in 201...220 {
+            clock.advance()
+            try await stored(store, emojiKey(number), emojiAsset(bytes: 6_000), context)
+            let stats = await store.stats()
+            XCTAssertLessThanOrEqual(stats.totalStorageBytes, policy.diskBytesMax)
+        }
+        // The app ended before a flush: everything stored fits, so the next start evicts nothing.
+        let kept = await store.stats()
+        let restarted = ShellEmojiStore(root: root, policy: policy, clock: { clock.now() })
+        try await restarted.recover()
+        let recovered = await restarted.stats()
+        XCTAssertEqual(recovered.entries, kept.entries)
+    }
+
     func testLostIndexRecoversValidOrphansAndDropsInterruptedWrites() async throws {
         let root = temporaryRoot(), context = pairing()
         let directory = root.appendingPathComponent(context.namespace)
@@ -54,6 +118,7 @@ final class EmojiStoreTests: XCTestCase {
         await original.activate(namespace: context.namespace, generation: context.generation)
         try await stored(original, emojiKey(1), emojiAsset(), context)
         try await stored(original, emojiKey(2), emojiAsset(), context)
+        try await original.flush()
         var corrupted = emojiAsset().data
         corrupted[20] = 99
         try corrupted.write(to: root.appendingPathComponent("\(context.namespace)/\(emojiKey(1).filename)"))
