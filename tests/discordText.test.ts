@@ -36,6 +36,22 @@ describe('Discord text in snippets', () => {
     expect(snippet(`${EMOJI} tail`, null, 5)).toBe(`${EMOJI}…`);
   });
 
+  describe('with emoji', () => {
+    const text = `great 😂 game 🔥🔥 tonight ${EMOJI} 🎉 nine `.repeat(3);
+    // Half an emoji can't be encoded, so it comes back from UTF-8 as a replacement character.
+    const whole = (s: string): boolean => Buffer.from(s).toString() === s;
+
+    it('keeps the one at the end whole, wherever the cut lands', () => {
+      for (let max = 0; max <= text.length; max++) expect(whole(snippet(text, null, max)), `cut at ${max}`).toBe(true);
+      expect(cutOutsideTokens('a😂b', 2, true)).toBe('a😂'.length);
+    });
+
+    it('keeps the one at the start whole, wherever the match lands', () => {
+      for (let i = 0; i <= text.length; i++) expect(whole(snippet(`${text}${'x'.repeat(i)}target`, /target/)), `match ${i} past the text`).toBe(true);
+      expect(cutOutsideTokens('a😂b', 2, false)).toBe('a'.length);
+    });
+  });
+
   it('keeps masked links and bare URLs whole, so their markdown still renders', () => {
     const link = '[FxTwitter](https://fxtwitter.com/i/status/2111588056188797000)';
     const url = 'https://x.com/someone/status/2111588056188797000?s=46';

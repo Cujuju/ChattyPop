@@ -21,10 +21,10 @@ export function plainDiscordText(text: string, names: MentionNames = {}): string
   });
 }
 
-/** What a snippet cut must not split: a Discord token, a masked link `[text](url)` or a bare URL. */
-const WHOLE_SPAN = new RegExp(`${DISCORD_TOKEN.source}|\\[[^\\]\\n]*\\]\\(<?https?://[^\\s)]+>?\\)|https?://[^\\s<]+`, 'g');
+/** What a snippet cut must not split: a Discord token, a masked link `[text](url)`, a bare URL, or an emoji's surrogate pair. */
+const WHOLE_SPAN = new RegExp(`${DISCORD_TOKEN.source}|\\[[^\\]\\n]*\\]\\(<?https?://[^\\s)]+>?\\)|https?://[^\\s<]+|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]`, 'g');
 
-/** Moves snippet cuts to span starts or, with past, span ends, preserving whole renderable tokens, links and URLs. */
+/** Moves snippet cuts to span starts or, with past, span ends, preserving whole renderable tokens, links, URLs and emoji. */
 export function cutOutsideTokens(text: string, i: number, past: boolean): number {
   for (const m of text.matchAll(WHOLE_SPAN)) {
     const start = m.index;
