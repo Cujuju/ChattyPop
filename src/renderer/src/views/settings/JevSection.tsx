@@ -106,11 +106,6 @@ function JevFeatures() {
       </>
     ),
   };
-  const bodies = new Map<JevFeature, () => JSX.Element>();
-  const body = (f: JevFeature) => {
-    if (!bodies.has(f)) bodies.set(f, () => <FeatureBody feature={f} control={switchFor(f, `jev-${f}`)} />);
-    return bodies.get(f)!;
-  };
 
   return (
     <SectionsPage
@@ -126,7 +121,7 @@ function JevFeatures() {
           group: featureInfo(f).group,
           muted: () => !jevFeatureOn(aiSettings().jev, f),
           aside: () => switchFor(f),
-          body: body(f),
+          body: () => <FeatureBody feature={f} control={switchFor(f, `jev-${f}`)} />,
         })),
       ]}
     />
