@@ -274,7 +274,9 @@ export function createPagedList<T extends { id: string | number }>(
 
   const reset = (): void => {
     controller.abort();
-    controller = new AbortController();
+    if (untrack(shown)) controller = new AbortController(); // hidden: being shown opens one, and runs a reload asked for since
+    stale = false;
+    lastReload = undefined;
     generation++;
     reloading = olderBusy = newerBusy = false;
     setState({ items: [], loading: false, reachedStart: false });
