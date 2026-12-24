@@ -36,8 +36,9 @@ export interface UploadedFile {
 }
 
 export interface OutgoingMessage {
-  /** As the owner typed it (typedContent). */
   content: string;
+  /** Discord's message flags; none when absent. */
+  flags?: number;
   allowedMentions: AllowedMentions;
   /** Makes it a Discord reply to this message. */
   replyTo?: { channelId: string; messageId: string } | null;
@@ -68,10 +69,11 @@ export interface SentMessage {
 /** Posts one message and resolves with its id and its attachments' ids. Its nonce is enforced, so a retried POST can't post twice. */
 export async function sendMessage(api: DiscordWriter, channelId: string, m: OutgoingMessage): Promise<SentMessage> {
   const posted = await api.post<RawMessage & { attachments?: { id: string }[] }>(`channels/${channelId}/messages`, {
-    ...typedContent(m.content),
+    content: m.content,
     nonce: m.nonce ?? newNonce(),
     enforce_nonce: true,
     tts: false,
+    flags: m.flags ?? 0,
     allowed_mentions: m.allowedMentions,
     ...(m.attachments?.length ? { attachments: m.attachments } : {}),
     ...(m.stickerIds?.length ? { sticker_ids: m.stickerIds } : {}),
@@ -178,7 +180,7 @@ export async function sendOwnerMessage(api: DiscordWriter, v: unknown, held?: Up
   // Ids are each file's index in the message.
   const attachments = [...uploaded, ...small.map((f, i) => ({ ...f, id: String(uploaded.length + i) }))];
   const sent = await sendMessage(api, m.channelId, {
-    content: m.text,
+    ...typedContent(m.text),
     allowedMentions: typedMentions(m.replyTo?.ping ?? false),
     replyTo: m.replyTo ? { channelId: m.channelId, messageId: m.replyTo.messageId } : null,
     attachments,
@@ -289,7 +291,8 @@ export async function createThread(api: DiscordWriter, v: unknown): Promise<void
   if (t.message.length > DISCORD_TEXT_MAX) throw new Error(`Discord allows ${DISCORD_TEXT_MAX} characters.`);
   const type = t.private === true ? PRIVATE_THREAD_TYPE : PUBLIC_THREAD_TYPE;
   const thread = await api.postOnce<{ id: string }>(`channels/${channelId}/threads`, { name, type });
-  if (typedContent(t.message).content.trim()) await sendMessage(api, thread.id, { content: t.message, allowedMentions: typedMentions(false) });
+  const first = typedContent(t.message);
+  if (first.content.trim()) await sendMessage(api, thread.id, { ...first, allowedMentions: typedMentions(false) });
 }
 
 /** Sends a direct message (Discord's /msg): the DM with that person through the DM service (`dmWith`, dms.ts), then the post. */
@@ -297,7 +300,8 @@ export async function sendDirect(api: DiscordWriter, dmWith: (userId: string) =>
   const d = v as Partial<DirectMessage> | null;
   if (!d || typeof d.message !== 'string') throw new Error('Not a message to send.');
   const userId = snowflakeArg(d.userId, 'user');
-  if (!typedContent(d.message).content.trim()) throw new Error('Write a message first.');
+  const typed = typedContent(d.message);
+  if (!typed.content.trim()) throw new Error('Write a message first.');
   if (d.message.length > DISCORD_TEXT_MAX) throw new Error(`Discord allows ${DISCORD_TEXT_MAX} characters.`);
-  return sendMessage(api, await dmWith(userId), { content: d.message, allowedMentions: typedMentions(false) });
+  return sendMessage(api, await dmWith(userId), { ...typed, allowedMentions: typedMentions(false) });
 }

@@ -7,7 +7,7 @@ import type { CustomEmoji, GuildEmoji } from '@shared/emoji';
 import type { DiscordApi } from '../src/main/discord/api';
 import type { GatewayDispatch, GatewayTap } from '../src/main/discord/gatewayTap';
 import { fetchReactors } from '../src/main/discord/profiles';
-import { deleteOwnerMessage, editOwnerMessage, forwardAsOwner, reactAsOwner, sendOwnerMessage } from '../src/main/discord/send';
+import { deleteOwnerMessage, editOwnerMessage, forwardAsOwner, reactAsOwner, sendMessage, sendOwnerMessage } from '../src/main/discord/send';
 import { GuildStickerIndex } from '../src/main/discord/stickers';
 import { ownEmoji, ownReactions } from '../src/core/queries/ownEmoji';
 import { ARRIVAL } from '../src/core/arrival';
@@ -103,6 +103,12 @@ describe('owner messages from the composer', () => {
     await sendOwnerMessage(api, message({ text: '@silent see you tomorrow' }));
     await sendOwnerMessage(api, message({ text: 'not @silent' }));
     expect(posts.map(([, body]) => [body['content'], body['flags']])).toEqual([['see you tomorrow', SUPPRESS_NOTIFICATIONS], ['not @silent', 0]]);
+  });
+
+  it('posts text a plugin sends as it is', async () => {
+    const { api, posts } = fakeApi();
+    await sendMessage(api, CHANNEL, { content: '@silent someone else wrote this', allowedMentions: { parse: [], replied_user: false } });
+    expect(posts[0]![1]).toMatchObject({ content: '@silent someone else wrote this', flags: 0 });
   });
 
   it('refuses @silent with nothing after it, unless something else is sent with it', async () => {
