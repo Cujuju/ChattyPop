@@ -105,7 +105,20 @@ async function readCached(dir: string, key: string): Promise<Media | null> {
   return existsSync(file) && existsSync(`${file}.type`) ? { bytes: await readFile(file), type: await readFile(`${file}.type`, 'utf8') } : null;
 }
 
-async function fetchCached(dir: string, key: string, ses: Session, fetchUrl: string): Promise<Media | { status: number }> {
+/** Fetches in progress by file: a second request waits on the first, so no reader sees the file rewritten. */
+const inFlight = new Map<string, Promise<Media | { status: number }>>();
+
+function fetchCached(dir: string, key: string, ses: Session, fetchUrl: string): Promise<Media | { status: number }> {
+  const file = cacheFile(dir, key);
+  let run = inFlight.get(file);
+  if (!run) {
+    run = readOrFetch(dir, key, ses, fetchUrl).finally(() => inFlight.delete(file));
+    inFlight.set(file, run);
+  }
+  return run;
+}
+
+async function readOrFetch(dir: string, key: string, ses: Session, fetchUrl: string): Promise<Media | { status: number }> {
   const file = cacheFile(dir, key);
   const kept = await readCached(dir, key);
   if (kept) return kept;

@@ -26,12 +26,17 @@ const ATTACHMENT_FILE = /^([0-9a-f]{64})\.([a-z0-9]{1,8})$/;
 const EMOJI_FILE = new RegExp(String.raw`^(${SNOWFLAKE_DIGITS})\.(gif|webp)$`);
 const LOTTIE_FILE = new RegExp(String.raw`^(${SNOWFLAKE_DIGITS})\.json$`);
 /**
- * An image named by its owner and hash (avatars, icons, badges, decorations) or an emoji's id: a new picture gets a new
- * address, so the phone's browser keeps it rather than asking again for each row it shows. Private: only that browser.
+ * Media whose address names its content (a hash, an emoji's id, the source address it is stored under for good): new content
+ * gets a new address, so the phone's browser keeps it rather than asking again. Private: only that browser.
  */
 /** A year: the longest max-age HTTP caches are expected to honour. */
 const KEPT_FOR_S = (365 * MS_PER_DAY) / MS_PER_S;
 const KEPT = { 'cache-control': `private, max-age=${KEPT_FOR_S}, immutable` } as const;
+/** Marks a served file KEPT; a failure stays unmarked, so it is asked for again. */
+function kept(response: Response): Response {
+  if (response.ok) for (const [key, value] of Object.entries(KEPT)) response.headers.set(key, value);
+  return response;
+}
 /** Status served when the upstream fetch itself failed (offline, DNS). */
 const BAD_GATEWAY = 502;
 
@@ -73,20 +78,19 @@ export function mediaHandler(
     if (url.host === 'decoration') return serveDecoration(dirs.icons, discordSession, parts[0], parts[1] === 'animated', parts[2] === LARGE);
     if (url.host === 'badge') return serveBadge(dirs.icons, discordSession, parts[0]);
     if (url.host === 'name-font') return serveNameFont(dirs.nameFonts, page, decodeURIComponent(parts[0] ?? ''));
-    if (url.host === 'attachment') return serveAttachment(dirs.attachments, parts[0], range);
+    if (url.host === 'attachment') return kept(await serveAttachment(dirs.attachments, parts[0], range));
     if (url.host === 'attachment-thumb') {
       const match = parts.length === 1 ? ATTACHMENT_FILE.exec(parts[0]!) : null;
       if (!match) return notFound();
-      const response = serveMedia(await attachmentThumb(dirs.attachments, dirs.previews, match[1]!, parts[0]!), range);
-      if (response.ok) for (const [key, value] of Object.entries(KEPT)) response.headers.set(key, value);
-      return response;
+      return kept(serveMedia(await attachmentThumb(dirs.attachments, dirs.previews, match[1]!, parts[0]!), range));
     }
     if (url.host === 'emoji') return serveEmoji(dirs.emojis, discordSession, parts[0]);
+    // Not kept: a square stand-in can later be replaced by the shaped still under the same address.
     if (url.host === 'poster') return serveMedia(await servePoster(dirs.previews, sessions, posterSource, parts[0]).catch(() => null), range);
-    if (url.host === 'proxied') return serveMedia(await proxiedMedia(sessions, dirs.proxied, url.searchParams.get('u') ?? '').catch(() => null), range);
+    if (url.host === 'proxied') return kept(serveMedia(await proxiedMedia(sessions, dirs.proxied, url.searchParams.get('u') ?? '').catch(() => null), range));
     if (url.host === 'thumb') {
       const { url: src, size } = thumbRequest(url.searchParams);
-      return serveMedia(await thumb(sessions, dirs.previews, src, size).catch(() => null), range);
+      return kept(serveMedia(await thumb(sessions, dirs.previews, src, size).catch(() => null), range));
     }
     if (url.host === 'gif') return serveMedia(await gifPreview(sessions, url.searchParams.get('u') ?? '').catch(() => null), range);
     if (url.host === 'sticker') return serveLottie(dirs.stickers, page, parts[0]);
