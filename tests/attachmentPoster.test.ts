@@ -154,8 +154,8 @@ describe('the downloader keeps a still for each video it archives', () => {
     height: null,
   });
 
-  /** A downloader over `pending` (one batch) and `archived` (archivedVideos), keeping stills for ids not in `already`. */
-  function run(pending: PendingAttachment[], archived: PendingAttachment[], already: string[] = []) {
+  /** A downloader over `pending` (one batch) and `archived` (archivedVideos), keeping stills for ids not in `already`; `asked` runs as each is asked for. */
+  function run(pending: PendingAttachment[], archived: PendingAttachment[], already: string[] = [], asked: (downloader: AttachmentDownloader) => void = () => undefined) {
     const queue = [pending];
     const stored: string[] = [];
     const kept: string[] = [];
@@ -181,9 +181,10 @@ describe('the downloader keeps a still for each video it archives', () => {
     // Distinct bytes per attachment: identical ones share one stored file.
     const ses = { fetch: async (url: string) => new Response(new TextEncoder().encode(url)) } as unknown as Session;
     const posters = {
-      kept: (id: string) => already.includes(id) || kept.includes(id),
+      kept: (id: string) => already.includes(id),
       keep: async (a: PendingAttachment) => {
         kept.push(a.id);
+        asked(downloader);
         throw new Error('proxy down');
       },
     };
@@ -206,6 +207,17 @@ describe('the downloader keeps a still for each video it archives', () => {
     expect(r.kept).toEqual(['old']);
     r.downloader.kick();
     await r.passed(2);
+    expect(r.backfills()).toBe(1);
+  });
+
+  it('goes on where an archive change interrupted it, asking for a still that fails only once', async () => {
+    const videos = ['v1', 'v2', 'v3'].map((id) => pending(id, 'clip.mkv', 'video/x-matroska'));
+    let changes = 2;
+    const r = run([], videos, [], (downloader) => {
+      if (changes-- > 0) downloader.kick();
+    });
+    await r.passed(3);
+    expect(r.kept).toEqual(['v1', 'v2', 'v3']);
     expect(r.backfills()).toBe(1);
   });
 });

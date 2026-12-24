@@ -108,8 +108,8 @@ export class AttachmentDownloader {
 
   private draining: Promise<void> | null = null;
   private again = false;
-  /** Stills of videos archived before posters were kept are fetched once per run. */
-  private postersBackfilled = false;
+  /** Videos still to ask for a still this run (null until read): each is asked for once, and an interrupted pass goes on where it stopped. */
+  private posterBacklog: PendingAttachment[] | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -152,14 +152,11 @@ export class AttachmentDownloader {
         await this.reconcileCopies();
         this.wakeForRetry(await this.core.call('nextAttachmentRetry'));
         // Then stills of videos archived before they were kept, while those are still on Discord.
-        if (!this.postersBackfilled) {
-          for (const a of await this.core.call('archivedVideos')) {
-            if (this.again) break;
-            if (this.disposed || !(await this.enabled())) { await this.discardCopies(); return; }
-            await this.keepPoster(a);
-            if (this.disposed) return;
-          }
-          this.postersBackfilled = !this.again;
+        this.posterBacklog ??= await this.core.call('archivedVideos');
+        while (this.posterBacklog.length && !this.again) {
+          if (this.disposed || !(await this.enabled())) { await this.discardCopies(); return; }
+          await this.keepPoster(this.posterBacklog.shift()!);
+          if (this.disposed) return;
         }
         // Then emoji: only a prefetch, since emoji on screen are fetched on demand by the media protocol.
         for (let batch = await this.core.call('pendingEmojis', BATCH_SIZE); batch.length && !this.again; batch = await this.core.call('pendingEmojis', BATCH_SIZE)) {
