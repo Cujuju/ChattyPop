@@ -1,8 +1,10 @@
-// A saved-message card's archive preview: only its own target's message, only while saved messages are live, and read
-// again (the old one hidden at once) when privacy or the archived message changes.
+// A saved-message card's archive preview: only its own target's message, only while saved messages are live. Privacy hides
+// the old read at once; a change to the archived message replaces it when the new read lands.
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ArchiveMessage } from '@shared/contract';
+import { setArchiveDirectory } from '@plugin-sdk/renderer/archiveScope';
+import { changeSet, matchingChange, type ArchiveChangeSet, type ArchiveDeps } from '@plugin-sdk/renderer/archiveChangeSet';
+import type { ArchiveChange, ArchiveMessage, DirectoryGuild } from '@shared/contract';
 import type { SavedTarget } from '@shared/savedMessages';
 
 // Uses Solid's browser runtime so resources load as in a window.
@@ -13,12 +15,20 @@ const { createRoot, createSignal } = createRequire(import.meta.url)('solid-js/di
 /** Archive reads by message id, each answered by the test. */
 const reads = new Map<string, ((m: ArchiveMessage | null) => void)[]>();
 const listeners = new Map<string, () => void>();
+/** Reports an archive change to the preview as the SDK does: narrowed to its kinds and scope. */
+let archiveChanged: (change: Partial<ArchiveChange>) => void;
 const [state, setState] = createSignal({ session: 'S1' as string | null, stale: false, revision: 1, pageEpoch: 1 });
 
 vi.mock('@/api', () => ({ api: { core: { messageById: (id: string) => new Promise((answer) => reads.set(id, [...(reads.get(id) ?? []), answer])) } } }));
 vi.mock('../src/renderer/src/state/events', () => ({
   onAppEvent: (type: string, fn: () => void) => { listeners.set(type, fn); return () => undefined; },
-  onArchiveChange: (_filter: unknown, fn: () => void) => { listeners.set('archive', fn); return () => undefined; },
+  onArchiveChange: (deps: ArchiveDeps, fn: (change: ArchiveChangeSet) => unknown) => {
+    archiveChanged = (change) => {
+      const matching = matchingChange({ changes: {}, insertOnlyChannelIds: [], ...change }, deps, () => 'G1');
+      if (Object.keys(matching.changes).length) void fn(changeSet(matching));
+    };
+    return () => undefined;
+  },
   onMessagePartsChanged: (fn: (ids: string[] | null) => void) => { listeners.set('parts', () => fn(null)); return () => undefined; },
 }));
 vi.mock('../src/renderer/src/state/savedMessages', () => ({ savedMessages: () => state() }));
@@ -31,6 +41,9 @@ const { createSavedMessagePreview } = (await import(previewsPath)) as { createSa
 const disposers: (() => void)[] = [];
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r));
 const CHANNEL = '100000000000000001';
+const THREAD = '100000000000000002';
+/** Discord's channel type of a public thread. */
+const PUBLIC_THREAD = 11;
 const message = (id: string, text: string, channelId = CHANNEL): ArchiveMessage => ({ id, channelId, content: text }) as ArchiveMessage;
 const answer = (id: string, m: ArchiveMessage | null): void => reads.get(id)!.shift()!(m);
 const target = (messageId: string): SavedTarget => ({ channelId: CHANNEL, messageId }) as SavedTarget;
@@ -83,15 +96,53 @@ describe("a saved message's preview", () => {
     expect(h.preview()).toBeNull();
   });
 
-  it.each(['privacy-changed', 'archive', 'parts'])('on %s, hides the old read at once and shows the new one', async (change) => {
+  it('on a privacy change, hides the old read at once and shows the new one', async () => {
     const h = harness();
     answer('M1', message('M1', 'before'));
     await settle();
-    listeners.get(change)!();
+    listeners.get('privacy-changed')!();
     expect(h.preview()).toBeNull();
     answer('M1', message('M1', 'after'));
     await settle();
     expect(h.preview()?.content).toBe('after');
+  });
+
+  it.each<[string, () => void]>([
+    ['its message changes', () => archiveChanged({ changes: { [CHANNEL]: ['edits'] }, messageIds: { [CHANNEL]: ['M1'] } })],
+    ['the message it replies to changes', () => archiveChanged({ changes: { [CHANNEL]: ['deletes'] }, messageIds: { [CHANNEL]: ['REPLIED'] } })],
+    ['unnamed rows of its channel change', () => archiveChanged({ changes: { [CHANNEL]: ['messages'] } })],
+    ['member names change', () => archiveChanged({ changes: { '': ['names'], [CHANNEL]: ['messages'] }, messageIds: { [CHANNEL]: ['M9'] }, nameGuildIds: ['G1'] })],
+    ['its message parts change', () => listeners.get('parts')!()],
+  ])('when %s, keeps the old read until the new one lands', async (_name, change) => {
+    const h = harness();
+    answer('M1', { ...message('M1', 'before'), replyToId: 'REPLIED' });
+    await settle();
+    change();
+    expect(h.preview()?.content).toBe('before');
+    answer('M1', message('M1', 'after'));
+    await settle();
+    expect(h.preview()?.content).toBe('after');
+  });
+
+  it('reads again after a read the change came during, whose answer may predate it', async () => {
+    const h = harness();
+    archiveChanged({ changes: { [CHANNEL]: ['deletes'] }, messageIds: { [CHANNEL]: ['REPLIED'] } });
+    answer('M1', { ...message('M1', 'before'), replyToId: 'REPLIED' });
+    await settle();
+    answer('M1', message('M1', 'after'));
+    await settle();
+    expect(h.preview()?.content).toBe('after');
+  });
+
+  it("reads nothing for other messages of its channel or the channel's threads", async () => {
+    const h = harness();
+    answer('M1', message('M1', 'hello'));
+    await settle();
+    archiveChanged({ changes: { [CHANNEL]: ['messages'] }, messageIds: { [CHANNEL]: ['M9'] }, insertOnlyChannelIds: [CHANNEL] });
+    setArchiveDirectory([{ id: 'G1', channels: [{ id: THREAD, parentId: CHANNEL, kind: PUBLIC_THREAD }] }] as unknown as DirectoryGuild[]);
+    archiveChanged({ changes: { [THREAD]: ['messages'] } });
+    expect(h.preview()?.content).toBe('hello');
+    expect(reads.get('M1')).toEqual([]);
   });
 
   it('reads again when the saved list changes', async () => {

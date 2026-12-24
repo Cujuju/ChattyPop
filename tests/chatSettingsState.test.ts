@@ -1,14 +1,23 @@
 // The renderer's chat settings store: what a device shows, where each change goes (the account while syncing, else the
 // device), spoilers where the owner moderates; and the phone's own record crossing only through its transport.
 import { createRequire } from 'node:module';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_DEVICE_CHAT_RECORD, DEFAULT_SYNCED_CHAT_SETTINGS, type DeviceChatRecord, type DeviceChatSettings, type DiscordChatSettings, type SyncedChatSettings } from '@shared/chatSettings';
 import type { AppEvent } from '@shared/contract';
 import { PHONE_DEVICE_SETTINGS, PHONE_DISCORD_METHODS, isPhoneDeviceSetting, phoneAppEvent, phoneSetting, type PhoneCall } from '@shared/phone';
 import { SETTINGS_KEYS } from '@shared/settings';
 
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
-vi.mock('solid-js/store', () => createRequire(import.meta.url)('solid-js/store/dist/store.cjs') as Record<string, unknown>);
+vi.mock('solid-js/store', () => {
+  const require = createRequire(import.meta.url);
+  const browser = require.resolve('solid-js/dist/solid.cjs');
+  require(browser);
+  // The store requires 'solid-js', which Node resolves to the server build: its reads would not be tracked.
+  require.cache[require.resolve('solid-js')] = require.cache[browser];
+  return require('solid-js/store/dist/store.cjs') as Record<string, unknown>;
+});
+
+const { createEffect, createMemo, createRoot } = createRequire(import.meta.url)('solid-js/dist/solid.cjs') as typeof import('solid-js');
 
 const ACCOUNT: SyncedChatSettings = { ...DEFAULT_SYNCED_CHAT_SETTINGS, renderReactions: false };
 const CHANNEL = '300000000000000001';
@@ -21,6 +30,11 @@ const host = vi.hoisted(() => ({
   hold: false,
   held: [] as (() => void)[],
   moderates: [] as string[],
+  /** Whether the owner moderates, as core answers; while set, each answer waits in `heldAnswers`. */
+  ownerModerates: true,
+  loseAnswers: false,
+  holdAnswers: false,
+  heldAnswers: [] as (() => void)[],
   emit: (_e: unknown): void => undefined,
 }));
 vi.mock('@/api', () => ({
@@ -30,7 +44,10 @@ vi.mock('@/api', () => ({
       setSetting: async (key: string, value: unknown) => void host.writes.push([key, value]),
       ownerModerates: async (channelId: string) => {
         host.moderates.push(channelId);
-        return true;
+        const answer = host.ownerModerates;
+        if (host.loseAnswers) throw new Error('unreachable');
+        if (host.holdAnswers) await new Promise<void>((resolve) => host.heldAnswers.push(resolve));
+        return answer;
       },
     },
     discord: {
@@ -58,6 +75,8 @@ const chat = (await import(statePath)) as {
   setSyncAcrossClients(on: boolean): Promise<void>;
   spoilersShownIn(channelId: string): boolean;
 };
+const eventsPath = '../src/plugin-sdk/renderer/appEvents';
+const { ARCHIVE_REFRESH_DEBOUNCE_MS } = (await import(eventsPath)) as { ARCHIVE_REFRESH_DEBOUNCE_MS: number };
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r));
 const changed = (key: string, value: unknown): void => host.emit({ type: 'setting-changed', key, value } satisfies AppEvent);
 
@@ -146,6 +165,67 @@ describe('the chat settings store', () => {
     await settle();
     expect(chat.spoilersShownIn(CHANNEL)).toBe(true);
     expect(host.moderates).toEqual([CHANNEL]);
+  });
+
+  describe('spoilers on screen "on servers I moderate"', () => {
+    /** Every value a view of the channel's spoilers drew. */
+    let drawn: boolean[];
+    let dispose: () => void;
+    const namesChanged = (): Promise<unknown> => {
+      host.emit({ type: 'archive-changed', changes: { '': ['names'] }, insertOnlyChannelIds: [], nameGuildIds: ['G2'] } satisfies AppEvent);
+      return vi.advanceTimersByTimeAsync(ARCHIVE_REFRESH_DEBOUNCE_MS);
+    };
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      host.emit({ type: 'self-changed', userId: 'U' } satisfies AppEvent);
+      changed(SETTINGS_KEYS.discordChat, { ...ACCOUNT, spoilers: 'moderated' });
+      host.moderates = [];
+      drawn = [];
+      dispose = createRoot((end) => {
+        const uncovered = createMemo(() => chat.spoilersShownIn(CHANNEL));
+        createEffect(() => void drawn.push(uncovered()));
+        return end;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(drawn).toEqual([false, true]);
+    });
+    afterEach(() => {
+      dispose();
+      host.ownerModerates = true;
+      host.loseAnswers = false;
+      host.holdAnswers = false;
+      host.heldAnswers = [];
+      vi.useRealTimers();
+    });
+
+    it('stay as drawn while a member or role change is checked, then follow the new answer', async () => {
+      await namesChanged();
+      expect(host.moderates).toEqual([CHANNEL, CHANNEL]);
+      expect(drawn).toEqual([false, true]);
+      host.ownerModerates = false;
+      await namesChanged();
+      expect(drawn).toEqual([false, true, false]);
+    });
+
+    it('cover when a member or role change can’t be checked, and ask again at the next one', async () => {
+      host.loseAnswers = true;
+      await namesChanged();
+      expect(drawn).toEqual([false, true, false]);
+      host.loseAnswers = false;
+      await namesChanged();
+      expect(drawn).toEqual([false, true, false, true]);
+    });
+
+    it('cover at once for another account, whose answer an older one never replaces', async () => {
+      host.holdAnswers = true;
+      await namesChanged();
+      host.ownerModerates = false;
+      host.emit({ type: 'self-changed', userId: 'U' } satisfies AppEvent);
+      expect(drawn).toEqual([false, true, false]);
+      host.heldAnswers.reverse().forEach((answer) => answer());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(drawn).toEqual([false, true, false]);
+    });
   });
 });
 
