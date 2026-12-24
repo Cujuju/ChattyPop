@@ -67,6 +67,7 @@ export async function spellingSuggestions(word: string): Promise<string[]> {
 
 /** Persists the owner's word; rejects if saving fails. */
 export async function addToDictionary(word: string): Promise<void> {
-  await loaded;
+  // `loaded` keeps a failed first read's rejection; setWords refuses until a later read succeeds.
+  await loaded.catch(() => undefined);
   await setWords([...untrack(words), word]);
 }
