@@ -15,6 +15,17 @@ describe('inline picked emoji in a draft', () => {
     ]);
   });
 
+  it('shows a picked emoji straight after a time or an unselected shortcut', () => {
+    expect(draftFieldParts('10:30:pog: :unknown:pog~1:', picked)).toEqual([
+      { text: '10:30' }, { text: ':pog:', emoji: pog }, { text: ' :unknown' }, { text: ':pog~1:', emoji: animated },
+    ]);
+  });
+
+  it('sends a picked emoji straight after a time or an unselected shortcut; a plain time stays', () => {
+    expect(expandEmojiTokens('10:30:pog: :unknown:pog~1:', picked)).toBe(`10:30<:pog:${pog.id}> :unknown<a:pog:${animated.id}>`);
+    expect(expandEmojiTokens('at 10:30:45', picked)).toBe('at 10:30:45');
+  });
+
   it('renders copied Discord markup without needing a picker selection', () => {
     expect(draftFieldParts(`<:${pog.name}:${pog.id}> <a:${animated.name}:${animated.id}>`, new Map())).toEqual([
       { text: `<:pog:${pog.id}>`, emoji: pog }, { text: ' ' }, { text: `<a:pog:${animated.id}>`, emoji: animated },
