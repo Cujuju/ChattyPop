@@ -161,6 +161,15 @@ it('lets composed text replace a selection in a text over the limit, as one undo
   expect(view.text()).toBe(OVER);
 });
 
+it('puts back the replaced text when the composed text does not fit', () => {
+  const view = open(OVER);
+  view.handle.setSelectionRange(4, 5);
+  compose(view, ['n', 'ni', '\u65e5\u672c']);
+  expect(view.text()).toBe(OVER);
+  expect(view.handle.value).toBe(OVER);
+  expect([selection.start, selection.end]).toEqual([4, 5]);
+});
+
 it.each([['paste', paste], ['drop', drop]])('takes as much of a %s as fits', (_name, insert) => {
   const view = open('a'.repeat(DISCORD_TEXT_MAX - 3));
   insert(view, 'bcdef');

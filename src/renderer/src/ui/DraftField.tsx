@@ -70,10 +70,10 @@ export function EmojiTextField(props: FieldProps & TextSource) {
   let beforeEdit: FieldSelection = caret;
   let history = new DraftFieldHistory(props.text());
   let currentKey = props.textKey;
-  /** The text's length before the composition under way: its first letter replaces the selection, and the rest must still fit. */
-  let composedFrom: number | null = null;
+  /** The text before the composition under way, whose first letter replaces the selection: what a composition that doesn't fit puts back. */
+  let composedFrom: string | null = null;
   /** The longest text an edit may leave: text already past the field's limit (sent with Nitro's) can shrink, never grow. */
-  const limit = (): number => Math.max(props.maxLength ?? DISCORD_TEXT_MAX, composedFrom ?? props.text().length);
+  const limit = (): number => Math.max(props.maxLength ?? DISCORD_TEXT_MAX, (composedFrom ?? props.text()).length);
   /** Characters that can replace `start`..`end`. */
   const roomFor = (start: number, end: number): number => limit() - (handle.value.length - (end - start));
   const remember = (): void => {
@@ -132,7 +132,7 @@ export function EmojiTextField(props: FieldProps & TextSource) {
     remember();
     const text = readDraftField(field);
     // Composition/autocorrect can edit without a cancellable beforeinput. Keep the textarea's original limit.
-    if (text.length > limit()) { if (!composing) show(props.text(), beforeEdit); return; }
+    if (text.length > limit()) { if (!composing) show(composedFrom ?? props.text(), beforeEdit); return; }
     if (inWord || composing) spelling.typed(caret.start);
     if (composing) { commit(text); spelling.update(); return; }
     history.record(text, beforeEdit, caret, typing);
@@ -178,6 +178,7 @@ export function EmojiTextField(props: FieldProps & TextSource) {
     if (changedKey) { currentKey = props.textKey; caret = { start: text.length, end: text.length }; }
     if (!changedKey && readDraftField(field) === text) return;
     history = new DraftFieldHistory(text);
+    composedFrom = null;
     if (!changedKey) remember();
     field.replaceChildren(...fragment(text).childNodes);
     if (document.activeElement === field) select(Math.min(caret.start, text.length), Math.min(caret.end, text.length));
@@ -211,7 +212,7 @@ export function EmojiTextField(props: FieldProps & TextSource) {
       if (!event.isComposing) beforeEdit = { ...caret };
       publish(event.inputType === 'insertText', event.isComposing, editsWord(event.inputType));
     }}
-    onCompositionStart={() => { remember(); beforeEdit = { ...caret }; composedFrom = props.text().length; }}
+    onCompositionStart={() => { remember(); beforeEdit = { ...caret }; composedFrom = props.text(); }}
     onCompositionEnd={() => { publish(); composedFrom = null; }}
     onBeforeInput={(event) => {
       if (event.isComposing) return;
