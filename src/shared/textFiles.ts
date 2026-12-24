@@ -1,4 +1,5 @@
 // Which attachments show as text, and how much of them: Discord's own rules, read from its web client (October 2026).
+import { cutText } from './text';
 
 /**
  * File endings Discord previews as text: highlight.js's language names and aliases. Endings holding a dot (cmake.in)
@@ -34,6 +35,11 @@ export const TEXT_PREVIEW_BYTES = 50_001;
 /** Lines shown while collapsed, and once expanded (Discord's 6 and 100). */
 export const TEXT_COLLAPSED_LINES = 6;
 export const TEXT_EXPANDED_LINES = 100;
+/** The card's width in characters, --cp-text-attachment-columns (theme/sizes.css): a longer line wraps. */
+export const TEXT_PREVIEW_COLUMNS = 80;
+
+/** The text's first lines, and no more characters than that many full lines hold: one long line can't fill the log. */
+export const textPreview = (text: string, lines: number): string => cutText(text.split('\n', lines).join('\n'), lines * TEXT_PREVIEW_COLUMNS);
 
 /** Endings Discord opens as formatted Markdown, rather than highlighted source. */
 const MARKDOWN_EXTENSIONS: ReadonlySet<string> = new Set(['md', 'markdown', 'mkd', 'mkdown']);
