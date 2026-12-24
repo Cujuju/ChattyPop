@@ -231,7 +231,7 @@ export interface ChoiceText {
 /** Select options from a choice table, in the table's order. */
 export const choiceOptions = (table: Record<string, ChoiceText>): SelectOption[] => Object.entries(table).map(([value, t]) => ({ value, label: t.option }));
 
-/** A number input and its unit ("30 days"). `label` names it when no row label is tied to `id`. */
+/** A number input and its unit ("30 days"). `label` names it when no row label is tied to `id`. An empty or unreadable entry never reaches `onChange`. */
 export function NumberField(props: { id?: string; label?: string; min: number; max: number; step?: number; value: number; unit?: string; onChange: (n: number) => void }) {
   return (
     <>
@@ -244,7 +244,11 @@ export function NumberField(props: { id?: string; label?: string; min: number; m
         max={props.max}
         step={props.step}
         value={props.value}
-        onChange={(e) => props.onChange(e.currentTarget.valueAsNumber)}
+        onChange={(e) => {
+          const input = e.currentTarget;
+          if (Number.isFinite(input.valueAsNumber)) props.onChange(input.valueAsNumber);
+          input.value = String(props.value); // the stored number, when the entry was refused or clamped
+        }}
       />
       <Show when={props.unit}><span class={card.unit}>{props.unit}</span></Show>
     </>

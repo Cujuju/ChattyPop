@@ -45,7 +45,7 @@ function MissedRunsField(props: { id: string; trigger: Scheduled; onChange: (t: 
             max={TIMED_HOURS_MAX}
             value={props.trigger.backfillHours ?? DEFAULT_BACKFILL_HOURS}
             unit="hours"
-            onChange={(n) => Number.isFinite(n) && props.onChange({ ...props.trigger, backfillHours: n })}
+            onChange={(n) => props.onChange({ ...props.trigger, backfillHours: n })}
           />
         </Field>
       </Show>
@@ -75,7 +75,7 @@ export function TimedTriggerFields(props: { id: string; trigger: TimedTrigger; o
         {(t) => (
           <>
             <Field label="Every" for={`${props.id}-hours`} hint="Measured from the last run.">
-              <NumberField id={`${props.id}-hours`} min={TIMED_HOURS_MIN} max={TIMED_HOURS_MAX} value={t().hours} unit="hours" onChange={(n) => Number.isFinite(n) && props.onChange({ ...t(), hours: n })} />
+              <NumberField id={`${props.id}-hours`} min={TIMED_HOURS_MIN} max={TIMED_HOURS_MAX} value={t().hours} unit="hours" onChange={(n) => props.onChange({ ...t(), hours: n })} />
             </Field>
             <MissedRunsField id={props.id} trigger={t()} onChange={props.onChange} />
           </>
@@ -90,7 +90,7 @@ export function TimedTriggerFields(props: { id: string; trigger: TimedTrigger; o
               max={TIMED_HOURS_MAX}
               value={t().awayHours}
               unit="hours"
-              onChange={(n) => Number.isFinite(n) && props.onChange({ ...t(), awayHours: n })}
+              onChange={(n) => props.onChange({ ...t(), awayHours: n })}
             />
           </Field>
         )}

@@ -3,6 +3,7 @@ import { build, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { TEXT_TIER_AFTER_DAYS_MAX, type ArchiveSettings } from '@shared/archiveSettings';
 import { tempDir } from './helpers';
 import type { TestNode } from './sectionSplitHarness';
 
@@ -11,7 +12,8 @@ const ENTRY = join(ROOT, 'tests/virtual-section-split.tsx').replaceAll('\\', '/'
 const STATE = 'test:settings-state';
 const ENTRY_SOURCE = `
 import { createSignal, onCleanup } from 'solid-js';
-import { SectionSplit, SectionsPage } from '@/views/settings/SettingsLayout';
+import { NumberField, SectionSplit, SectionsPage } from '@/views/settings/SettingsLayout';
+import { normalizeArchiveSettings } from '@shared/archiveSettings';
 import { node, render } from '${join(import.meta.dirname, 'sectionSplitHarness.ts').replaceAll('\\', '/')}';
 import { setSettingsSections } from '${STATE}';
 export function mount(settings = false, rebuilt = false) {
@@ -45,6 +47,13 @@ export function mount(settings = false, rebuilt = false) {
     : <SectionSplit title="Probe" sections={shown()} openId={open()} onOpen={onOpen} railAdd={railAdd} />, root);
   return { root, events, lifetimes, dispose, select: setOpen, revise: setRevision, store: id => setSettingsSections({ probe: id }) };
 }
+/** One archive setting's field, stored through the normalizer every window and core use. */
+export function mountNumber(key, stored) {
+  const [settings, setSettings] = createSignal(normalizeArchiveSettings(stored));
+  const root = node('root');
+  const dispose = render(() => <NumberField min={1} max={10} value={settings()[key]} onChange={n => setSettings(normalizeArchiveSettings({ ...settings(), [key]: n }))} />, root);
+  return { root, dispose, stored: () => settings()[key] };
+}
 `;
 
 interface View {
@@ -56,8 +65,14 @@ interface View {
   revise(n: number): void;
   dispose(): void;
 }
+interface NumberView {
+  root: TestNode;
+  stored(): number | null;
+  dispose(): void;
+}
 let mount: (settings?: boolean, rebuilt?: boolean) => View;
-const views: View[] = [];
+let mountNumber: (key: keyof ArchiveSettings, stored: Partial<ArchiveSettings>) => NumberView;
+const views: { dispose(): void }[] = [];
 const open = (settings = false, rebuilt = false): View => { const view = mount(settings, rebuilt); views.push(view); return view; };
 const nodes = (node: TestNode): TestNode[] => [node, ...node.children.flatMap(nodes)];
 const text = (node: TestNode): string => node.text + node.children.map(text).join('');
@@ -82,6 +97,7 @@ beforeAll(async () => {
     resolve: { alias: [
       { find: '@/state/ui', replacement: STATE },
       { find: '@plugin-sdk', replacement: join(ROOT, 'src/plugin-sdk') },
+      { find: '@shared', replacement: join(ROOT, 'src/shared') },
       { find: '@', replacement: join(ROOT, 'src/renderer/src') },
       { find: /^solid-js$/, replacement: join(ROOT, 'node_modules/solid-js/dist/solid.js') },
       { find: /^solid-js\/store$/, replacement: join(ROOT, 'node_modules/solid-js/store/dist/store.js') },
@@ -90,7 +106,7 @@ beforeAll(async () => {
     ssr: { noExternal: true },
     build: { ssr: ENTRY, outDir: output, rolldownOptions: { output: { entryFileNames: 'sectionSplit.mjs' } } },
   });
-  ({ mount } = await import(pathToFileURL(join(output, 'sectionSplit.mjs')).href));
+  ({ mount, mountNumber } = await import(pathToFileURL(join(output, 'sectionSplit.mjs')).href));
 });
 
 afterEach(() => views.splice(0).forEach((view) => view.dispose()));
@@ -161,5 +177,38 @@ describe('caller-owned section split', () => {
     expect(text(view.root)).toContain('alpha body 0');
     view.store('missing');
     expect(find(view, 'button', 'AlphaReady').props['aria-current']).toBe('true');
+  });
+});
+
+describe('number setting', () => {
+  /** A committed entry, as the browser reports it: an empty or unreadable field has no number. */
+  const enter = (view: NumberView, value: string): string | undefined => {
+    const input = nodes(view.root).find((node) => node.tag === 'input')!;
+    Object.assign(input, { value, valueAsNumber: value === '' ? Number.NaN : Number(value) });
+    (input.props.onChange as (e: unknown) => void)({ currentTarget: input });
+    return input.value;
+  };
+  const field = (...args: Parameters<typeof mountNumber>): NumberView => { const view = mountNumber(...args); views.push(view); return view; };
+
+  it.each([
+    ['textTierAfterDays', 365],
+    ['attachmentCapGb', 50],
+    ['textCapGb', 20],
+    ['reverifyDays', 14],
+    ['automaticPostPauseS', 9],
+  ] as const)('keeps the stored %s when the field is cleared, and shows it again', (key, stored) => {
+    const view = field(key, { [key]: stored });
+    const shown = enter(view, '');
+    expect(view.stored()).toBe(stored);
+    expect(shown).toBe(String(stored));
+  });
+
+  // Guard: refusing an empty field must not refuse real entries.
+  it('stores a typed number, within its limits', () => {
+    const view = field('textTierAfterDays', { textTierAfterDays: 365 });
+    enter(view, '30');
+    expect(view.stored()).toBe(30);
+    enter(view, '99999');
+    expect(view.stored()).toBe(TEXT_TIER_AFTER_DAYS_MAX);
   });
 });
