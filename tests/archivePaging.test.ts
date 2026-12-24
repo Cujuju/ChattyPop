@@ -119,6 +119,21 @@ describe('paged list directions', () => {
     expect(list2.state.items.map((i) => i.id)).toEqual([7]);
   });
 
+  it.each([false, true])('older pages skip rows a refresh already reached back to (oldest at the end: %s)', async (oldestAtEnd) => {
+    const ordered = (...ids: number[]): Item[] => (oldestAtEnd ? ids.reverse() : ids).map((id) => ({ id }));
+    const older = deferred();
+    const list = createPagedList<Item>(3, () => older.promise, undefined, { oldestAtEnd });
+    await list.reload(async () => ({ items: ordered(8, 9), reachedStart: false }));
+    const o = list.loadOlder();
+    await list.update(async () => ordered(6, 7, 8, 9, 10), (rows) => rows);
+    older.resolve(ordered(5, 6, 7));
+    const added = await o;
+    expect(list.state.items).toEqual(ordered(5, 6, 7, 8, 9, 10));
+    expect(added).toBe(1);
+    // A full page, however few of its rows were new, says nothing about the start.
+    expect(list.state.reachedStart).toBe(false);
+  });
+
   it('an update may say whether its rows reach the start, so older pages open again', async () => {
     const list = createPagedList<Item>(2, async () => [{ id: 1 }]);
     await list.reload(async () => ({ items: [{ id: 2 }], reachedStart: true }));
