@@ -101,6 +101,7 @@ export function createSearchController(surface: SearchSurface) {
   /** Shows the hit's message in the chat (which takes focus). The dropdown closes; the panel stays with its results. */
   const open = (hit: SearchHit | undefined): void => {
     if (!hit) return;
+    setEnteredQuery(null);
     void openArchive(hit.channelId, hit.messageId);
     close();
   };
@@ -123,6 +124,8 @@ export function createSearchController(surface: SearchSurface) {
     onEscape: () => (surface === 'panel' ? input?.blur() : close()),
     activeEl: () => document.getElementById(`search-row-${active()}`),
   });
+  // A new search, whoever starts it, begins at the first row.
+  createEffect(on([searchText, searchPending], ([, searching]) => searching && setActive(0), { defer: true }));
   // An early Enter opens the first result once the search settles, unless the query changed or the field isn't focused by then.
   createEffect(() => {
     const entered = enteredQuery();

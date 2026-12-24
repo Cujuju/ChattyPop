@@ -31,10 +31,10 @@ export const SearchHits = (props) => createComponent(For, { get each() { return 
 const ENTRY_SOURCE = `
 import { createSearchController } from '@/frame/searchController';
 import { SearchBody } from '@/frame/SearchBody';
-import { setSearchSort } from '@/state/search';
+import { querySearch, setSearchSort } from '@/state/search';
 import { node, render } from '${HARNESS}';
 export { searches, opened, appEvents } from '${STATE}';
-export { setSearchSort };
+export { querySearch, setSearchSort };
 export function mount() {
   const root = node('root'), input = node('input');
   let search;
@@ -55,6 +55,7 @@ interface View {
 }
 let page: {
   mount(): View;
+  querySearch(text: string): void;
   setSearchSort(sort: 'newest' | 'oldest'): void;
   searches: Search[];
   opened: string[];
@@ -184,6 +185,29 @@ it('opens a listed row chosen with the arrows at once, not the row that takes it
   press('ArrowDown');
   press('Enter');
   expect(page.opened).toEqual(['a2']);
+  search.resolve(hits('b1', 'b2'));
+  await settle();
+  expect(page.opened).toEqual(['a2']);
+});
+
+it('forgets the row chosen in the last results when another view starts a search', async () => {
+  await answered('alpha', 'a1', 'a2');
+  press('ArrowDown');
+  page.querySearch('mentions:me');
+  press('Enter');
+  expect(page.opened).toEqual([]);
+  await vi.advanceTimersByTimeAsync(QUERY_DEBOUNCE_MS);
+  page.searches.at(-1)!.resolve(hits('m1', 'm2'));
+  await settle();
+  expect(page.opened).toEqual(['m1']);
+});
+
+it('opens nothing more once a listed row is opened after a held Enter', async () => {
+  await answered('alpha', 'a1', 'a2');
+  const search = await ask('beta');
+  press('Enter');
+  press('ArrowDown');
+  press('Enter');
   search.resolve(hits('b1', 'b2'));
   await settle();
   expect(page.opened).toEqual(['a2']);
