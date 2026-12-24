@@ -400,10 +400,15 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
     clearTimeout(retryTimer);
   }
 
-  /** Posting unlocked: each channel's waiting head goes, and what couldn't reach the desktop retries. */
+  /**
+   * Posting unlocked: each channel's waiting head goes, and what couldn't reach the desktop retries. Untracked: an
+   * effect that followed the queue would resend at each failure, not every AUTO_RETRY_MS.
+   */
   function resume(): void {
-    for (const [channelId, list] of Object.entries(outbox)) if (list[0]?.status === 'queued') void pump(channelId);
-    retryUnreachable();
+    untrack(() => {
+      for (const [channelId, list] of Object.entries(outbox)) if (list[0]?.status === 'queued') void pump(channelId);
+      retryUnreachable();
+    });
   }
 
   return { outgoing, sendingDismissed, dismissSending, enqueue, load, retryUnreachable, retrySend, editSend, discardSend, dropPosted, suspend, resume };
