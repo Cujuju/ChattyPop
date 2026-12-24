@@ -209,23 +209,13 @@ describe('a rule that skips edited messages', () => {
     return { h, id, hold, run, m: all.at(-1)! };
   };
 
-  it('asks nothing about an edit made after its answer while a run waits for other answers', async () => {
-    const { h, id, hold, run, m } = await secondAnswered('dinner');
+  it.each(['dinner', 'GB opens firday'])('asks nothing about an edit of “%s” made after its answer while a run waits for other answers', async (before) => {
+    const { h, id, hold, run, m } = await secondAnswered(before);
     edit(h, m, 'GB opens friday');
     expect(hold.held).toHaveLength(2);
     await hold.release(0);
     await run;
     expect(runsOf(h, id)).toEqual([]);
-  });
-
-  it('judges an edit made while a match waits to act until a run has other answers', async () => {
-    const { h, id, hold, run, m } = await secondAnswered('GB opens firday');
-    edit(h, m, 'GB opens friday');
-    expect(hold.held).toHaveLength(3);
-    await hold.release(0);
-    await run;
-    await hold.release(2);
-    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
   });
 
   it('asks nothing about an edit made after its answer', async () => {

@@ -63,7 +63,7 @@ export class RuleMatcher {
   private readonly judge: MessageJudge;
   /** The signed-in Discord user; unknown until main reports it. */
   private self: RawUser | null = null;
-  /** Each message whose latest check waits for Jev or to act on its answer, and the rules it hasn't settled for. */
+  /** Each message whose latest check waits for Jev, and the rules without an answer about it. */
   private readonly unanswered = new Map<string, { req: Request; rules: ReadonlySet<number> }>();
 
   constructor(
@@ -123,14 +123,6 @@ export class RuleMatcher {
 
   private answered(m: TextMessage, req: Request | null): void {
     if (this.unanswered.get(m.id)?.req === req) this.unanswered.delete(m.id);
-  }
-
-  /** `req` got `answers` but may wait its turn to act on them: a rule they match hasn't acted on this text, the others are done with it. */
-  private waiting(m: TextMessage, req: Request, answers: Answers): void {
-    if (this.unanswered.get(m.id)?.req !== req) return;
-    const matched = req.rules.filter(({ q }) => { const a = answers[q.subject]; return a !== undefined && q.match(a) !== null; });
-    if (matched.length) this.unanswered.set(m.id, { req, rules: new Set(matched.map(({ r }) => r.id)) });
-    else this.unanswered.delete(m.id);
   }
 
   /** Fires every rule `m` matches directly (via `onHit`); returns the rules still to ask Jev about. */
@@ -307,7 +299,7 @@ export class RuleMatcher {
     for (const { m, req } of due) this.asking(m, req);
     const r = await this.judge.judgeMany(
       jev,
-      due.map(({ m, req }) => ({ m, questions: req.questions, certain: req.certain, fresh: req.fresh, onDone: (answers) => this.waiting(m, req, answers) })),
+      due.map(({ m, req }) => ({ m, questions: req.questions, certain: req.certain, fresh: req.fresh, onDone: () => this.answered(m, req) })),
     ).finally(() => { for (const { m, req } of due) this.answered(m, req); });
     if (this.ended || !this.db.open) return r;
     for (const { m, req } of due) {

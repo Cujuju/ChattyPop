@@ -47,8 +47,8 @@ export interface BatchItem {
   certain: Answers;
   /** Default: always fresh. */
   fresh?: Fresh;
-  /** Told as soon as this message's own request is done (none = it failed): others in the batch may take much longer. */
-  onDone?: (answers: Answers) => void;
+  /** Told as soon as this message's own request is done, answered or failed: others in the batch may take much longer. */
+  onDone?: () => void;
 }
 
 /** A batched judgment's outcome: answers by message id, the messages whose request failed, and each request's cost. */
@@ -125,11 +125,11 @@ export class MessageJudge {
     const alone: BatchItem[] = [];
     const answered = (item: BatchItem, answers: Answers): void => {
       result.answers.set(item.m.id, answers);
-      item.onDone?.(answers);
+      item.onDone?.();
     };
     const failed = (item: BatchItem): void => {
       result.failed.add(item.m.id);
-      item.onDone?.({});
+      item.onDone?.();
     };
     for (const item of items) {
       const asked = isLocalOnly(this.db, item.m.channelId) ? {} : item.questions;
