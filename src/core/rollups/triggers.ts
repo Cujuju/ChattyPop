@@ -4,8 +4,14 @@ import type { Db } from '../db';
 import { MS_PER_S } from '@shared/units';
 import { installRollupChanges } from './changes';
 
-/** Message payload changes include edits to embeds and flags; reaction/poll tables retain their own change kinds. */
 const MESSAGE_COLUMNS = ['content', 'channel_id', 'ts', 'deleted_at', 'pruned_at', 'author_id', 'edited_ts', 'raw_json'];
+const payloadWithoutVotes = (row: string): string => `json_remove(${row}.raw_json, '$.reactions', '$.poll')`;
+/**
+ * SQL true when a payload changes as an edit does: its embeds or flags, say. Reactions and polls have their own change kinds,
+ * and only lossless compression writes a BLOB.
+ */
+const PAYLOAD_EDITED = `CASE WHEN old.raw_json IS new.raw_json OR typeof(new.raw_json) = 'blob' THEN 0
+  WHEN json_valid(old.raw_json) AND json_valid(new.raw_json) THEN ${payloadWithoutVotes('old')} IS NOT ${payloadWithoutVotes('new')} ELSE 1 END`;
 
 /** Durable invalidation includes both sides when a message, attachment, first link share or mention moves between partitions. */
 export function installRollupTriggers(db: Db): void {
@@ -33,7 +39,7 @@ export function installRollupTriggers(db: Db): void {
     const changed = kind === 'messages' ? ['edits', 'deletes'] : [kind];
     const columns = table === 'messages' ? MESSAGE_COLUMNS : db.prepare('SELECT name FROM pragma_table_info(?)').pluck().all(table) as string[];
     const updateColumns = table === 'messages' ? ` OF ${columns.join(', ')}` : '';
-    const changedRow = columns.map((column) => `old."${column}" IS NOT new."${column}"`).join(' OR ');
+    const changedRow = columns.map((column) => table === 'messages' && column === 'raw_json' ? PAYLOAD_EDITED : `old."${column}" IS NOT new."${column}"`).join(' OR ');
     reconcileDefinition(db, `rollup/${table}`, `CREATE TRIGGER IF NOT EXISTS rollup_${table}_insert AFTER INSERT ON ${table}
       ${nullableTimestamp ? `WHEN ${timestampPresent('new')}` : ''}
       BEGIN ${mark('new', [kind])} END;
