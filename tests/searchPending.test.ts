@@ -202,6 +202,21 @@ it('forgets the row chosen in the last results when another view starts a search
   expect(page.opened).toEqual(['m1']);
 });
 
+it('forgets the row chosen while searching when the order or privacy mode restarts the search', async () => {
+  const restarts: (() => void)[] = [() => page.setSearchSort('oldest'), () => page.appEvents['privacy-changed']!()];
+  for (const [i, restart] of restarts.entries()) {
+    await answered(`alpha${i}`, 'a1', 'a2');
+    await ask(`beta${i}`);
+    press('ArrowDown');
+    restart();
+    press('Enter');
+    await vi.advanceTimersByTimeAsync(QUERY_DEBOUNCE_MS);
+    page.searches.at(-1)!.resolve(hits('b1', 'b2'));
+    await settle();
+  }
+  expect(page.opened).toEqual(['b1', 'b1']);
+});
+
 it('opens nothing more once a listed row is opened after a held Enter', async () => {
   await answered('alpha', 'a1', 'a2');
   const search = await ask('beta');

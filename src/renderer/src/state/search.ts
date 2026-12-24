@@ -34,8 +34,8 @@ export const searchPersonById = (id: string): Promise<PersonMatch[]> => api.core
 export const [searchText, setSearchText] = createSignal('');
 /** The last search's results; an earlier query's stay listed while searchPending. */
 export const [searchHits, setSearchHits] = createSignal<SearchHit[]>([]);
-/** The search for what is typed has not settled. */
-const [searchPending, setSearchPending] = createSignal(false);
+/** The search for what is typed has not settled. Every search announces itself, also one replacing another still running. */
+const [searchPending, setSearchPending] = createSignal(false, { equals: false });
 /** Why the last search failed; null when it answered. */
 const [searchFailure, setSearchFailure] = createSignal<string | null>(null);
 export { searchFailure, searchPending };
