@@ -29,7 +29,7 @@ const RETRY_STATUSES = new Set([429, 529]);
 /** Three tries keep a delayed live alert within a few seconds. */
 const MAX_ATTEMPTS = 3;
 const RETRY_BASE_MS = 1000;
-/** Bounds a backfill burst so interactive requests aren't queued behind it and 429s stay rare. */
+/** Keeps 429s rare. Requests past the cap wait, and interactive ones go first. */
 export const JEV_MAX_IN_FLIGHT = 4;
 
 /** Jev rejects a whole request over one lone surrogate (half an emoji), so any that slips past cutText becomes U+FFFD. */
@@ -126,6 +126,8 @@ export class JevProvider {
 
   readonly maxInputChars = CONTEXT_TOKENS * CHARS_PER_TOKEN_LOW;
   private inFlight = 0;
+  /** Requests waiting for a slot, each list oldest first. */
+  private readonly waitingInteractive: (() => void)[] = [];
   private readonly waiting: (() => void)[] = [];
   /** Most recent failure, for Settings; cleared by the next success. */
   lastError: { message: string; at: number } | null = null;
@@ -136,7 +138,7 @@ export class JevProvider {
   }
 
   private async decide<Q extends Record<string, Question>>(route: JevRoute, req: DecisionRequest<Q>): Promise<DecisionResult<Q>> {
-    await this.acquire();
+    await this.acquire(req.interactive ?? false);
     try {
       // Cancelled while it waited for a slot (its plugin turned off): never sent, never paid for.
       req.signal?.throwIfAborted();
@@ -186,17 +188,17 @@ export class JevProvider {
     }
   }
 
-  private async acquire(): Promise<void> {
+  private async acquire(interactive: boolean): Promise<void> {
     if (this.inFlight < JEV_MAX_IN_FLIGHT) {
       this.inFlight++;
       return;
     }
-    await new Promise<void>((r) => this.waiting.push(r));
+    await new Promise<void>((r) => (interactive ? this.waitingInteractive : this.waiting).push(r));
   }
 
   /** Hands the slot straight to the next waiter, so the count never drops below the cap while work is queued. */
   private release(): void {
-    const next = this.waiting.shift();
+    const next = this.waitingInteractive.shift() ?? this.waiting.shift();
     if (next) next();
     else this.inFlight--;
   }

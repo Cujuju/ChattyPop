@@ -3,7 +3,7 @@ import type { JevCheckResult } from '@shared/contract';
 import { ruleSubject } from '@shared/rules';
 import { validateJevSpec, type JevQuestionSpec } from '@shared/jevQuestion';
 import { JEV_QUERIES } from '@shared/jevQueries';
-import { answerValue, type Answer, type DecisionProvider, type Question } from '../ai/decisions';
+import { answerValue, interactive, type Answer, type DecisionProvider, type Question } from '../ai/decisions';
 import { isRefused } from '../ai/readScope';
 import { assertHostedMayRead, LocalOnlyError } from '../channelPolicy';
 import type { Db } from '../db';
@@ -66,7 +66,7 @@ export async function checkMessage(
     if (q) add(ruleSubject(row.id), row.name, customQuestion(q));
   }
   if (ask) add(ASK_ID, ask.question.trim(), customQuestion(ask));
-  const decided = await judge.decideAbout(jev, m, questions);
+  const decided = await judge.decideAbout(interactive(jev), m, questions);
   // Turned local-only while queued: the owner sees the same refusal as when asking a local-only channel.
   if (isRefused(decided)) throw new LocalOnlyError(decided.refused);
   const answers: Record<string, unknown> = { ...decided.answers, ...certain };

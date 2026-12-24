@@ -1,6 +1,7 @@
 // Every host Jev request is checked against local-AI-only when it is sent, not only when it is queued: a channel switched
 // to local AI only while its request waits for a slot is never read by Jev, and the refusal is not a failure.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// A live alert's request, or a check the owner is watching, is sent before the bulk requests already waiting.
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Rule } from '@shared/rules';
 import { newRuleInput } from '@shared/ruleSpec';
 import type { DecisionProvider, Question } from '../src/core/ai/decisions';
@@ -15,9 +16,11 @@ import { checkMessage } from '../src/core/jev/messageCheck';
 import { judgeMessage } from '../src/core/conversations/judge';
 import { CANDIDATE_MAX } from '../src/core/conversations/linker';
 import { channelReach, contextInputs, messageInput } from '../src/core/conversations/store';
+import { registerMessageQuestion } from '../src/core/jev/messageQuestions';
 import { MessageJudge } from '../src/core/jev/messageJudge';
 import { textMessage } from '../src/core/queries/messageText';
-import { rawMessage, seedArchive, settleAsync, tempDb } from './helpers';
+import { hostRuleStack } from './hostRules';
+import { arrivedLive, rawMessage, seedArchive, settleAsync, tempDb } from './helpers';
 
 const OPEN = '200000000000000002';
 const PRIVATE = '200000000000000001';
@@ -138,5 +141,38 @@ describe('a queued host Jev request after its channel turns local-AI-only', () =
     expect(await queued(async () => (linked = await judgeMessage(db, jev, reply, PRIVATE, candidates)), true)).toBe(false);
     expect(linked).toBeNull();
     expect(db.prepare('SELECT COUNT(*) FROM conversation_judgments WHERE message_id = ?').pluck().get(reply.id)).toBe(0);
+  });
+});
+
+describe('a request someone is waiting for, while missed messages fill the queue', () => {
+  /** Missed messages waiting for a slot once every slot is taken. */
+  const WAITING = 5;
+  const URGENT = 'keycaps drop now';
+
+  /** Stores missed messages the matcher asks Jev about, starts `ask`, then frees one slot: returns the request sent next. */
+  async function sentNext(ask: (matcher: ReturnType<typeof hostRuleStack>['matcher']) => void): Promise<string> {
+    onTestFinished(registerMessageQuestion({ subject: 'about', feature: 'messageClasses', question: () => QUESTION }));
+    const { matcher } = hostRuleStack(db, () => undefined, () => jev);
+    for (let i = 0; i < JEV_MAX_IN_FLIGHT + WAITING; i++) matcher.check(message(OPEN, `missed ${i}`), { via: ARRIVAL.sync, at: Date.now(), edit: false });
+    await settleAsync();
+    expect(sent).toHaveLength(JEV_MAX_IN_FLIGHT);
+    ask(matcher);
+    held.shift()!();
+    await settleAsync();
+    expect(sent).toHaveLength(JEV_MAX_IN_FLIGHT + 1);
+    return JSON.parse(sent.at(-1)!).state.message;
+  }
+
+  it('sends a live message’s question first', async () => {
+    expect(await sentNext((matcher) => matcher.check(message(OPEN, URGENT), arrivedLive()))).toContain(URGENT);
+  });
+
+  it('sends the owner’s check of one message first', async () => {
+    const ask = () => void checkMessage(db, new MessageJudge(db), jev, message(OPEN, URGENT).id, null).catch(() => undefined);
+    expect(await sentNext(ask)).toContain(URGENT);
+  });
+
+  it('keeps the order missed messages arrived in', async () => {
+    expect(await sentNext(() => undefined)).toContain(`missed ${JEV_MAX_IN_FLIGHT}`);
   });
 });
