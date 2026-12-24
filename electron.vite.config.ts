@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
-import { browserPlugins, devPages } from './scripts/devPages';
+import { browserPlugins, devPages, pageOutput } from './scripts/devPages';
 import type { Plugin } from 'vite';
 import { appVersion } from './appVersion';
 import { NO_PLUGIN_SOURCE, bundledPlugins, devPluginSource, pageInputs, pluginDirs } from './bundledPlugins';
@@ -95,7 +95,9 @@ export default defineConfig(({ command }) => {
         ...browserPlugins(rendererRoot, plugins),
       ],
       define: versionDefine,
+      css: pageOutput.css,
       build: {
+        ...pageOutput.build,
         rolldownOptions: {
           // The app's page, and each included plugin's own page (<id>.html, e.g. the phone companion's).
           input: {

@@ -22,6 +22,13 @@ interface PageBuild {
 
 type Snapshot = Map<string, Uint8Array>;
 
+/** How built pages are written: code minified, stylesheets only without comments. A CSS minifier rewrites the theme
+ *  tokens scripts read as text (theme/panelColors.ts) and drops the -webkit- declarations iPhones need. */
+export const pageOutput = {
+  css: { postcss: { plugins: [{ postcssPlugin: 'chattypop-drop-comments', Comment: (comment) => { comment.remove(); } }] } },
+  build: { minify: 'oxc', cssMinify: false },
+} satisfies InlineConfig;
+
 export function browserPlugins(root: string, source: PluginSource) {
   return [solid(), bundledPlugins(join(root, '../..'), 'browser', source), pagesPlugin(root, source)];
 }
@@ -49,8 +56,10 @@ export async function watchPages({ root: directory, source: plugins, resolve, de
   };
   const watcher = await build({
     root, resolve, define, configFile: false, logLevel: 'warn',
+    css: pageOutput.css,
     plugins: [...browserPlugins(root, source), publish],
     build: {
+      ...pageOutput.build,
       write: false,
       watch: { skipWrite: true },
       reportCompressedSize: false,
