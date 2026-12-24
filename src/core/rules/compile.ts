@@ -37,8 +37,8 @@ export interface CompiledRule {
   matchesDirectly: boolean;
 }
 
-/** A pattern written for tokens as Discord sends them: a literal `<` (not a named group or lookbehind), an id, or that many digits. */
-const WRITTEN_FOR_TOKENS = /(?<!\(\?|\\k)<|\d{15,21}|(?:\\d|\[0-9\])\{1[5-9]/;
+/** A pattern written for tokens as Discord sends them: `<` before what follows it in one (not a named group or lookbehind), an id, or that many digits. */
+const WRITTEN_FOR_TOKENS = /(?<!\(\?|\\k)<(?:[@#:.\\[(]|a\??:|t:)|\d{15,21}|(?:\\d|\[0-9\])\{1[5-9]/;
 
 /** The id, or a timestamp's seconds, that ends a DISCORD_TOKEN. */
 const TOKEN_NUMBER = /-?\d+(?=(?::\w)?>$)/;
@@ -144,15 +144,12 @@ export class MessageFacts {
     return this.readable;
   }
 
-  /** The conditions in the editor and live rules, over the text as people read it: none meets an id. A pattern written for tokens may match them as sent. */
+  /** The conditions in the editor and live rules, over the text as people read it: none meets an id. A pattern written for tokens reads them as sent, so one it excludes counts. */
   checkText(pattern: PreparedText, now = Date.now()) {
     if (!this.text) return null;
-    this.plain ??= withoutTokenNumbers(this.readableText());
-    const plain = pattern.check(this.plain, now);
-    if (!plain.reason) return plain;
-    if (!WRITTEN_FOR_TOKENS.test(pattern.re.source)) return null;
-    const raw = pattern.check(this.text, now);
-    return raw.reason ? null : raw;
+    const text = WRITTEN_FOR_TOKENS.test(pattern.re.source) ? this.text : (this.plain ??= withoutTokenNumbers(this.readableText()));
+    const result = pattern.check(text, now);
+    return result.reason ? null : result;
   }
 
   /** Reads once per message, including a result of undefined. */

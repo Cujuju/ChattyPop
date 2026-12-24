@@ -98,6 +98,19 @@ describe('rule text', () => {
       expect(ids.map(runs)).toEqual([[], []]);
     });
 
+    it('named by its id as an exclusion keeps the rule from firing', () => {
+      const id = watch(buildPattern({ ...EMPTY_PATTERN_SPEC, anyOf: ['selling'], noneOf: [`<@${ALICE.id}>`] }));
+      tag(`selling <@${ALICE.id}>`);
+      const kept = h.say('selling to Bob');
+      expect(runs(id)).toEqual([kept.id]);
+    });
+
+    it.each(['/42|<3/', '/42|a < b/'])('has no digits for a pattern whose `<` is not a token: %s', (pattern) => {
+      const id = watch(pattern);
+      h.say('hi <@142424242424242429>');
+      expect(runs(id)).toEqual([]);
+    });
+
     it.each(['/<[@#]!?\\d+>/', '/<(@|#)\\d+>/', '/\\d{17,20}/', '/[0-9]{18}/', `<@${ALICE.id}>`, ALICE.id])('still matches a pattern written for it: %s', (pattern) => {
       const id = watch(pattern);
       expect(runs(id)).toEqual([]);
