@@ -16,6 +16,7 @@ import { messagesByIds } from '../src/core/queries/messages';
 import { PHONE_CORE_METHODS } from '@shared/phone';
 import { RENDERER_CORE_METHODS } from '@shared/rendererApi';
 import { rawMessage, seedArchive, tempDb, tempDir } from './helpers';
+import { statementPlans } from './queryPlan';
 
 const TS = Date.parse('2026-01-01T00:00:00Z');
 const OLD_BYTES = 20;
@@ -23,6 +24,7 @@ const NEW_BYTES = 8;
 const OLD_SHA = 'a'.repeat(64);
 const NEW_SHA = 'b'.repeat(64);
 const FRONTIER = 'archive.attachmentsPrunedBefore';
+const CAP_KEY = 'archive.attachmentsPrunedUnderGb';
 const IDS = [snowflakeFromMs(TS, 1), snowflakeFromMs(TS, 2)];
 const REPLACEMENT: ReplaceStored = { sha256: OLD_SHA, newSha256: NEW_SHA, storedExt: 'webp', bytes: NEW_BYTES };
 let db: Db;
@@ -86,6 +88,53 @@ describe('owner attachment store operations', () => {
       .toEqual({ stored_ext: 'webp', compressed_at: TS, kind: 'image', ts: TS });
     expect(enforceAttachmentCap(db, dir, 0)).toBe(NEW_BYTES);
     expect(existsSync(next)).toBe(false);
+  });
+
+  describe('after the cap pruned files', () => {
+    /** Room for neither stored row's file, so both are pruned. */
+    const CAP_GB = (OLD_BYTES - 1) / BYTES_PER_GB;
+    /** Offers an attachment as old as the pruned ones to the downloader: whether it stays queued. */
+    const downloads = (): boolean => {
+      db.prepare("UPDATE attachments SET status = 'pending' WHERE id = ?").run(IDS[0]);
+      return skipPrunedPending(db).length === 0;
+    };
+    beforeEach(() => expect(enforceAttachmentCap(db, dir, CAP_GB)).toBe(OLD_BYTES));
+
+    it('skips older attachments while that cap, or a smaller one, holds', () => {
+      for (const capGb of [CAP_GB, CAP_GB / 2]) {
+        enforceAttachmentCap(db, dir, capGb);
+        expect(downloads()).toBe(false);
+      }
+    });
+
+    it('downloads them again once the cap is raised or off', () => {
+      for (const capGb of [CAP_GB * 2, null]) {
+        setSetting(db, FRONTIER, TS + 1);
+        enforceAttachmentCap(db, dir, capGb);
+        expect(downloads()).toBe(true);
+      }
+    });
+
+    it('tries again when the cap that pruned was not kept: it may have been raised since', () => {
+      db.prepare('DELETE FROM settings WHERE key = ?').run(CAP_KEY);
+      enforceAttachmentCap(db, dir, CAP_GB * 2);
+      expect(downloads()).toBe(true);
+    });
+
+    it('queues the ones it skipped once the cap allows, and none it pruned', () => {
+      const status = db.prepare('SELECT status FROM attachments WHERE id = ?').pluck();
+      const changed: string[] = [];
+      db.prepare("UPDATE attachments SET status = 'pending', sha256 = NULL WHERE id = ?").run(IDS[0]);
+      expect(skipPrunedPending(db)).toEqual([IDS[0]]);
+      enforceAttachmentCap(db, dir, CAP_GB, (id) => void changed.push(id));
+      expect([status.get(IDS[0]), changed]).toEqual(['evicted', []]);
+      enforceAttachmentCap(db, dir, null, (id) => void changed.push(id));
+      expect([IDS.map((id) => status.get(id)), changed]).toEqual([['pending', 'evicted'], [IDS[0]]]);
+    });
+
+    it('finds the skipped ones without listing every older message', () => {
+      expect(statementPlans(db, () => skipPrunedPending(db)).join()).not.toContain('messages');
+    });
   });
 
   // Archives written before the store kept one file per hash may hold the same content under several extensions.
