@@ -137,7 +137,10 @@ export interface RuleEdit {
   matchChanged: boolean;
 }
 
-/** Re-enabling rules re-arms them to exclude disabled-period messages. Built-in on/off remains controlled by its Jev switch. */
+/** What starts a rule. A timed trigger's kinds share a type but count from different moments; another time of day or interval is the same trigger. */
+const triggerKind = ({ type, config }: RuleSpec['trigger']): string => `${type}:${(config as { kind?: unknown } | null)?.kind ?? ''}`;
+
+/** Re-enabling a rule, or changing what triggers it, re-arms it: it acts on nothing from before. Built-in on/off remains controlled by its Jev switch. */
 export function updateRule(db: Db, id: number, input: RuleInput, now: number): RuleEdit {
   const old = db.prepare('SELECT * FROM rules WHERE id = ?').get(id) as RuleRow | undefined;
   if (!old) throw new Error('That rule no longer exists.');
@@ -147,7 +150,8 @@ export function updateRule(db: Db, id: number, input: RuleInput, now: number): R
     JSON.stringify(previous?.[key as keyof RuleSpec]) !== JSON.stringify(input.spec[key as keyof RuleSpec])))
     throw new Error('A managed rule keeps its trigger, match and narrowing.');
   const enabled = old.builtin ? old.enabled === 1 : input.enabled;
-  const armedAt = old.enabled === 1 || !enabled ? old.armed_at : now;
+  const running = old.enabled === 1 && previous !== null && triggerKind(previous.trigger) === triggerKind(input.spec.trigger);
+  const armedAt = running || !enabled ? old.armed_at : now;
   db.prepare('UPDATE rules SET name = ?, spec = ?, enabled = ?, armed_at = ?, discord_send = ? WHERE id = ?').run(
     input.name.trim(),
     JSON.stringify(input.spec),
