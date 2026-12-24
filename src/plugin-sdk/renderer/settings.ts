@@ -96,7 +96,8 @@ export function createSetting<T>(
       if (next !== fallback) unseeded = false;
       setValue(() => next);
     });
-    const patch = (p: Partial<T>): Promise<void> => (reading && !changed ? reading.then(() => patch(p)) : set({ ...value(), ...p }));
+    // Only the first read is waited for: a later one follows a failure, when `p` may be worked out from the fallback shown.
+    const patch = (p: Partial<T>): Promise<void> => (reading && !changed && !unread ? reading.then(() => patch(p)) : set({ ...value(), ...p }));
     return [value, set, { patch, loaded }];
   });
 }

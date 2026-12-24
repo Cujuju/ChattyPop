@@ -189,6 +189,19 @@ describe('a setting whose read is lost on the phone', () => {
     expect(p.archive()).toEqual({ textCapGb: 5, syncPace: 'fast' });
   });
 
+  it('refuses a change made from the fallback while the stored value is on its way', async () => {
+    const p = await phone();
+    await p.firstReads;
+    p.state.offline = false;
+    p.reconnect();
+    await Promise.resolve();
+    // As adding an AI account does: the whole new value worked out from what is shown.
+    await expect(p.patch({ ...p.archive(), syncPace: 'gentle' })).rejects.toThrow(REFUSED);
+    await p.answered();
+    expect(p.stored.get(SETTINGS_KEYS.archive)).toEqual({ textCapGb: 5, syncPace: 'fast' });
+    expect(p.archive()).toEqual({ textCapGb: 5, syncPace: 'fast' });
+  });
+
   it('takes a dictionary word again once the desktop is back', async () => {
     const p = await phone();
     const { addToDictionary } = (await import(SPELLING)) as { addToDictionary(word: string): Promise<void> };
