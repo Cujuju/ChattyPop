@@ -1,7 +1,7 @@
 import { errorMessage } from '@shared/errors';
 import { MS_PER_DAY } from '@shared/units';
 import { clipMessage } from '../ai/clip';
-import { answerValue, carriedQuestion, type Answer, type DecisionProvider, type DecisionRequest, type DecisionResult, type Question } from '../ai/decisions';
+import { DecisionError, answerValue, carriedQuestion, type Answer, type DecisionProvider, type DecisionRequest, type DecisionResult, type Question } from '../ai/decisions';
 import { isRefused, refusable, scopedDecider, type Refused } from '../ai/readScope';
 import { isLocalOnly } from '../channelPolicy';
 import type { PluginDb } from '../plugins/pluginDb';
@@ -24,7 +24,7 @@ const LINKED_MARK = 'linked post:';
 /** No Jev request was sent: no questions, or the read policy refused it. */
 const UNASKED = { answers: {}, costUsd: null } as const;
 
-/** Caps batch size at 25. October 2026 measurements matched single-message label jitter at half cost; failed batches retry individually. */
+/** Caps batch size at 25. October 2026 measurements matched single-message label jitter at half cost; batches one message may have failed retry individually. */
 const MESSAGES_PER_REQUEST = 25;
 /** Jev's answers for one message, keyed by subject; a missing subject means no usable answer. */
 export type Answers = Record<string, Answer>;
@@ -113,7 +113,7 @@ export class MessageJudge {
     return this.ask(jev, m, isLocalOnly(this.db, m.channelId) ? {} : questions, opts.certain ?? {}, opts.fresh ?? ALWAYS_FRESH);
   }
 
-  /** Batches messages with independent state. Unsupported questions or failed batches retry individually. Local-only questions are dropped; text-certain answers are stored. */
+  /** Batches messages with independent state. Unsupported questions, and batches that may have failed over one message, are asked one message at a time. Local-only questions are dropped; text-certain answers are stored. */
   async judgeMany(jev: DecisionProvider, items: BatchItem[]): Promise<BatchResult> {
     const result: BatchResult = { answers: new Map(), failed: new Set(), costs: [] };
     type Batch = { members: { item: BatchItem; keys: Record<string, string> }[]; questions: Record<string, Question>; chars: number };
@@ -165,9 +165,18 @@ export class MessageJudge {
             result.answers.set(item.m.id, this.keep(jev, item.m, item.questions, answers, item.certain, item.fresh ?? ALWAYS_FRESH));
           }
         } catch (err: unknown) {
-          // One message can sink a batch (Jev refuses the whole request), so each is asked again on its own.
-          console.warn('[jev] batched judgment failed, asking each message alone:', errorMessage(err));
-          await Promise.all(b.members.map(({ item }) => one(item)));
+          console.warn('[jev] batched judgment failed:', errorMessage(err));
+          const items = b.members.map(({ item }) => item);
+          const failure = err instanceof DecisionError ? err.failure : 'content';
+          // One message's text can fail a batch, so each is asked again alone, unless the key or a rate limit fails them all.
+          if (failure === 'content') return void (await Promise.all(items.map(one)));
+          if (failure === 'down') {
+            // A server error may be about one message too: the first, asked alone, tells.
+            const first = items.shift()!;
+            await one(first);
+            if (result.answers.has(first.m.id)) return void (await Promise.all(items.map(one)));
+          }
+          for (const item of items) result.failed.add(item.m.id);
         }
       }),
     ]);

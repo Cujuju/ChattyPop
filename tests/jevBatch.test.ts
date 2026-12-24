@@ -1,6 +1,8 @@
 // Batched Jev questions carry independent message state in their instructions; request state stays empty and answers map to their messages.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MS_PER_MIN } from '@shared/units';
 import { carriedQuestion, type Question } from '../src/core/ai/decisions';
+import { JevProvider, openRouterJevRoute } from '../src/core/ai/jev';
 import { ARRIVAL } from '../src/core/arrival';
 import { BATCH_STATE, batchKey } from '../src/core/jev/messageBatch';
 import { MessageJudge } from '../src/core/jev/messageJudge';
@@ -87,6 +89,46 @@ describe('batched Jev judgments', () => {
     expect(r.answers.get(messages[0]!.id)).toEqual({ settled: { type: 'noul', noul: 1 } });
     expect([...r.failed]).toEqual([messages[3]!.id]);
     for (const i of [1, 2, 4]) expect(stored(db, messages[i]!.id)).toBe(i / 100);
+  });
+});
+
+describe('a batch that fails', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  /** Judges 50 messages (two batches) while the service answers every request with `reply`. */
+  async function judged(reply: (body: string) => { status: number; json: unknown }) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let sent = 0;
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      sent++;
+      const { status, json } = reply(init.body);
+      return { ok: status === 200, status, headers: new Headers(), json: async () => json };
+    });
+    const { judge, items, messages } = setup(50);
+    const jev = new JevProvider(() => undefined).via(openRouterJevRoute({ id: 'k', label: 'K', key: 'sk', hint: '…', models: [], anyModel: true }));
+    const run = judge.judgeMany(jev, items);
+    await vi.advanceTimersByTimeAsync(10 * MS_PER_MIN);
+    return { result: await run, messages, sent };
+  }
+
+  it.each([
+    ['a rejected key', 401, {}, 2],
+    ['no credit', 402, {}, 2],
+    ['a spent budget', 403, { error: { message: 'spent', metadata: { limit_source: 'openrouter_key_limit' } } }, 2],
+    ['a rate limit', 429, {}, 6],
+    ['an outage', 503, {}, 8],
+  ])('by %s is not asked again message by message', async (_name, status, json, requests) => {
+    const { result, sent } = await judged(() => ({ status, json }));
+    expect(result.failed.size).toBe(50);
+    expect(sent).toBe(requests);
+  });
+
+  it.each([['invalid text', 400], ['a content filter', 403], ['a malformed question', 422], ['a server error', 500]])('by %s costs only the message it is about', async (_name, status) => {
+    const about3 = /"message":"[^"]*number 3"/;
+    const { result, messages } = await judged((body) =>
+      about3.test(body) ? { status, json: { error: { message: 'refused' } } } : { status: 200, json: { answers: Object.fromEntries(Object.keys(JSON.parse(body).questions).map((k) => [k, { type: 'noul', noul: 0.5 }])) } });
+    expect([...result.failed]).toEqual([messages[3]!.id]);
+    expect(result.answers.size).toBe(49);
   });
 });
 

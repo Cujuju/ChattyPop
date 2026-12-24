@@ -81,6 +81,16 @@ export interface DecisionResult<Q extends Record<string, Question>> {
   costUsd: number | null;
 }
 
+/** Why a request failed. `content`: its own text was refused. `account`: the key or its credit. `busy`: asked to slow down. `down`: no answer, or a server error. */
+export type DecisionFailure = 'content' | 'account' | 'busy' | 'down';
+
+/** The service failed a request. A cancel or a refusal by `admit` rejects with its own error: neither is the service's. */
+export class DecisionError extends Error {
+  constructor(message: string, readonly failure: DecisionFailure, readonly retryAfterMs: number | null = null, options?: ErrorOptions) {
+    super(message, options);
+  }
+}
+
 export interface DecisionProvider {
   /** Model version the answers came from; thresholds are tuned per version. */
   readonly model: string;
