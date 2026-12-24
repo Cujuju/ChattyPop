@@ -13,6 +13,8 @@ actor ShellEmojiStore: EmojiStore {
         var path: String { "\(namespace)/\(key.filename)" }
     }
     private struct Index: Codable { let version: Int; let entries: [Entry] }
+    /// The most bytes one encoded entry takes: two 64-digit hashes, a 21-digit id, a date, a size and the field names.
+    private static let indexEntryBytesMax = 320
     enum StoreError: Error { case unavailable, invalidAsset, stalePermit, capacity }
     private static let signposter = OSSignposter(subsystem: "com.cujuju.chattypop", category: "EmojiStore")
     private let root: URL
@@ -143,30 +145,22 @@ actor ShellEmojiStore: EmojiStore {
             try deleteEntry(path)
             let entry = Entry(namespace: permit.namespace, key: permit.key, bytes: asset.data.count,
                               checksum: emojiDigest(asset.data), accessed: clock())
-            var projected = entries
-            projected[path] = entry
-            var nextIndex = try encode(projected)
             // At peak: existing images + incoming staging file + old index + new index staging file.
-            while imageBytes + asset.data.count + fileSize(indexURL) + nextIndex.count > limit {
+            while imageBytes + asset.data.count + fileSize(indexURL) + (entries.count + 1) * Self.indexEntryBytesMax > limit {
                 guard let oldest = oldestPath() else { throw StoreError.capacity }
                 try deleteEntry(oldest)
                 counters.sizeEvictions += 1
-                projected = entries; projected[path] = entry
-                nextIndex = try encode(projected)
             }
             let directory = root.appendingPathComponent(permit.namespace, isDirectory: true)
             try files.createDirectory(at: directory, withIntermediateDirectories: true)
             try excludeFromBackup(directory)
             try atomicWrite(asset.data, to: directory.appendingPathComponent(permit.key.filename))
             entries[path] = entry
+            // The next flush writes the index. If the app ends before it, `recover` indexes this file again.
             dirty = true
-            try atomicWrite(nextIndex, to: indexURL)
-            dirty = false
         } catch {
             if case StoreError.stalePermit = error { throw error }
             counters.writeFailures += 1
-            // Keep accounting valid even if a write or index replacement failed after evictions.
-            try? persistIndex()
             throw error
         }
     }
