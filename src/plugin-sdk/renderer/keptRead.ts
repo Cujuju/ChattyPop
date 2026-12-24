@@ -1,6 +1,6 @@
 // A read of one app-wide answer (a list, a status) many views share. A bare resource throws from every reader once a read fails.
 import { createEffect, createMemo, createResource, createSignal, on, type Accessor, type Resource, type Setter } from 'solid-js';
-import { DESKTOP_CONNECTED_EVENT } from '@shared/desktopConnection';
+import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/desktopConnection';
 import { containedRoot, onCleanup, reportFailure } from './containment';
 import { failure } from './settled';
 
@@ -47,7 +47,8 @@ export function keptRead<T>(fetch: () => Promise<T>, initial?: T, storage: Answe
       try {
         return await fetch();
       } catch (error) {
-        reportFailure(error);
+        // Lost with the connection: no fault of the page, and each reconnect could add one to its few error reports.
+        if (!(error instanceof DesktopUnreachableError)) reportFailure(error);
         throw error;
       }
     }, { storage: () => [value, setValue] });

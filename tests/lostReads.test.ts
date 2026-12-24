@@ -22,6 +22,7 @@ vi.mock('../src/renderer/src/state/unsavedChanges', () => ({ guardUnsaved: () =>
 // Renderer modules: imported by path so the node type-check doesn't follow them.
 const STATE = '../src/renderer/src/state';
 const PHONE_API = '../src/plugin-sdk/renderer/shell/phoneApi';
+const KEPT_READ = '../src/plugin-sdk/renderer/keptRead';
 type PhoneApi = { createPhoneRendererApi(transport: { call(call: PhoneCall): Promise<unknown>; listen(deliver: (e: AppEvent) => void): void }): Record<string, unknown> };
 type Shown = { (): unknown; failure: string | null };
 type Rules = { rules: Shown; ruleRuns: Shown; setOpenRuleId(id: number | null): Promise<boolean> };
@@ -137,4 +138,18 @@ it("shows no runs, and why, when the open rule's runs are lost, and reads them a
   p.state.lost.clear();
   await p.reconnect();
   expect(ruleRuns()).toEqual([{ id: 7 }]);
+});
+
+it('reports a read core failed, but not one lost with the connection', async () => {
+  const reported = vi.fn();
+  vi.stubGlobal('reportError', reported);
+  const { keptRead } = (await import(KEPT_READ)) as { keptRead(fetch: () => Promise<unknown>): Shown };
+  const lost = new (await import('@shared/desktopConnection')).DesktopUnreachableError();
+  const failure = new Error('database is locked');
+  const [unreachable, failed] = [lost, failure].map((error) => keptRead(() => Promise.reject(error)));
+  await answered();
+  expect(unreachable!.failure).toBe(UNREACHABLE);
+  expect(failed!.failure).toBe(failure.message);
+  expect(reported.mock.calls).toEqual([[failure]]);
+  vi.unstubAllGlobals();
 });
