@@ -1,4 +1,5 @@
 import * as linkify from 'linkifyjs';
+import { LABEL_TOKEN, plainDiscordText } from '@shared/discordText';
 import { CUSTOM_EMOJI } from '@shared/emoji';
 import { canonicalSpoilerLink } from '@shared/localSpoilers';
 
@@ -10,6 +11,8 @@ export type MdInline =
   | { k: 'link'; href: string; children: MdInline[] }
   | { k: 'emoji'; id: string; name: string; animated: boolean }
   | { k: 'mention'; kind: 'user' | 'channel' | 'role' | 'everyone'; id: string }
+  /** A slash command or server page, drawn as a mention that says these words. */
+  | { k: 'label'; text: string }
   | { k: 'time'; unix: number; style: string };
 
 export type MdBlock =
@@ -37,6 +40,7 @@ const INLINE: { re: RegExp; make: (m: RegExpExecArray) => MdInline | null }[] = 
   { re: /^<#(\d{15,21})>/, make: (m) => ({ k: 'mention', kind: 'channel', id: m[1]! }) },
   { re: /^<@&(\d{15,21})>/, make: (m) => ({ k: 'mention', kind: 'role', id: m[1]! }) },
   { re: /^@(everyone|here)\b/, make: (m) => ({ k: 'mention', kind: 'everyone', id: m[1]! }) },
+  { re: new RegExp(`^(?:${LABEL_TOKEN.source})`), make: (m) => ({ k: 'label', text: plainDiscordText(m[0]) }) },
   // Past a Date's range it can't be shown (and toISOString throws): it stays text.
   { re: /^<t:(-?\d{1,13})(?::([tTdDfFR]))?>/, make: (m) => (Math.abs(Number(m[1])) <= DATE_MAX_S ? { k: 'time', unix: Number(m[1]), style: m[2] ?? 'f' } : null) },
   // Masked link: [text](url) or [text](<url>); only http(s) targets.

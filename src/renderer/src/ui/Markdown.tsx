@@ -154,6 +154,7 @@ function Inline(props: { nodes: MdInline[]; mentions: Record<string, string>; ju
               </span>
             )}
           </Match>
+          <Match when={n.k === 'label' && n}>{(l) => <span class={styles.mention}><Text text={l().text} /></span>}</Match>
           <Match when={n.k === 'time' && n}>
             {(t) => (
               <time class={styles.timestamp} dateTime={new Date(t().unix * MS_PER_S).toISOString()}>
