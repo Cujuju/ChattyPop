@@ -100,7 +100,7 @@ export const runTailscale: TailscaleCli = (args) => {
 };
 
 /** Serve config ChattyPop set: a plugin's HTTPS port proxying to its loopback server. */
-export interface Publication {
+interface Publication {
   pluginId: string;
   httpsPort: number;
   target: string;
@@ -119,14 +119,12 @@ export class TailnetServe {
     private readonly cli: TailscaleCli,
     private readonly file: string,
     private readonly diag: (event: string, detail: Record<string, unknown>) => void,
-    /** Config set by builds from before the record file, adopted while the profile has none. */
-    private readonly unrecorded: readonly Publication[] = [],
   ) {}
 
   /** Proxies `httpsPort` on this PC's tailnet name to loopback `localPort`; resolves with the HTTPS URL. Rejects while something else serves the port's root. */
   publish(pluginId: string, httpsPort: number, localPort: number): Promise<string> {
     return this.serial(async () => {
-      const name = tailnetName(await this.cli(['status', '--json']).catch(() => ''));
+      const name = await this.name();
       if (!name) throw new TailnetError('Tailscale isn’t connected on this computer.');
       const target = `http://127.0.0.1:${localPort}`;
       await this.refuseTaken(name, httpsPort, target);
@@ -136,6 +134,11 @@ export class TailnetServe {
       await this.cli(['serve', '--bg', '--yes', `--https=${httpsPort}`, `--set-path=${ROOT_PATH}`, target]);
       return `https://${name}:${httpsPort}/`;
     });
+  }
+
+  /** This PC's current tailnet name; null while Tailscale isn't connected. */
+  private async name(): Promise<string | null> {
+    return tailnetName(await this.cli(['status', '--json']).catch(() => ''));
   }
 
   /** Throws while the port's root on `name` serves what this profile neither recorded nor is about to set: publishing would replace it. */
@@ -166,7 +169,8 @@ export class TailnetServe {
 
   /** Turns the port off only while it still proxies to the recorded target; then forgets the record. */
   private async remove(p: Publication): Promise<void> {
-    const served = rootTargets(await this.cli(['serve', 'status', '--json']), p.httpsPort);
+    const name = await this.name(); // `off` acts on this name only
+    const served = rootTargets(await this.cli(['serve', 'status', '--json']), p.httpsPort, name ?? undefined);
     if (served.includes(p.target)) await this.cli(['serve', `--https=${p.httpsPort}`, `--set-path=${ROOT_PATH}`, 'off']);
     else if (served.length) this.diag('tailnet-config-replaced', { pluginId: p.pluginId, httpsPort: p.httpsPort });
     this.save(this.read().filter((r) => !(r.pluginId === p.pluginId && r.httpsPort === p.httpsPort)));
@@ -179,7 +183,7 @@ export class TailnetServe {
   }
 
   private read(): Publication[] {
-    if (!existsSync(this.file)) return [...this.unrecorded];
+    if (!existsSync(this.file)) return [];
     try {
       const list: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       return Array.isArray(list) ? list.filter(isPublication) : [];

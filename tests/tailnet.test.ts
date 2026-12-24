@@ -183,18 +183,20 @@ describe('tailnet publishing', () => {
     expect([...tailscale.ports.get(HTTPS_PORT)!]).toEqual([['/owner', 'http://127.0.0.1:3000']]);
   });
 
-  it('adopts config an earlier build set without recording it, while the profile has no record file', async () => {
-    const profile = tempDir();
-    const file = join(profile, 'tailnet-serve.json');
+  it('leaves the owner’s folder alone when the computer’s old name still lists its own route', async () => {
+    const file = join(tempDir(), 'tailnet-serve.json');
     const tailscale = fakeTailscale();
-    tailscale.mount(HTTPS_PORT, '/', TARGET);
-    const legacy = [{ pluginId: 'probe', httpsPort: HTTPS_PORT, target: TARGET }];
-    await new TailnetServe(tailscale.cli, file, () => undefined, legacy).reconcile(() => false);
-    expect(tailscale.ports.size).toBe(0);
-    // Once the file exists, it alone says what ChattyPop set.
-    tailscale.mount(HTTPS_PORT, '/', TARGET);
-    await new TailnetServe(tailscale.cli, file, () => undefined, legacy).reconcile(() => false);
-    expect(tailscale.root(HTTPS_PORT)).toBe(TARGET);
+    let oldName = '';
+    const cli = async (args: string[]): Promise<string> => {
+      const out = await tailscale.cli(args);
+      return oldName && args.join(' ') === 'serve status --json' ? JSON.stringify({ Web: { ...JSON.parse(out).Web, [oldName]: { Handlers: { '/': handler(TARGET) } } } }) : out;
+    };
+    const tailnet = new TailnetServe(cli, file, () => undefined);
+    await tailnet.publish('probe', HTTPS_PORT, LOCAL_PORT);
+    oldName = `old.tail1.ts.net:${HTTPS_PORT}`;
+    tailscale.mount(HTTPS_PORT, '/', '/srv/files');
+    await tailnet.withdraw('probe', HTTPS_PORT);
+    expect(tailscale.root(HTTPS_PORT)).toBe('/srv/files');
   });
 
   it('records before it publishes, so config set by a command that failed is still removed', async () => {
