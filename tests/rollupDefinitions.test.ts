@@ -1,4 +1,5 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { visibleChannelSql } from '../src/core/queries/privacy';
 import { tempDb } from './helpers';
 import { reconcileDefinition } from '../src/core/rollups/definitions';
 import { installRollupStore, rollupTable } from '../src/core/rollups/store';
@@ -49,7 +50,7 @@ describe('persistent generated rollup definitions', () => {
     }
     rollupTable(db, 'probe', 'counts', spec);
     for (const view of [`${table}_visible`, `${table}_all_time_visible`]) {
-      expect(db.prepare('SELECT sql FROM sqlite_schema WHERE name = ?').pluck().get(view)).toContain('hidden_channels');
+      expect(db.prepare('SELECT sql FROM sqlite_schema WHERE name = ?').pluck().get(view)).toContain(visibleChannelSql('r.channel_id'));
     }
     expect(db.prepare('SELECT COUNT(*) FROM pragma_table_info(?)').pluck().get(table)).toBe(4);
   });

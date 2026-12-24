@@ -2,7 +2,7 @@
 // Privacy mode leaves out people tied only to hidden places (visiblePersonSql).
 import type { PersonMatch } from '@shared/contract';
 import type { Db } from '../db';
-import { inListSql, listParam } from './idList';
+import { listParam } from './idList';
 import { membersWhoSee } from './mentions';
 import { LIKE_ESCAPE, likeLiteral, namedUserIdsSql, plainNameSql } from './names';
 import { visibleChannelSql, visiblePersonSql } from './privacy';
@@ -24,7 +24,7 @@ export function findPeople(db: Db, query: string, limit: number): PersonMatch[] 
   const q = query.trim();
   if (!q) return [];
   return db
-    .prepare(`WITH found(id) AS (${NAMED_IDS}) SELECT ${COLUMNS} FROM found JOIN users u ON u.id = found.id WHERE ${visiblePersonSql('u.id')} ORDER BY ${PREFIX_FIRST}, name COLLATE NOCASE LIMIT @limit`)
+    .prepare(`WITH found(id) AS (${NAMED_IDS}) SELECT ${COLUMNS} FROM found JOIN users u ON u.id = found.id WHERE ${visiblePersonSql('u.id', 'SELECT id FROM found')} ORDER BY ${PREFIX_FIRST}, name COLLATE NOCASE LIMIT @limit`)
     .all({ ...likeParams(q), limit }) as PersonMatch[];
 }
 
@@ -58,5 +58,6 @@ export function findSearchAuthors(db: Db, name: string, query: string, shownChan
 /** The people `ids` name that may show; ids the archive doesn't know are left out. */
 export function peopleByIds(db: Db, ids: string[]): PersonMatch[] {
   if (!ids.length) return [];
-  return db.prepare(`SELECT ${COLUMNS} FROM users u WHERE ${inListSql('u.id')} AND ${visiblePersonSql('u.id')}`).all(listParam(ids)) as PersonMatch[];
+  return db.prepare(`WITH asked(id) AS (SELECT value FROM json_each(?))
+    SELECT ${COLUMNS} FROM users u WHERE u.id IN (SELECT id FROM asked) AND ${visiblePersonSql('u.id', 'SELECT id FROM asked')}`).all(listParam(ids)) as PersonMatch[];
 }
