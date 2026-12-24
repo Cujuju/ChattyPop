@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SavedDraftFile, DraftFileInput } from '../src/renderer/src/state/draftFiles';
-import { UPLOAD_GONE } from '@shared/compose';
+import { UPLOAD_CHUNK_BYTES, UPLOAD_GONE } from '@shared/compose';
 import { acceptedMessage } from './postedMessageFixture';
 
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
@@ -44,7 +44,7 @@ const drafts = await import(draftsPath) as {
 const box = await import(outboxPath) as {
   enqueue(job: import('../src/renderer/src/state/outboxQueue').OutboxJob<unknown>): void;
   outgoing(channelId: string): { phase: string | null; progress: number | null; status: string }[];
-  uploadFiles(channelId: string, accountId: string | null, files: SavedDraftFile[], progress: (p: number) => void): Promise<string[]>;
+  uploadFiles(channelId: string, accountId: string | null, files: SavedDraftFile[], progress: (p: number) => void, wanted?: (index: number) => boolean): Promise<string[]>;
   pieceTimeoutMs(concurrency: number): number;
 };
 let channel = 0;
@@ -65,6 +65,7 @@ function send(id: string) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal('document', undefined);
   env.unlocked = true;
   env.account = 'owner';
   env.count = 0;
@@ -204,6 +205,66 @@ it('abandons an upload removed while preparation is pending', async () => {
   gate.resolve();
   await settle();
   expect(env.prepareUploads).not.toHaveBeenCalled();
+});
+
+it('stops an upload removed while its pieces go, so on the phone the next file goes at once', async () => {
+  vi.stubGlobal('document', { documentElement: { dataset: { surface: 'companion' } } });
+  const gate = deferred();
+  env.uploadChunk.mockReturnValueOnce(gate.promise);
+  const id = `channel-${channel++}`;
+  drafts.attachFiles(id, [new File([new Uint8Array(3 * UPLOAD_CHUNK_BYTES)], 'wrong.zip')]);
+  await vi.waitFor(() => expect(env.uploadChunk).toHaveBeenCalledTimes(1));
+  drafts.removeFile(id, drafts.draftFiles(id)[0]!.id);
+  drafts.attachFiles(id, [new File(['right'], 'right.txt')]);
+  gate.resolve();
+  await vi.waitFor(() => expect(env.finishUpload).toHaveBeenCalledWith('t2'));
+  expect(env.uploadChunk.mock.calls.map(([token]) => token)).toEqual(['t1', 't2']);
+  expect(env.finishUpload).toHaveBeenCalledTimes(1);
+});
+
+it('sends no piece of a file removed while that piece was read', async () => {
+  const file = new File(['wrong'], 'wrong.txt');
+  const read = deferred();
+  const piece = { arrayBuffer: vi.fn(async () => { await read.promise; return new ArrayBuffer(file.size); }) };
+  vi.spyOn(file, 'slice').mockReturnValue(piece as unknown as Blob);
+  let wanted = true;
+  const done = box.uploadFiles('any', 'owner', [{ file, description: '', spoiler: false }], () => undefined, () => wanted);
+  await vi.waitFor(() => expect(piece.arrayBuffer).toHaveBeenCalled());
+  wanted = false;
+  read.resolve();
+  await done;
+  expect(env.uploadChunk).not.toHaveBeenCalled();
+  expect(env.finishUpload).not.toHaveBeenCalled();
+});
+
+it('does not read on in a removed file, so one gone from disk leaves the rest of the batch going', async () => {
+  const gone = new File([new Uint8Array(2 * UPLOAD_CHUNK_BYTES)], 'gone.zip');
+  const slice = gone.slice.bind(gone);
+  vi.spyOn(gone, 'slice').mockImplementation((start, end) => (start ? { arrayBuffer: () => Promise.reject(new Error('NotReadableError')) } as unknown as Blob : slice(start, end)));
+  const files: SavedDraftFile[] = [gone, new File(['kept'], 'kept.txt')].map((file) => ({ file, description: '', spoiler: false }));
+  let wanted = true;
+  env.uploadChunk.mockImplementationOnce(async () => { wanted = false; });
+  await box.uploadFiles('any', 'owner', files, () => undefined, (i) => i !== 0 || wanted);
+  expect(env.finishUpload.mock.calls).toEqual([['t2']]);
+});
+
+it('counts progress without a file no longer wanted', async () => {
+  const files: SavedDraftFile[] = ['dropped', 'kept'].map((name) => ({ file: new File([name], name), description: '', spoiler: false }));
+  const progress = vi.fn();
+  await box.uploadFiles('any', 'owner', files, progress, (i) => files[i]!.file.name === 'kept');
+  expect(env.finishUpload.mock.calls).toEqual([['t2']]);
+  expect(progress.mock.lastCall).toEqual([1]);
+});
+
+it('stops encoding a video removed from its draft', async () => {
+  let signal: AbortSignal | undefined;
+  env.prepare.mockImplementationOnce((_files: File[], _limit: number, _progress: unknown, s?: AbortSignal) => new Promise(() => { signal = s; }));
+  const id = `channel-${channel++}`;
+  drafts.attachFiles(id, [new File(['vid'], 'clip.mp4', { type: 'video/mp4' })]);
+  await settle();
+  expect(signal?.aborted).toBe(false);
+  drafts.removeFile(id, drafts.draftFiles(id)[0]!.id);
+  expect(signal?.aborted).toBe(true);
 });
 
 it('batches multi-file attach into one prepare + one prepareUploads and uploads concurrently in slot order', async () => {
