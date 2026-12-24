@@ -2,7 +2,7 @@
 import type { PersonProfile } from '@shared/contract';
 import { nameFontFrom, serverTagFrom } from './messageExtras';
 import type { Db } from '../db';
-import { visibleChannelSql, visibleMessageSql } from './privacy';
+import { nothingHidden, visibleChannelSql, visibleMessageSql } from './privacy';
 
 /** Channels listed: enough to show where someone lives without a long scroll. */
 export const PERSON_TOP_CHANNELS = 8;
@@ -17,19 +17,21 @@ export function personProfile(db: Db, userId: string): PersonProfile | null {
     | { id: string; username: string; global_name: string | null; avatar: string | null; name_style: string | null; decoration: string | null; tag_guild_id: string | null; tag: string | null; tag_badge: string | null }
     | undefined;
   if (!user) return null;
-  // Every per-message part reads only this person's visible messages.
-  const theirs = `m.author_id = @user AND ${visibleMessageSql('m')}`;
+  // Every per-message part reads only this person's visible messages. The read helper runs the profile in one snapshot.
+  const allVisible = nothingHidden(db);
+  const theirs = `m.author_id = @user${allVisible ? '' : ` AND ${visibleMessageSql('m')}`}`;
   const totals = db
     .prepare(
-      `SELECT COUNT(*) AS messages, COUNT(m.edited_ts) AS edited, COUNT(m.deleted_at) AS deleted, MIN(m.ts) AS firstTs, MAX(m.ts) AS lastTs,
-              (SELECT COUNT(DISTINCT ml.link_id) FROM message_links ml JOIN messages m ON m.id = ml.message_id WHERE ${theirs}) AS links,
-              (SELECT COUNT(*) FROM attachments a JOIN messages m ON m.id = a.message_id WHERE ${theirs}) AS attachments
-       FROM messages m WHERE ${theirs}`,
+      // MATERIALIZED: the three counts test each message's visibility once between them. CROSS JOIN seeks from each message.
+      `WITH theirs AS MATERIALIZED (SELECT m.id, m.ts, m.edited_ts, m.deleted_at FROM messages m WHERE ${theirs})
+       SELECT COUNT(*) AS messages, COUNT(edited_ts) AS edited, COUNT(deleted_at) AS deleted, MIN(ts) AS firstTs, MAX(ts) AS lastTs,
+              (SELECT COUNT(DISTINCT ml.link_id) FROM theirs t CROSS JOIN message_links ml ON ml.message_id = t.id) AS links,
+              (SELECT COUNT(*) FROM theirs t CROSS JOIN attachments a ON a.message_id = t.id) AS attachments
+       FROM theirs`,
     )
     .get({ user: userId }) as PersonProfile['totals'] & { firstTs: number | null; lastTs: number | null };
   // With nothing hidden, channel_authors answers top channels from its index without scanning messages.
-  const nothingHidden = db.prepare('SELECT 1 FROM hidden_ids LIMIT 1').get() === undefined;
-  const channels = (nothingHidden
+  const channels = (allVisible
     ? db.prepare(
         `SELECT ca.channel_id AS channelId, COALESCE(c.name, ca.channel_id) AS channelName, g.id AS guildId, g.name AS guildName, g.icon AS guildIcon,
                 ca.messages AS count, ca.last_ts AS lastTs

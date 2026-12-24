@@ -160,7 +160,8 @@ export function searchStatement(text: string, limit: number, sort: SearchSort, s
   const q = ftsQuery(parsed.words);
   const f = termsSql(parsed.terms, self, q ? SETS : { walk: true, dense });
   if (!q && !f.where.length) return null;
-  const filters = ` AND ${[...f.where, visibleMessageSql('m')].join(' AND ')}`;
+  const terms = f.where.map((w) => ` AND ${w}`).join('');
+  const filters = `${terms} AND ${visibleMessageSql('m')}`;
   const select = `SELECT m.id AS messageId, m.channel_id AS channelId, COALESCE(c.name, m.channel_id) AS channelName,
                          m.author_id AS authorId, ${displayNameSql('m.author_id', 'm.channel_id')} AS authorName, u.avatar AS authorAvatar, m.ts, ${rawJsonSql('$.mentions')} AS mentionsJson, m.pruned_at AS prunedAt`;
   const joins = 'LEFT JOIN channels c ON c.id = m.channel_id LEFT JOIN users u ON u.id = m.author_id';
@@ -169,7 +170,8 @@ export function searchStatement(text: string, limit: number, sort: SearchSort, s
   }
   // A common word matches much of the archive: rank bare ids first, then read names, mentions and highlights for the shown few.
   const union = searchIndexUnion(q, (fts, hit) => `SELECT m.id, m.ts, '${fts}' AS source, ${hit} AS hit, bm25(${fts}) AS score`, joins, filters, f.params, {
-    sql: `EXISTS (SELECT 1 FROM messages m ${joins} WHERE m.id = s.id${filters})`, params: f.params,
+    // linkMetadataAllowedSql already tests a supplying share's visibility.
+    sql: terms ? `EXISTS (SELECT 1 FROM messages m ${joins} WHERE m.id = s.id${terms})` : '1', params: f.params,
   });
   const order = (alias: string): string => (sort === 'relevance' ? `${alias}score` : `${alias}ts ${TIME_ORDER[sort]}`);
   // One pass per index marks every shown hit: a match run per row would expand the last word's prefix again each time.

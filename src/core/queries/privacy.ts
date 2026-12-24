@@ -4,8 +4,8 @@ import type { PluginDb } from '../plugins/pluginDb';
 import type { ArchiveRead } from '../plugins/pluginDb';
 import { inListSql, listParam } from './idList';
 
-/** SQL true when channel id `column` is not hidden. */
-export const visibleChannelSql = (column: string): string => `${column} NOT IN (SELECT id FROM hidden_channels)`;
+/** SQL true when channel id `column` is not hidden. Reads the table under the hidden_channels view, which compiles faster. */
+export const visibleChannelSql = (column: string): string => `${column} NOT IN (SELECT id FROM hidden_ids WHERE kind = 'channel')`;
 
 /** Which of `channelIds` privacy mode leaves visible: an event about a hidden one reaches no view, phone or plugin. */
 export const visibleChannelIds = (db: PluginDb, channelIds: string[]): Set<string> =>
@@ -13,6 +13,9 @@ export const visibleChannelIds = (db: PluginDb, channelIds: string[]): Set<strin
 
 /** Uncorrelated SQL guard evaluates once per statement; hidden-id scans occur per row only when privacy scope is nonempty. */
 export const NOTHING_HIDDEN_SQL = 'NOT EXISTS (SELECT 1 FROM hidden_ids)';
+
+/** Whether nothing is hidden, for choosing SQL that runs in the same snapshot; never keep a statement chosen this way. */
+export const nothingHidden = (db: PluginDb): boolean => db.prepare(`SELECT ${NOTHING_HIDDEN_SQL}`).pluck().get() === 1;
 
 /** People tied to places by posting, membership or a DM's recipients, with each place's id (`place`) and server (`guild`). */
 const PERSON_TIES = `SELECT ca.author_id AS person, ca.channel_id AS place, c.guild_id AS guild FROM channel_authors ca JOIN channels c ON c.id = ca.channel_id
@@ -23,25 +26,33 @@ const PERSON_TIES = `SELECT ca.author_id AS person, ca.channel_id AS place, c.gu
 /** 1 for a tie to a hidden place (a hidden channel or server), else 0; a membership has no channel. */
 const HIDDEN_TIE = `(IFNULL(place IN (SELECT id FROM hidden_channels), 0) OR IFNULL(guild IN (SELECT id FROM hidden_ids), 0))`;
 
-/**
- * SQL true when person id `column` may show: privacy mode hides one tied only to hidden places. One with no tie at all
- * (seen only in a reaction or a mention) is not tied to a place, so shows.
- */
-export const visiblePersonSql = (column: string): string =>
-  `(${NOTHING_HIDDEN_SQL} OR ${column} NOT IN (SELECT person FROM (${PERSON_TIES}) GROUP BY person HAVING MIN(${HIDDEN_TIE}) = 1))`;
+/** SQL true when person id `column`, one of `asked` (a SELECT of ids), may show: not tied only to hidden places. No tie at all shows. */
+export const visiblePersonSql = (column: string, asked: string): string =>
+  `(${NOTHING_HIDDEN_SQL} OR ${column} NOT IN (SELECT person FROM (${PERSON_TIES}) WHERE person IN (${asked}) GROUP BY person HAVING MIN(${HIDDEN_TIE}) = 1))`;
 
-/** SQL true when `text` holds a hidden channel or server id (no guard: callers add NOTHING_HIDDEN_SQL). */
-const hiddenRefSql = (text: string): string => `EXISTS (SELECT 1 FROM hidden_ids h WHERE instr(${text}, h.id) > 0)`;
+/** The fewest digits SNOWFLAKE_ID accepts. A hidden id with fewer turns the shortcut off, never the check. */
+const ID_DIGITS = 15;
+/** GLOB pattern of text holding a Discord id's worth of digits in a row. */
+const DIGIT_RUN = `'*${'[0-9]'.repeat(ID_DIGITS)}*'`;
+
+/** SQL false when no hidden id can be in `text`: all ids have a digit run, it has none. GLOB stops at a NUL and skips BLOBs, unlike instr. */
+const mayHoldHiddenIdSql = (text: string): string =>
+  `(EXISTS (SELECT 1 FROM hidden_ids WHERE id NOT GLOB ${DIGIT_RUN}) OR CAST(${text} AS TEXT) GLOB ${DIGIT_RUN} OR instr(${text}, char(0)) > 0)`;
+
+/** SQL true when `text` holds a hidden channel or server id (no guard: callers add NOTHING_HIDDEN_SQL). A subquery, so reading `text` doesn't sway the outer query's index. */
+const hiddenRefSql = (text: string): string =>
+  `(SELECT ${mayHoldHiddenIdSql(text)} AND EXISTS (SELECT 1 FROM hidden_ids h WHERE instr(${text}, h.id) > 0))`;
 
 /** SQL excludes text containing hidden channel/server mentions or Discord channel links. */
 export const noHiddenRefSql = (text: string): string => `(${NOTHING_HIDDEN_SQL} OR NOT ${hiddenRefSql(text)})`;
 
-/** SQL true when message alias `m` is in a visible channel and names no hidden one. */
-export const visibleMessageSql = (m: string): string => `(${visibleChannelSql(`${m}.channel_id`)} AND ${noHiddenRefSql(`${m}.content`)})`;
+/** SQL true when message alias `m` is in a visible channel and names no hidden one. The guard leads: nothing hidden tests nothing per row. */
+export const visibleMessageSql = (m: string): string =>
+  `(${NOTHING_HIDDEN_SQL} OR (${visibleChannelSql(`${m}.channel_id`)} AND NOT ${hiddenRefSql(`${m}.content`)}))`;
 
 /** SQL true when a row about message `idColumn` in channel `channelColumn` is visible: its channel is, and the message (when archived) names no hidden id. */
 export const visibleMessageRefSql = (channelColumn: string, idColumn: string): string =>
-  `(${visibleChannelSql(channelColumn)} AND (${NOTHING_HIDDEN_SQL} OR NOT EXISTS (SELECT 1 FROM messages hm WHERE hm.id = ${idColumn} AND ${hiddenRefSql('hm.content')})))`;
+  `(${NOTHING_HIDDEN_SQL} OR (${visibleChannelSql(channelColumn)} AND NOT EXISTS (SELECT 1 FROM messages hm WHERE hm.id = ${idColumn} AND ${hiddenRefSql('hm.content')})))`;
 
 /**
  * SQL true when a reply's copy of message `id` may show: its archived copy (if any) is visible, and Discord's
