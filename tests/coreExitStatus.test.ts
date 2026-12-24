@@ -4,6 +4,7 @@ import { HEADER_STUBS } from './containedViewsFixture';
 import { CONTAINMENT_ADAPTER, buildContainment } from './containmentBuild';
 import type { TestNode } from './sectionSplitHarness';
 
+/** The windows get it inside Electron's own words about the call. */
 const EXIT = 'core exited with code 1';
 /** The status bar's other stores, idle: only the archive's own status is under test. */
 const IDLE_STORES = {
@@ -18,7 +19,7 @@ const IDLE_STORES = {
   './StatusBar.module.css': `export default {};`,
   '@/api': `
     let ended = null, listener = () => {};
-    export const end = (message) => { ended = new Error(message); listener({ type: 'status-changed' }); };
+    export const end = (message) => { ended = new Error(\`Error invoking remote method 'core:invoke': Error: \${message}\`); listener({ type: 'status-changed' }); };
     export const api = {
       core: { status: async () => { if (ended) throw ended; return { totalBytes: 1024, dbBytes: 1024, mediaBytes: 0 }; } },
       onEvent: (l) => { listener = l; return () => {}; },

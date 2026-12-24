@@ -1,4 +1,5 @@
 import type { PlanUsageWindow } from '@shared/contract';
+import { coreErrorMessage } from '@shared/desktopConnection';
 import { BYTES_PER_GB, BYTES_PER_KB, BYTES_PER_MB, MS_PER_MIN } from '@shared/units';
 
 const THOUSAND = 1000;
@@ -26,8 +27,7 @@ export function formatTokens(n: number): string {
 export const countText = (n: number, word: string, many = `${word}s`): string => `${n} ${n === 1 ? word : many}`;
 
 /** A core error for display, without Electron's IPC wrapper text. */
-export const errorText = (err: unknown): string =>
-  err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err);
+export const errorText = (err: unknown): string => coreErrorMessage(err);
 
 const PERCENT = 100;
 /** "42%" for a 0..1 fraction. */
