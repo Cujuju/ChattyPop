@@ -131,9 +131,9 @@ export function registerDiscordHandlers(d: DiscordDeps): DiscordCalls {
     cancelScheduled: (id: unknown) => scheduled.remove(id), sendScheduledNow: (id: unknown) => scheduled.remove(id, true),
   };
   // The outbox may send it after a reload or reconnect: only as the account it was written as.
-  const send = async (m: unknown): ReturnType<typeof sendOwnerMessage> => {
+  const send = async (m: unknown, receivedAt?: number): ReturnType<typeof sendOwnerMessage> => {
     writtenAs(m);
-    const posted = await sendOwnerMessage(poster, m, uploads);
+    const posted = await sendOwnerMessage(poster, m, uploads, receivedAt);
     // Feed the accepted message into core immediately (non-blocking) so other windows, edits and reactions don't wait for the gateway echo.
     if (posted.message?.id && posted.message?.channel_id) d.core.tell?.('applyOwnSend', posted.message);
     return posted;
@@ -255,7 +255,9 @@ export function registerDiscordHandlers(d: DiscordDeps): DiscordCalls {
   handleMain(channels.shownChannel, () => d.discord.shownChannel ?? null);
   handleMain(channels.probe, () => probeDiscord(d.capture, d.discord.tap, recent, session, d.directory));
   // One gate for the window's and the phone's calls: posting calls refuse while posting is locked; each is an owner action.
-  const calls: DiscordCalls = session.actions(gatePosting(d.posting, { savedMessages, savedBookmarks, saveMessage, removeSavedMessage, send, ...scheduledCalls, uploadLimit, prepareUploads, uploadChunk, finishUpload, edit, deleteMessage, forward, react, gifs, expressions, setEmojiFavorite, emojiSource, commands, runCommand, autocomplete, useComponent, submitModal, roles, requestMembers, typing, createThread: startThread, votePoll, sendDirect: direct, profile, mutualFriends, reactors, pollVoters, setChatSettings }));
+  const gated = gatePosting(d.posting, { savedMessages, savedBookmarks, saveMessage, removeSavedMessage, send, ...scheduledCalls, uploadLimit, prepareUploads, uploadChunk, finishUpload, edit, deleteMessage, forward, react, gifs, expressions, setEmojiFavorite, emojiSource, commands, runCommand, autocomplete, useComponent, submitModal, roles, requestMembers, typing, createThread: startThread, votePoll, sendDirect: direct, profile, mutualFriends, reactors, pollVoters, setChatSettings });
+  // A send's time limits run while the lock is read too: its sender is already waiting.
+  const calls: DiscordCalls = session.actions({ ...gated, send: (m: unknown) => gated.send(m, Date.now()) });
   for (const name of PHONE_DISCORD_METHODS) ipcMain.handle(channels[name], (_e, ...args: unknown[]) => calls[name](...args));
   return calls;
 }

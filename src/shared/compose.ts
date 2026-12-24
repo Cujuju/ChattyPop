@@ -47,6 +47,8 @@ export interface OwnerMessage {
    * deduping the nonce; it throws POST_WINDOW_PASSED instead. Absent: no deadline (the owner chose to send anyway).
    */
   postWithinMs?: number;
+  /** The sender reports a failure this many ms after main receives it, so main starts no attempt it couldn't answer by then. Absent: the sender waits. */
+  answerWithinMs?: number;
 }
 
 /** A write whose steps (uploads, retries, a forward's note) span calls: it names the account it was written as. */
