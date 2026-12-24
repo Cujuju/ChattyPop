@@ -3,7 +3,7 @@
 // Saved on every change and loaded after a reload. A send that couldn't reach the desktop retries by itself while
 // Discord still dedupes its nonce. DOM-free (the app is injected), so it is tested directly; state/outbox.ts wires it.
 import { batchWrites, createStore } from '@plugin-sdk/renderer/containment';
-import { createSignal } from 'solid-js';
+import { createSignal, untrack } from 'solid-js';
 import { produce } from 'solid-js/store';
 import type { OwnerSend, PostedOwnerMessage } from '@shared/compose';
 import { MS_PER_MIN, MS_PER_S } from '@shared/units';
@@ -392,10 +392,15 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
     clearTimeout(retryTimer);
   }
 
-  /** Posting unlocked: each channel's waiting head goes, and what couldn't reach the desktop retries. */
+  /**
+   * Posting unlocked: each channel's waiting head goes, and what couldn't reach the desktop retries. Untracked: an
+   * effect that followed the queue would resend at each failure, not every AUTO_RETRY_MS.
+   */
   function resume(): void {
-    for (const [channelId, list] of Object.entries(outbox)) if (list[0]?.status === 'queued') void pump(channelId);
-    retryUnreachable();
+    untrack(() => {
+      for (const [channelId, list] of Object.entries(outbox)) if (list[0]?.status === 'queued') void pump(channelId);
+      retryUnreachable();
+    });
   }
 
   return { outgoing, sendingDismissed, dismissSending, enqueue, load, retryUnreachable, retrySend, editSend, discardSend, suspend, resume };
