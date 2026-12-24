@@ -1,5 +1,5 @@
-// Batches name reads per place/person. Name events refresh cached values; privacy changes clear them. Every name asked for is answered or asked for again.
-import { DESKTOP_CONNECTED_EVENT } from '@shared/desktopConnection';
+// Batches name reads per place/person. Name events refresh cached values; privacy changes clear them. A name whose read was lost is asked for again at the next of these, or once the desktop is back.
+import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/desktopConnection';
 import { createStore, reportFailure } from '@plugin-sdk/renderer/containment';
 import { reconcile } from 'solid-js/store';
 import type { PersonName } from '@shared/contract';
@@ -43,7 +43,8 @@ function flush(): void {
       const byId = new Map(found.map((n) => [n.id, n]));
       setNames(Object.fromEntries([...ids].map((id) => [keyOf(id, channelId), byId.get(id) ?? null])));
     }, (error: unknown) => {
-      reportFailure(error);
+      // Lost with the connection: no fault of the page, and each reconnect could add one to its few error reports.
+      if (!(error instanceof DesktopUnreachableError)) reportFailure(error);
       if (asked !== generation || startedOn !== connection) ask(channelId, ids);
       else addIds(lost, place, ids);
     });
