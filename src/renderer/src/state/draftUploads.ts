@@ -10,6 +10,8 @@ interface Upload {
   accountId: string | null;
   original: SavedDraftFile;
   active: boolean;
+  /** Aborted once the file leaves its draft. */
+  abandoned: AbortController;
   claimed: boolean;
   phase: Phase;
   progress: number;
@@ -20,8 +22,8 @@ interface Deps {
   unlocked(): boolean;
   accountId(): string | null;
   uploadLimit?(channelId: string): Promise<number>;
-  prepare(channelId: string, files: File[], progress: (p: number) => void, limitBytes?: number): Promise<File[]>;
-  upload(channelId: string, accountId: string | null, files: SavedDraftFile[], progress: (p: number) => void): Promise<string[]>;
+  prepare(channelId: string, files: File[], progress: (p: number) => void, limitBytes?: number, signal?: AbortSignal): Promise<File[]>;
+  upload(channelId: string, accountId: string | null, files: SavedDraftFile[], progress: (p: number) => void, wanted: (index: number) => boolean): Promise<string[]>;
 }
 const uploads = new WeakMap<object, Upload>();
 let deps: Deps | undefined;
@@ -34,7 +36,10 @@ export function copyDraftUpload(from: object, to: object): void {
 
 export function abandonDraftUpload(file: object): void {
   const upload = uploads.get(unwrap(file));
-  if (upload) upload.active = false;
+  if (upload) {
+    upload.active = false;
+    upload.abandoned.abort();
+  }
   uploads.delete(unwrap(file));
 }
 
@@ -59,7 +64,9 @@ function runGroup(
   const group: Promise<Map<Upload, Result>> = (async () => {
     const limitBytes = limitPromise ? await limitPromise : undefined;
     if (!d.unlocked() || !items.some((u) => u.active)) return new Map();
-    const prepared = await d.prepare(channelId, items.map((u) => u.original.file), (p) => report(items, 'preparing', p), limitBytes);
+    // Only a video takes long to prepare, and it is alone in its group.
+    const signal = items.length === 1 ? items[0]!.abandoned.signal : undefined;
+    const prepared = await d.prepare(channelId, items.map((u) => u.original.file), (p) => report(items, 'preparing', p), limitBytes, signal);
     if (!d.unlocked()) return new Map();
     const active: { upload: Upload; ready: SavedDraftFile }[] = [];
     for (const [i, upload] of items.entries()) {
@@ -69,7 +76,7 @@ function runGroup(
     if (!active.length) return new Map();
     const activeUploads = active.map((a) => a.upload);
     report(activeUploads, 'uploading', 0);
-    const tokens = await d.upload(channelId, accountId, active.map((a) => a.ready), (p) => report(activeUploads, 'uploading', p));
+    const tokens = await d.upload(channelId, accountId, active.map((a) => a.ready), (p) => report(activeUploads, 'uploading', p), (i) => activeUploads[i]!.active);
     const results = new Map<Upload, Result>();
     for (const [i, { upload, ready }] of active.entries()) {
       if (upload.active && tokens[i]) results.set(upload, { file: ready, token: tokens[i]! });
@@ -93,7 +100,7 @@ export function startDraftUploads(channelId: string, files: readonly SavedDraftF
   const videos: Upload[] = [];
   for (const file of files) {
     const original = { ...file };
-    const upload: Upload = { channelId, accountId, original, active: true, claimed: false, phase: 'preparing', progress: 0, done: Promise.resolve(null) };
+    const upload: Upload = { channelId, accountId, original, active: true, abandoned: new AbortController(), claimed: false, phase: 'preparing', progress: 0, done: Promise.resolve(null) };
     uploads.set(unwrap(file), upload);
     if (isVideoFile(file.file)) videos.push(upload);
     else immediate.push(upload);

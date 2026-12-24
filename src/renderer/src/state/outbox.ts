@@ -131,8 +131,8 @@ function unstalled<T>(call: Promise<T>, ms: number, signal?: AbortSignal): Promi
   });
 }
 
-/** Uploads each file to its Discord slot in UPLOAD_CHUNK_BYTES pieces with page-wide bounded concurrency, as `accountId` only; resolves the slots' tokens. */
-export async function uploadFiles(channelId: string, accountId: string | null, files: SavedDraftFile[], progress: (fraction: number) => void): Promise<string[]> {
+/** Uploads files to their Discord slots in pieces, page-wide concurrency bounded, as `accountId` only; resolves the slots' tokens. One no longer `wanted` stops at its next piece. */
+export async function uploadFiles(channelId: string, accountId: string | null, files: SavedDraftFile[], progress: (fraction: number) => void, wanted: (index: number) => boolean = () => true): Promise<string[]> {
   if (!files.length) return [];
   const slots = await unstalled(
     api.discord.prepareUploads(channelId, files.map((f) => ({ name: f.file.name, size: f.file.size, description: f.description, spoiler: f.spoiler })), accountId),
@@ -140,7 +140,7 @@ export async function uploadFiles(channelId: string, accountId: string | null, f
   );
   const limit = uploadConcurrencyLimit();
   const chunkTimeoutMs = pieceTimeoutMs(limit);
-  const total = files.reduce((n, f) => n + f.file.size, 0);
+  let total = files.reduce((n, f) => n + f.file.size, 0);
   let sent = 0;
   await mapConcurrent(slots, Math.min(limit, slots.length), async (slot, i, signal) => {
     const release = await acquireUploadSlot(signal);
@@ -148,6 +148,10 @@ export async function uploadFiles(channelId: string, accountId: string | null, f
       const file = files[i]!.file;
       for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
         signal.throwIfAborted();
+        if (!wanted(i)) {
+          total -= file.size - offset;
+          return;
+        }
         const bytes = new Uint8Array(await file.slice(offset, offset + UPLOAD_CHUNK_BYTES).arrayBuffer());
         signal.throwIfAborted();
         await unstalled(api.discord.uploadChunk(slot.token, offset, bytes), chunkTimeoutMs, signal);
@@ -155,6 +159,7 @@ export async function uploadFiles(channelId: string, accountId: string | null, f
         progress(total ? sent / total : 1);
       }
       signal.throwIfAborted();
+      if (!wanted(i)) return;
       await unstalled(api.discord.finishUpload(slot.token), SEND_BASE_TIMEOUT_MS, signal);
     } finally {
       release();
@@ -165,8 +170,8 @@ export async function uploadFiles(channelId: string, accountId: string | null, f
 }
 
 const uploadLimit = (channelId: string): Promise<number> => unstalled(api.discord.uploadLimit(channelId), SEND_BASE_TIMEOUT_MS);
-const prepare = async (channelId: string, files: File[], progress: (p: number) => void, limitBytes?: number): Promise<File[]> =>
-  prepareFiles(files, limitBytes ?? (await uploadLimit(channelId)), progress);
+const prepare = async (channelId: string, files: File[], progress: (p: number) => void, limitBytes?: number, signal?: AbortSignal): Promise<File[]> =>
+  prepareFiles(files, limitBytes ?? (await uploadLimit(channelId)), progress, signal);
 
 configureDraftUploads({ unlocked: postingUnlocked, accountId: () => selfId(), uploadLimit, prepare, upload: uploadFiles });
 
