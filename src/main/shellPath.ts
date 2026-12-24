@@ -1,6 +1,6 @@
 // A packaged app started from the Finder or a desktop launcher gets the system's bare PATH, not the owner's shell's, so
 // the tools the app runs (tailscale, claude, codex, npm) are not found. Windows gives every app the full PATH.
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute } from 'node:path';
@@ -36,18 +36,18 @@ export function mergedPath(current: string, shell: string | null, fallback: read
 /** The PATH the owner's login shell has (interactive, so it reads the same startup files a terminal does); null when it can't say. */
 function loginShellPath(): string | null {
   const shell = process.env['SHELL'] || DEFAULT_SHELL;
-  try {
-    // printenv, not $PATH: every shell runs it the same way (fish holds PATH as a list).
-    const output = execFileSync(shell, ['-ilc', `echo ${MARK}; printenv PATH; echo ${MARK}`], {
-      encoding: 'utf8',
-      timeout: SHELL_TIMEOUT_MS,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    return pathFromShellOutput(output);
-  } catch (err) {
-    diag('shell-path-failed', { shell, message: errorMessage(err) });
-    return null;
-  }
+  // printenv, not $PATH: every shell runs it the same way (fish holds PATH as a list).
+  const { stdout, error, status } = spawnSync(shell, ['-ilc', `echo ${MARK}; printenv PATH; echo ${MARK}`], {
+    encoding: 'utf8',
+    timeout: SHELL_TIMEOUT_MS,
+    // An interactive shell ignores SIGTERM, the default, and the call returns only once the shell is gone.
+    killSignal: 'SIGKILL',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  // Used even when time ran out: a job the startup files left running holds the output open after the PATH is printed.
+  const path = pathFromShellOutput(stdout ?? '');
+  if (!path) diag('shell-path-failed', { shell, message: error ? errorMessage(error) : `No PATH in its output (exit code ${status}).` });
+  return path;
 }
 
 /** Gives this process, and core (which inherits its environment), the owner's shell PATH. Call before core starts. */
