@@ -1,5 +1,5 @@
 // Multiple image/video attachments share mosaics; single media keeps intrinsic sizing. Audio/other files follow one per line.
-import { For, Show, createSignal } from 'solid-js';
+import { For, Index, Show, createSignal } from 'solid-js';
 import type { ArchiveAttachment, ArchiveMessage } from '@shared/contract';
 import { pluginPresents } from '@/state/plugins';
 import { uploadShownInline } from '@shared/chatSettings';
@@ -36,13 +36,14 @@ function MediaMosaic(props: { attachments: ArchiveAttachment[]; messageLink: str
   return (
     <figure class={styles.mosaic}>
       <div class={styles.grid} data-count={props.attachments.length}>
-        <For each={rows()}>
+        {/* By place: rows are cut anew each time, and a tile lasts as long as its attachment. */}
+        <Index each={rows()}>
           {(row) => (
-            <div class={styles.row} data-count={row.length}>
-              <For each={row}>{(a) => <MosaicTile attachment={a} messageLink={props.messageLink} />}</For>
+            <div class={styles.row} data-count={row().length}>
+              <For each={row()}>{(a) => <MosaicTile attachment={a} messageLink={props.messageLink} />}</For>
             </div>
           )}
-        </For>
+        </Index>
       </div>
       <MediaCaption notes={notes()} descriptions={shownDescriptions(props.attachments)} />
     </figure>

@@ -17,7 +17,10 @@ export function createSpoilerCover(key: () => string | null, senderSpoiler: () =
   const uncovered = useContext(SpoilersShown);
   const local = createMemo(() => isLocalSpoiler(key()));
   const [revealed, reveal] = createSignal(false);
-  createEffect(on([key, local, senderSpoiler], () => reveal(false)));
+  // By value: the same spoiler, read again from a new message object, stays revealed.
+  const spoiler = createMemo(key);
+  const sent = createMemo(senderSpoiler);
+  createEffect(on([spoiler, local, sent], () => reveal(false)));
   return { local, covered: () => !revealed() && (local() || (senderSpoiler() && !uncovered())), reveal: () => reveal(true) };
 }
 
