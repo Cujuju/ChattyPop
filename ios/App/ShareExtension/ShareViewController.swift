@@ -115,10 +115,13 @@ private final class ShareModel: ObservableObject {
     private func attachmentText(_ provider: NSItemProvider, type: UTType) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, error in
+                // An app that shares an NSString or NSURL object hands over its bytes.
+                let data = item as? Data
+                let url = item as? URL ?? data.flatMap { try? NSURL.object(withItemProviderData: $0, typeIdentifier: type.identifier) as URL }
                 if let error { continuation.resume(throwing: error) }
-                else if type == .url, let url = item as? URL, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                else if type == .url, let url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                     continuation.resume(returning: url.absoluteString)
-                } else if type == .plainText, let text = item as? String {
+                } else if type == .plainText, let text = item as? String ?? data.flatMap({ String(data: $0, encoding: .utf8) }) {
                     continuation.resume(returning: text)
                 } else {
                     continuation.resume(throwing: ShareError.message("Share a web URL or plain text."))
