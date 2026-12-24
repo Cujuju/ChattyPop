@@ -86,5 +86,7 @@ export function harness(choice: ChannelBackfillHistory) {
     for (const listener of listeners) listener({ type: 'setting-changed', key: SETTINGS_KEYS.archive, value: settings });
   };
   const choose = (id: string, history: ChannelBackfillHistory) => set({ channelBackfillHistory: { ...settings.channelBackfillHistory, [id]: history } });
-  return { db, archive, core, messages, threads, requests, discord, sync, run, settled, set, choose, settings: () => settings };
+  /** The sync phases announced for a channel, in order. */
+  const phases = (id: string) => events.flatMap((e) => (e.type === 'sync-progress' && e.channelId === id ? [e.phase] : []));
+  return { db, archive, core, messages, threads, requests, discord, sync, run, settled, set, choose, phases, settings: () => settings };
 }

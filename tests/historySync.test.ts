@@ -238,6 +238,29 @@ describe('older history while other channels have missed messages', () => {
     expect(h.requests.at(-1)!.query['before']).toBeDefined();
   });
 
+  it('is still fetched when the re-check before it is refused, and the sync ends with that failure', async () => {
+    const h = await restarted();
+    h.set({ reverifyChannelIds: [CHANNEL] });
+    h.discord.inFlight = (path, query) => {
+      if (path !== `channels/${CHANNEL}/messages` || query['after'] || query['before']) return;
+      h.discord.inFlight = null;
+      throw new Error('Discord 500');
+    };
+    await syncAll(h);
+    expect(h.archive.syncState(CHANNEL)).toMatchObject({ count: HISTORY_MESSAGES + 1, backfillComplete: true });
+    expect(h.phases(CHANNEL).at(-1)).toBe('error');
+  });
+
+  it('shows a channel as backfilling, not catching up, while it waits for the others', async () => {
+    const h = await restarted();
+    let waiting: string | undefined;
+    h.discord.inFlight = (path) => {
+      if (path.includes(OTHER)) waiting ??= h.phases(CHANNEL).at(-1);
+    };
+    await syncAll(h);
+    expect(waiting).toBe('backfill');
+  });
+
   it('stops at the next page when sync is paused, and goes on once it is turned back on', async () => {
     const h = await restarted();
     duringBackfill(h, () => h.set({ syncEnabled: false }));

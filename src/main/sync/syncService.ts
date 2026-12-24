@@ -223,8 +223,11 @@ export class SyncService {
       const next = place ? await this.history.backfillPage(channelId, place) : await this.catchUp(channelId);
       if (next) {
         this.backfills.set(channelId, next);
+        // It may wait for other channels: until its next page it must not read as still catching up.
+        if (!place) this.emit({ type: 'sync-progress', channelId, phase: 'backfill', fetched: next.fetched });
         return 'backfilling';
       }
+      if (place?.failure !== undefined) throw place.failure;
       this.emit({ type: 'sync-progress', channelId, phase: 'idle', fetched: 0 });
       return 'synced';
     } catch (err) {
@@ -237,18 +240,21 @@ export class SyncService {
   /** Fetches what `channelId` missed, re-checks it if due and queues its threads. Returns where its backfill goes on. */
   private async catchUp(channelId: string): Promise<BackfillPlace | null> {
     const kind = (await this.core.call('channelInfo', channelId))?.kind;
-    let place: BackfillPlace | null = null;
-    if (kind !== FORUM_CHANNEL_TYPE) {
-      place = await this.history.catchUp(channelId);
-      if (this.reverifyDue.delete(channelId)) {
+    const place = kind === FORUM_CHANNEL_TYPE ? null : await this.history.catchUp(channelId);
+    try {
+      if (kind !== FORUM_CHANNEL_TYPE && this.reverifyDue.delete(channelId)) {
         await this.history.reverify(channelId).catch((err: unknown) => {
           if (err instanceof DiscordNoAnswerError) this.reverifyDue.add(channelId); // still due; an answer, even a refusal, settles it
           throw err;
         });
       }
-    }
-    if (kind !== undefined && THREAD_PARENT_TYPES.has(kind)) {
-      await this.history.discoverThreads(channelId, (id) => this.enqueue(id));
+      if (kind !== undefined && THREAD_PARENT_TYPES.has(kind)) {
+        await this.history.discoverThreads(channelId, (id) => this.enqueue(id));
+      }
+    } catch (err) {
+      // Without an answer the channel is tried again, which finds its place; any other failure must not cost it its older history.
+      if (!place || err instanceof SyncStopped || err instanceof DiscordNoAnswerError) throw err;
+      return { ...place, failure: err };
     }
     return place;
   }

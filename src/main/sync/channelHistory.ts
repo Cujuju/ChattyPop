@@ -31,6 +31,8 @@ export class SyncStopped extends Error {}
 export interface BackfillPlace {
   before: string;
   fetched: number;
+  /** What failed after the channel caught up: the sync ends with it once the backfill has. */
+  failure?: unknown;
 }
 
 const maxId = (ms: RawMessage[]): string => ms.map((m) => m.id).reduce((a, b) => (compareSnowflakes(a, b) >= 0 ? a : b));
@@ -151,7 +153,7 @@ export class ChannelHistory {
     await this.store(channelId, page, 'older', reachedEnd);
     const fetched = place.fetched + page.length;
     this.emit({ type: 'sync-progress', channelId, phase: 'backfill', fetched });
-    return reachedEnd ? null : this.within(channelId, { before: minId(page), fetched });
+    return reachedEnd ? null : this.within(channelId, { ...place, before: minId(page), fetched });
   }
 
   /** `place`, or null past the cutoff, which bounds how far back pages are fetched (through its own millisecond); a fetched page is stored whole. */
