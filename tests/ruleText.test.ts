@@ -105,13 +105,19 @@ describe('rule text', () => {
       expect(runs(id)).toEqual([kept.id]);
     });
 
-    it.each(['/42|<3/', '/42|a < b/'])('has no digits for a pattern whose `<` is not a token: %s', (pattern) => {
+    it.each(['/42|<3/', '/42|a < b/', '/42|<\\s*50/', '/42|<(?:\\s|5)/', '/42|<[\\d ]/'])('has no digits for a pattern whose `<` is not a token: %s', (pattern) => {
       const id = watch(pattern);
       h.say('hi <@142424242424242429>');
       expect(runs(id)).toEqual([]);
     });
 
-    it.each(['/<[@#]!?\\d+>/', '/<(@|#)\\d+>/', '/\\d{17,20}/', '/[0-9]{18}/', `<@${ALICE.id}>`, ALICE.id])('still matches a pattern written for it: %s', (pattern) => {
+    it('is still its name for a pattern that also compares with `<`', () => {
+      const id = watch('/alice|<\\s*50/i');
+      const tagged = tag(`hi <@${ALICE.id}>`);
+      expect(runs(id)).toEqual([tagged.id]);
+    });
+
+    it.each(['/<[@#]!?\\d+>/', '/<(@|#)\\d+>/', '/<(?:t:|@)\\d+>/', '/<\\@\\d+>/', '/<?@\\d+>?/', '/<\\W\\d+>/', '/\\d{17,20}/', '/[0-9]{18}/', `<@${ALICE.id}>`, ALICE.id])('still matches a pattern written for it: %s', (pattern) => {
       const id = watch(pattern);
       expect(runs(id)).toEqual([]);
       const tagged = tag(`hi <@${ALICE.id}>`);

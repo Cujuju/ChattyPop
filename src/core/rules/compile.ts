@@ -37,8 +37,12 @@ export interface CompiledRule {
   matchesDirectly: boolean;
 }
 
-/** A pattern written for tokens as Discord sends them: `<` before what follows it in one (not a named group or lookbehind), an id, or that many digits. */
-const WRITTEN_FOR_TOKENS = /(?<!\(\?|\\k)<(?:[@#:.\\[(]|a\??:|t:)|\d{15,21}|(?:\\d|\[0-9\])\{1[5-9]/;
+/** In a pattern's source, what stands for the sign after a token's `<`: the sign itself, or a class or wildcard that takes it (no space or digit does). */
+const TOKEN_SIGN = String.raw`(?:[@#:/.]|\\[@#:/wWDS]|a\)?\??:|t:|id:|\[(?:\^|[^\]]*(?:[@#:/]|\\[wWDS])))`;
+/** Groups opened before the sign, with their earlier alternatives. */
+const OPENED_GROUPS = String.raw`(?:\((?:\?:)?(?:[^()|]*\|)*)*`;
+/** A pattern written for tokens as Discord sends them: `<` (not a named group's or lookbehind's) and a token's sign, an id, or that many digits. */
+const WRITTEN_FOR_TOKENS = new RegExp(String.raw`(?<!\(\?|\\k)<\??${OPENED_GROUPS}${TOKEN_SIGN}|\d{15,21}|(?:\\d|\[0-9\])\{1[5-9]`);
 
 /** The id, or a timestamp's seconds, that ends a DISCORD_TOKEN. */
 const TOKEN_NUMBER = /-?\d+(?=(?::\w)?>$)/;
