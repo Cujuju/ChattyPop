@@ -8,7 +8,7 @@ import { TEXT_COLLAPSED_LINES, TEXT_EXPANDED_LINES, TEXT_PREVIEW_BYTES, isMarkdo
 import { kilobytesText } from '@/ui/format';
 import { ModalDialog } from '@/ui/ModalDialog';
 import { Select } from '@/ui/Select';
-import { LANGUAGES, highlightLines, languageFor, type CodeLine } from '@/ui/highlight';
+import { LANGUAGES, highlightLines, languageFor, plainLines, type CodeLine } from '@/ui/highlight';
 import { MarkdownDocument } from '@/ui/mdDocument';
 import { MARKDOWN_CUT_NOTICE, parseDocument } from '@/ui/mdDocumentParse';
 import { FileIcon } from './FileIcon';
@@ -88,7 +88,9 @@ export function TextAttachment(props: { attachment: ArchiveAttachment; onUnreada
     () => !formatted() && preview() && ([preview()!.text, language()] as const),
     ([text, lang]) => highlightLines(text, lang),
   );
-  const shown = () => lines()?.slice(0, expanded() ? TEXT_EXPANDED_LINES : TEXT_COLLAPSED_LINES) ?? [];
+  /** Plain until the highlighting is in. */
+  const code = createMemo(() => lines() ?? plainLines(preview()?.text ?? ''));
+  const shown = () => code().slice(0, expanded() ? TEXT_EXPANDED_LINES : TEXT_COLLAPSED_LINES);
   const lineCount = createMemo(() => preview()?.text.split('\n').length ?? 0);
   const document = createMemo(() => formatted() && preview() ? parseDocument(preview()!.text) : undefined);
   const modePicker = () => <Select class={styles.language} label="View" value={mode()} options={MODE_OPTIONS} onChange={setMode} />;
@@ -106,7 +108,7 @@ export function TextAttachment(props: { attachment: ArchiveAttachment; onUnreada
         </div>
       </header>
       <Show when={preview()} fallback={<div class={styles.loading} aria-busy="true" />}>
-        <Show when={formatted()} fallback={<Show when={lines()} fallback={<div class={styles.loading} aria-busy="true" />}><Code lines={shown()} /></Show>}>
+        <Show when={formatted()} fallback={<Code lines={shown()} />}>
           <div class={styles.formatted} data-collapsed={!expanded()} style={{ '--collapsed-lines': TEXT_COLLAPSED_LINES }}>
             <MarkdownDocument nodes={document()?.nodes ?? []} />
           </div>
@@ -133,7 +135,7 @@ export function TextAttachment(props: { attachment: ArchiveAttachment; onUnreada
         <ModalDialog id={`text-attachment-${a().id}`} open title={a().filename} size="wide" onClose={() => setWindowOpen(false)}>
           <div class={styles.window} onKeyDown={selectCode} tabIndex={-1}>
             <Show when={markdown()}><div class={styles.header}>{modePicker()}</div></Show>
-            <Show when={formatted()} fallback={<Code lines={lines() ?? []} />}>
+            <Show when={formatted()} fallback={<Code lines={code()} />}>
               <MarkdownDocument nodes={document()?.nodes ?? []} />
               <Show when={document()?.cut}><span class={styles.notice}>{MARKDOWN_CUT_NOTICE}</span></Show>
             </Show>

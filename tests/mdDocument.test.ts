@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { readdirSync, renameSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RendererConfigFactory } from 'electron-vite';
+import { describe, expect, it, vi } from 'vitest';
 import { Marked } from 'marked';
+import { build, type Rollup } from 'vite';
 import { isMarkdownFile, isTextFile } from '@shared/textFiles';
 import { isSafeMarkdownHref } from '../src/renderer/src/ui/mdParse';
 import { tokenizeMath } from '../src/renderer/src/ui/mdMath';
 import { MARKDOWN_TOKEN_LIMIT, documentTokens, parseDocument, type DocumentNode } from '../src/renderer/src/ui/mdDocumentParse';
+import config from '../electron.vite.config';
+import { CONTAINMENT_ADAPTER, buildContainment } from './containmentBuild';
+import { settleAsync } from './helpers';
+import type { TestNode } from './sectionSplitHarness';
 
 function flatten(nodes: DocumentNode[]): DocumentNode[] {
   return nodes.flatMap((node) => [node, ...('children' in node ? flatten(node.children)
@@ -109,5 +118,55 @@ describe('Discord document token budget', () => {
     const result = documentTokens(new Marked().lexer('| h |\n| - |\n| **first** |\n| TAIL |'), 3);
     expect(result).toMatchObject({ count: 3, cut: true });
     expect(textOf(result.nodes)).not.toContain('TAIL');
+  });
+});
+
+describe('libraries only some documents need', () => {
+  const LIBRARIES = ['temml', '@shikijs/core', '@shikijs/engine-javascript'];
+
+  it('stay out of what every page loads at startup', async () => {
+    const page = await new RendererConfigFactory(config({ command: 'build', mode: 'production' }).renderer!, { configFile: false, logLevel: 'silent' }, {}).build();
+    const { output } = (await build({ ...page, build: { ...page.build, write: false, minify: false } })) as Rollup.RolldownOutput;
+    const chunks = new Map(output.flatMap((file) => (file.type === 'chunk' ? [[file.fileName, file] as const] : [])));
+    const librariesIn = (files: Iterable<string>): string[] => {
+      const modules = [...files].flatMap((file) => chunks.get(file)!.moduleIds.map((id) => id.replaceAll('\\', '/')));
+      return LIBRARIES.filter((library) => modules.some((id) => id.includes(`/node_modules/${library}/`)));
+    };
+    const startup = new Set<string>();
+    const load = (file: string): void => {
+      if (startup.has(file)) return;
+      startup.add(file);
+      chunks.get(file)!.imports.forEach(load);
+    };
+    for (const chunk of chunks.values()) if (chunk.isEntry) load(chunk.fileName);
+    expect(librariesIn(chunks.keys())).toEqual(LIBRARIES);
+    expect(librariesIn(startup)).toEqual([]);
+  });
+
+  it('formulas show their source while the renderer cannot load, and the next one loads it for all', async () => {
+    const client = await buildContainment<{ folder: string; formula(text: string, display: boolean): TestNode }>(`
+      import { MarkdownDocument } from '@/ui/mdDocument';
+      import { node, render } from '${CONTAINMENT_ADAPTER}';
+      export const folder = import.meta.url;
+      export const formula = (text, display) => {
+        const root = node('root');
+        render(() => <MarkdownDocument nodes={[{ kind: 'math', text, display }]} />, root);
+        return root;
+      };`, { './MarkdownLink': 'export const MarkdownLink = () => null;', './highlight': 'export const highlightLines = () => undefined;' });
+    const folder = dirname(fileURLToPath(client.folder));
+    const chunk = readdirSync(folder, { recursive: true, encoding: 'utf8' }).find((file) => /temml/i.test(file));
+    expect(chunk, 'the formula renderer is a chunk of its own').toBeDefined();
+    const file = join(folder, chunk!);
+    const span = (root: TestNode): TestNode => root.children[0]!.children[0]!;
+
+    renameSync(file, `${file}.missing`);
+    const first = client.formula('x^2', false);
+    await settleAsync();
+    expect(span(first).children.map((text) => text.text)).toEqual(['$x^2$']);
+
+    renameSync(`${file}.missing`, file);
+    const second = client.formula('y', true);
+    await vi.waitFor(() => expect(span(second).props['innerHTML']).toContain('<math'));
+    expect(span(first).props['innerHTML']).toContain('<msup>');
   });
 });
