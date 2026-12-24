@@ -120,6 +120,22 @@ describe('waiting to ask Jev again', () => {
     expect(provider.lastError).toBeNull();
   });
 
+  it('keeps the last error when a request is cancelled in flight while Jev is down', async () => {
+    replies = Array.from({ length: 3 }, () => http(503));
+    ask();
+    await vi.advanceTimersByTimeAsync(LONG_MS);
+    const outage = provider.lastError;
+    const off = new AbortController();
+    replies = [() => new Promise((_, reject) => off.signal.addEventListener('abort', () => reject(off.signal.reason)))];
+    const cancelled = ask(off.signal);
+    await vi.advanceTimersByTimeAsync(0);
+    off.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cancelled.state).toBe('failed');
+    expect(outage?.message).toMatch(/^Jev: /);
+    expect(provider.lastError).toBe(outage);
+  });
+
   it('asks once per request while Jev stays down, and tries again after its next answer', async () => {
     const REQUESTS = 40;
     const TRIES = 3;
