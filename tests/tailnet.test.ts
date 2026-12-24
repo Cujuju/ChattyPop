@@ -183,6 +183,24 @@ describe('tailnet publishing', () => {
     expect([...tailscale.ports.get(HTTPS_PORT)!]).toEqual([['/owner', 'http://127.0.0.1:3000']]);
   });
 
+  it('removes nothing while the computer’s name can’t be read, and removes its route at the next try', async () => {
+    const file = join(tempDir(), 'tailnet-serve.json');
+    const tailscale = fakeTailscale();
+    let failing = false;
+    const cli = async (args: string[]): Promise<string> => {
+      if (failing && args.join(' ') === 'status --json') throw new TailnetError('Tailscale didn’t answer.');
+      return tailscale.cli(args);
+    };
+    const tailnet = new TailnetServe(cli, file, () => undefined);
+    await tailnet.publish('probe', HTTPS_PORT, LOCAL_PORT);
+    failing = true;
+    await expect(tailnet.withdraw('probe', HTTPS_PORT)).rejects.toThrow(TailnetError);
+    expect(tailscale.root(HTTPS_PORT)).toBe(TARGET);
+    failing = false;
+    await tailnet.reconcile(() => false);
+    expect(tailscale.ports.size).toBe(0);
+  });
+
   it('leaves the owner’s folder alone when the computer’s old name still lists its own route', async () => {
     const file = join(tempDir(), 'tailnet-serve.json');
     const tailscale = fakeTailscale();
@@ -264,10 +282,10 @@ describe('the Tailscale CLI’s output', () => {
   });
 
   it('reads what a port’s root serves, from `tailscale serve status --json`', () => {
-    const status = JSON.stringify({ TCP: { '8443': { HTTPS: true } }, Web: { 'pc.tail1.ts.net:8443': { Handlers: { '/': { Proxy: TARGET } } } } });
-    expect(rootTargets(status, HTTPS_PORT)).toEqual([TARGET]);
-    expect(rootTargets(status, 443)).toEqual([]);
-    expect(rootTargets('{}', HTTPS_PORT)).toEqual([]);
-    expect(rootTargets('', HTTPS_PORT)).toEqual([]);
+    const status = JSON.stringify({ TCP: { '8443': { HTTPS: true } }, Web: { [`${NAME}:8443`]: { Handlers: { '/': { Proxy: TARGET } } } } });
+    expect(rootTargets(status, HTTPS_PORT, NAME)).toEqual([TARGET]);
+    expect(rootTargets(status, 443, NAME)).toEqual([]);
+    expect(rootTargets('{}', HTTPS_PORT, NAME)).toEqual([]);
+    expect(rootTargets('', HTTPS_PORT, NAME)).toEqual([]);
   });
 });
