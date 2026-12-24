@@ -1,6 +1,6 @@
 // The account's and this device's chat settings (shared/chatSettings.ts): the account's as main last read them from
 // Discord, this device's as stored (a phone's by its transport). Consumers read only these accessors and change functions.
-import { createStore } from '@plugin-sdk/renderer/containment';
+import { batchWrites, createStore } from '@plugin-sdk/renderer/containment';
 import { createSignal } from 'solid-js';
 import { reconcile } from 'solid-js/store';
 import { api } from '@/api';
@@ -57,25 +57,31 @@ export const setSyncAcrossClients = (on: boolean): Promise<void> => setRecord(wi
 
 export const changeDeviceChatSettings = (change: Partial<DeviceChatSettings>): Promise<void> => setRecord({ ...record(), device: { ...record().device, ...change } });
 
-/** Channels where the owner has Manage Messages, as core last answered; read again after a change to members or roles. */
+/** Channels where the owner has Manage Messages, as core last answered. */
 const [moderates, setModerates] = createStore<Record<string, boolean>>({});
-const asked = new Set<string>();
-const forgetModeration = (): void => {
+/** Rises when members, roles or the account change: channels on screen ask again. */
+const [accessRevision, setAccessRevision] = createSignal(0);
+/** The accessRevision each channel last asked at. */
+const asked = new Map<string, number>();
+// The old answer stands until the new one, so spoilers don't cover and uncover on every member's change.
+onArchiveChange({ kinds: ['names'] }, () => setAccessRevision((n) => n + 1));
+onAppEvent('self-changed', () => batchWrites(() => {
   asked.clear();
   setModerates(reconcile({}));
-};
-onArchiveChange({ kinds: ['names'] }, forgetModeration);
-onAppEvent('self-changed', forgetModeration);
+  setAccessRevision((n) => n + 1);
+}));
 
 /** Whether spoilers in `channelId` show uncovered (Discord's "Show spoiler content"). Reactive. */
 export function spoilersShownIn(channelId: string): boolean {
   const mode = discordChatSettings().spoilers;
   if (mode !== 'moderated') return spoilersUncovered(mode, false);
-  if (!asked.has(channelId)) {
-    asked.add(channelId);
+  const revision = accessRevision();
+  if (asked.get(channelId) !== revision) {
+    asked.set(channelId, revision);
+    const latest = (): boolean => asked.get(channelId) === revision;
     void api.core.ownerModerates(channelId).then(
-      (yes) => setModerates(channelId, yes),
-      () => asked.delete(channelId),
+      (yes) => { if (latest()) setModerates(channelId, yes); },
+      () => { if (latest()) asked.delete(channelId); },
     );
   }
   return spoilersUncovered(mode, moderates[channelId] ?? false);
