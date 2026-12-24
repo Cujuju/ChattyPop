@@ -39,6 +39,8 @@ const always = (): boolean => true;
 
 /** Channel ids a pass may touch (JSON array for json_each), or null for every channel. */
 type Scope = string | null;
+/** The scope of a tier no channel uses. */
+const NO_CHANNELS = '[]';
 const IN_SCOPE = '(@scope IS NULL OR m.channel_id IN (SELECT value FROM json_each(@scope)))';
 
 /** With keep-important enabled, notable strength at this threshold prevents compression/removal. Threshold is below the default catch-up badge cut. */
@@ -84,7 +86,9 @@ export async function applyTextRetention(db: Db, s: ArchiveSettings, now: number
   const rules = keepImportant ? keepImportantRules() : OLDEST_FIRST;
   const result: TextRetentionResult = { compressed: 0, pruned: 0, overCapBytes: 0 };
   const tierBefore = now - s.textTierAfterDays * MS_PER_DAY;
-  const b: Budget = { live: liveBytes(db), cap: s.textCapGb === null ? Infinity : s.textCapGb * BYTES_PER_GB };
+  const cap = s.textCapGb === null ? Infinity : s.textCapGb * BYTES_PER_GB;
+  // Measuring live bytes reads every page of the file, so only a cap pays for it.
+  const b: Budget = { live: cap === Infinity ? 0 : liveBytes(db), cap };
   // A channel's own tier (channel list → right-click) overrides the global one; threads follow their parent.
   const overrides = textTierOverrides(db);
   const ids = (db.prepare('SELECT id FROM channels').all() as { id: string }[]).map((r) => r.id);
@@ -109,14 +113,18 @@ export async function applyTextRetention(db: Db, s: ArchiveSettings, now: number
 
 /** Compresses plain payloads of messages older than `before`, oldest first, while `more()` holds. */
 async function compressOldest(db: Db, before: number, scope: Scope, rules: Rules, b: Budget, more: () => boolean): Promise<number> {
-  const pick = db.prepare(
-    `SELECT seq, raw_json AS raw FROM messages m WHERE typeof(raw_json) = 'text' AND ts < @before AND ${IN_SCOPE} AND ${rules.keep} ORDER BY ${rules.order} LIMIT @limit`,
-  );
+  if (scope === NO_CHANNELS || !more()) return 0;
+  const eligible = `typeof(raw_json) = 'text' AND ts < @before AND ${IN_SCOPE} AND ${rules.keep}`;
+  const params = { before, scope, ...rules.params };
+  const ordered = db.prepare(`SELECT seq FROM messages m WHERE ${eligible} ORDER BY ${rules.order}`).pluck();
+  let queue = ordered.all(params) as number[];
+  // Checked again: a message may have changed while earlier batches yielded.
+  const pick = db.prepare(`SELECT seq, raw_json AS raw FROM messages m WHERE seq IN (SELECT value FROM json_each(@batch)) AND ${eligible}`);
   const write = db.prepare('UPDATE messages SET raw_json = ? WHERE seq = ?');
   let n = 0;
-  while (more()) {
-    const rows = pick.all({ before, scope, limit: BATCH_ROWS, ...rules.params }) as { seq: number; raw: string }[];
-    if (!rows.length) break;
+  let at = 0;
+  while (at < queue.length && more()) {
+    const rows = pick.all({ ...params, batch: JSON.stringify(queue.slice(at, at + BATCH_ROWS)) }) as { seq: number; raw: string }[];
     db.transaction(() =>
       rows.forEach((r) => {
         const packed = compressRawJson(r.raw);
@@ -126,24 +134,30 @@ async function compressOldest(db: Db, before: number, scope: Scope, rules: Rules
     )();
     n += rows.length;
     await yieldToQueue();
+    at += BATCH_ROWS;
+    // Messages that came meanwhile go too, before a caller removes any text to free as much.
+    if (at >= queue.length && more()) [queue, at] = [ordered.all(params) as number[], 0];
   }
   return n;
 }
 
 /** Removes text, payload and edit history of covered messages older than `before`, oldest first, while `more()` holds. */
 async function pruneOldest(db: Db, before: number, scope: Scope, rules: Rules, b: Budget, more: () => boolean, changed: NoteArchiveChange): Promise<number> {
+  if (scope === NO_CHANNELS || !more()) return 0;
   const prune = db.prepare("UPDATE messages SET content = '', raw_json = NULL, pruned_at = ? WHERE id = ?");
   const history = db.prepare('DELETE FROM message_revisions WHERE message_id = ?');
   let n = 0;
   // Loaded before each pick (and first to create its temp table): coverage an owner dropped never removes text.
   loadTextCoverage(db);
+  const eligible = `m.pruned_at IS NULL AND m.ts < @before AND ${IN_SCOPE} AND ${TEXT_COVERED_SQL} AND ${rules.keep}`;
+  const params = { before, scope, ...rules.params };
+  const queue = db.prepare(`SELECT seq FROM messages m WHERE ${eligible} ORDER BY ${rules.order}`).pluck().all(params) as number[];
   const pick = db.prepare(
     `SELECT m.id, m.channel_id AS channelId, m.ts, length(CAST(m.content AS BLOB)) + COALESCE(length(m.raw_json), 0) AS bytes FROM messages m
-     WHERE m.pruned_at IS NULL AND m.ts < @before AND ${IN_SCOPE} AND ${TEXT_COVERED_SQL} AND ${rules.keep} ORDER BY ${rules.order} LIMIT @limit`,
+     WHERE m.seq IN (SELECT value FROM json_each(@batch)) AND ${eligible}`,
   );
-  while (more()) {
-    const rows = pick.all({ before, scope, limit: BATCH_ROWS, ...rules.params }) as { id: string; bytes: number; channelId: string; ts: number }[];
-    if (!rows.length) break;
+  for (let next = 0; next < queue.length && more(); next += BATCH_ROWS) {
+    const rows = pick.all({ ...params, batch: JSON.stringify(queue.slice(next, next + BATCH_ROWS)) }) as { id: string; bytes: number; channelId: string; ts: number }[];
     const at = Date.now();
     db.transaction(() => {
       fillBeforeRemoval(db, rows.map((r) => r.id));
