@@ -60,7 +60,8 @@ export const ARCHIVE_VIEWS: Readonly<Record<string, string>> = {
   archive_message_links: `${shares}
     WHERE ${NOTHING_HIDDEN_SQL} OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = message_id AND NOT ${visibleMessageSql('m')})`,
   archive_all_search: search,
-  archive_search: `${search} WHERE rowid IN (SELECT seq FROM archive_messages)`,
+  // Tests each index hit; a set of visible messages would be read in full before the first match.
+  archive_search: `${search} WHERE EXISTS (SELECT 1 FROM messages m WHERE m.seq = fts_messages.rowid AND ${visibleMessageSql('m')})`,
   archive_all_names: names,
   archive_names: `${names} WHERE ${visibleChannelSql('c.id')}`,
   archive_all_mentions: mentions,
