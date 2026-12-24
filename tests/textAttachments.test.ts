@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { bundledLanguagesInfo } from 'shiki/langs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attachmentView } from '@shared/media';
 import { isTextFile, textExtension } from '@shared/textFiles';
 import { PLAIN_LANGUAGE, highlightLines, languageFor } from '../src/renderer/src/ui/highlight';
@@ -39,5 +40,32 @@ describe('text attachments', () => {
 
   it('keeps plain text as written, one run per line', async () => {
     expect(await highlightLines('a\nb', PLAIN_LANGUAGE)).toEqual([[{ content: 'a', offset: 0 }], [{ content: 'b', offset: 0 }]]);
+  });
+});
+
+const CODE = 'let a\nlet b';
+
+describe('code whose highlighter cannot load', () => {
+  const PLAIN = [[{ content: 'let a', offset: 0 }], [{ content: 'let b', offset: 0 }]];
+  const colored = (lines: Awaited<ReturnType<typeof highlightLines>>): boolean => lines.flat().some((run) => run.color !== undefined);
+  afterEach(() => {
+    vi.doUnmock('shiki/core');
+    vi.resetModules();
+    vi.restoreAllMocks();
+  });
+
+  it('shows the text when the library fails, and loads it again on the next use', async () => {
+    vi.resetModules();
+    vi.doMock('shiki/core', () => { throw new Error('chunk failed'); });
+    const { highlightLines: highlight } = await import('../src/renderer/src/ui/highlight');
+    expect(await highlight(CODE, 'typescript')).toEqual(PLAIN);
+    vi.doUnmock('shiki/core');
+    expect(colored(await highlight(CODE, 'typescript'))).toBe(true);
+  });
+
+  it('shows the text when a grammar fails, and loads it again on the next use', async () => {
+    vi.spyOn(bundledLanguagesInfo.find((l) => l.id === 'ruby')!, 'import').mockRejectedValueOnce(new Error('chunk failed'));
+    expect(await highlightLines(CODE, 'ruby')).toEqual(PLAIN);
+    expect(colored(await highlightLines('a = "b"', 'ruby'))).toBe(true);
   });
 });

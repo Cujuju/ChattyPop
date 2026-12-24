@@ -1,7 +1,6 @@
 // A Markdown attachment drawn formatted: headings, lists, tables, quotes, highlighted code and math.
-import { For, Show, createMemo, createResource } from 'solid-js';
+import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import temml from 'temml';
 import { highlightLines } from './highlight';
 import { MarkdownLink } from './MarkdownLink';
 import { NO_TOKEN_LIMIT, parseDocument, type DocumentCell, type DocumentNode } from './mdDocumentParse';
@@ -16,7 +15,7 @@ function decodeText(text: string): string {
 function Fence(props: { text: string; language: string }) {
   const [lines] = createResource(
     () => [props.text, props.language] as const,
-    ([text, language]) => highlightLines(text, language).catch(() => highlightLines(text, 'text')),
+    ([text, language]) => highlightLines(text, language),
   );
   return (
     <pre><code>
@@ -30,11 +29,21 @@ function Fence(props: { text: string; language: string }) {
   );
 }
 
+/** Temml, once a formula has loaded it. Formulas show their source until then; after a failed load the next one tries again. */
+const [temml, setTemml] = createSignal<(typeof import('temml'))['default']>();
+const loadTemml = (): Promise<unknown> => import('temml').then((m) => setTemml(() => m.default), () => undefined);
+
 function Math(props: { text: string; display: boolean }) {
+  if (!temml()) void loadTemml();
+  const source = () => (props.display ? `$$${props.text}$$` : `$${props.text}$`);
   // The sole HTML insertion: Temml escapes its input; trust:false blocks resource-loading and HTML attribute commands.
-  const mathML = () => temml.renderToString(props.text, { throwOnError: false, displayMode: props.display, trust: false, errorColor: 'var(--cp-danger)' });
-  // oxlint-disable-next-line solid/no-innerhtml
-  return <span class={styles.math} data-display={props.display} innerHTML={mathML()} />;
+  const mathML = () => temml()?.renderToString(props.text, { throwOnError: false, displayMode: props.display, trust: false, errorColor: 'var(--cp-danger)' });
+  return (
+    <Show when={mathML()} fallback={<span class={styles.math} data-display={props.display}>{source()}</span>}>
+      {/* oxlint-disable-next-line solid/no-innerhtml */}
+      {(html) => <span class={styles.math} data-display={props.display} innerHTML={html()} />}
+    </Show>
+  );
 }
 
 function Cells(props: { cells: DocumentCell[]; header?: boolean }) {
