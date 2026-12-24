@@ -1,5 +1,6 @@
 // Scheduled sends stay separate from the retrying outbox: Discord has no nonce deduplication on this endpoint.
-import { createSignal } from 'solid-js';
+import { containedRoot } from '@plugin-sdk/renderer/containment';
+import { createEffect, createSignal, untrack } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import { api } from '@/api';
 import { errorText } from '@/ui/format';
@@ -7,6 +8,7 @@ import { idbEntries, idbSet, whenWritten } from '@/ui/idbStore';
 import { newNonce } from '@shared/discord';
 import type { PollDraft } from '@shared/polls';
 import { SCHEDULE_UNCONFIRMED, scheduleTimeLabel, scheduleWindowError, type ScheduledAvailability, type ScheduledMessage, type ScheduledUpdate } from '@shared/scheduledMessages';
+import { now } from './clock';
 import { outgoingText } from './composer';
 import { snapshotDraft, takeDraft } from './drafts';
 import { onAppEvent } from './events';
@@ -60,7 +62,7 @@ export async function loadScheduledAvailability(channelId: string): Promise<void
   try { value = await api.discord.scheduledAvailability(channelId); } catch { /* An older running preload needs a restart. */ }
   if (epoch !== generation) return;
   setAvailability((a) => ({ ...a, [channelId]: value }));
-  // Discord sends no events for scheduled messages: the list is read once per account, then follows this app's changes.
+  // Discord sends no events for scheduled messages: the list is read once per account and after each send time, and follows this app's changes.
   if (value.enabled && listedGeneration !== generation) {
     listedGeneration = generation;
     void refreshScheduledMessages();
@@ -71,6 +73,29 @@ export function setScheduledTime(channelId: string, timestamp: string | undefine
   setTimes((t) => ({ ...t, [channelId]: timestamp }));
   idbSet(KEY + channelId, timestamp);
 }
+
+/** Discord's state of a message still to be sent. A failed one stays listed with another state. */
+const STILL_SCHEDULED = 0;
+/** How long Discord gets to send a due message before the list is read for it. */
+const SENT_CHECK_DELAY_MS = 30_000;
+/** A message still listed after its send time is checked again once it is this many times as late. */
+const LATE_CHECK_FACTOR = 2;
+/** When the list is next read for messages that should have gone; Infinity with none ahead. */
+const [sentCheckAt, setSentCheckAt] = createSignal(Infinity);
+
+function planSentCheck(): void {
+  const checks = items().filter((m) => m.state === STILL_SCHEDULED).map((m) => {
+    const due = Date.parse(m.send_at_timestamp);
+    return due + Math.max(SENT_CHECK_DELAY_MS, LATE_CHECK_FACTOR * (Date.now() - due));
+  });
+  setSentCheckAt(Math.min(...checks));
+}
+// The clock, not a timer for the send time: a timer stands still while the computer sleeps.
+containedRoot(() => createEffect(() => {
+  if (now() < sentCheckAt()) return;
+  setSentCheckAt(Infinity);
+  void untrack(refreshScheduledMessages);
+}));
 
 export async function refreshScheduledMessages(): Promise<void> {
   const epoch = generation;
@@ -83,7 +108,10 @@ export async function refreshScheduledMessages(): Promise<void> {
   } catch (err) {
     if (epoch === generation && read === listRead) setListError(errorText(err));
   } finally {
-    if (epoch === generation && read === listRead) setLoading(false);
+    if (epoch === generation && read === listRead) {
+      setLoading(false);
+      planSentCheck();
+    }
   }
 }
 
@@ -92,6 +120,7 @@ function accept(item: ScheduledMessage): void {
   ++listRead;
   setLoading(false);
   setItems((all) => [...all.filter((m) => m.scheduled_message_id !== item.scheduled_message_id), item]);
+  planSentCheck();
 }
 
 function scheduleFailed(channelId: string, error: unknown): never {
@@ -190,12 +219,13 @@ export async function removeScheduledMessage(id: string, sendNow = false): Promi
   ++listRead;
   setLoading(false);
   setItems((all) => all.filter((m) => m.scheduled_message_id !== id));
+  planSentCheck();
 }
 
 onAppEvent('self-changed', () => {
   ++generation;
   ++listRead;
-  setItems([]); setAvailability({}); setBusy({}); setNotices({}); setLoading(false); setListError(null);
+  setItems([]); planSentCheck(); setAvailability({}); setBusy({}); setNotices({}); setLoading(false); setListError(null);
   // Draft intent and uncertain creates survive an account event; clearing either could turn a retry into a fresh send.
   for (const channelId of monitored) void loadScheduledAvailability(channelId);
 });
