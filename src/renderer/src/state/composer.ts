@@ -28,9 +28,12 @@ const replyIn = (channelId: string): OwnerMessage['replyTo'] => {
 /** Discord's "Automatically convert emoticons": applied to what is sent, not to the draft kept for editing. */
 const convertedText = (draft: SavedDraft): string => (discordChatSettings().convertEmoticons ? convertEmoticons(draft.text) : draft.text);
 
-/** What a draft sends: emoticons converted, built-in commands applied, emoji and mention tokens expanded. */
+/**
+ * What a draft sends: emoticons converted, emoji and mention tokens expanded, then built-in commands applied: the `_` /me
+ * adds would read as part of a name beside it.
+ */
 export const outgoingText = (draft: SavedDraft): string =>
-  expandMentionTokens(expandEmojiTokens(applyBuiltinCommand(convertedText(draft)), new Map(draft.emoji)), new Map(draft.mentions));
+  applyBuiltinCommand(expandMentionTokens(expandEmojiTokens(convertedText(draft), new Map(draft.emoji)), new Map(draft.mentions)));
 
 /** Clears drafts/replies immediately while queuing text/stickers with built-in rewrites. Editing unsent entries restores them into empty drafts. */
 export function sendDraft(channelId: string, stickerId: string | null = null): void {

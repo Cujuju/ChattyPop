@@ -1,6 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+import { describe, expect, it, vi } from 'vitest';
 import { applyBuiltinCommand, typedBuiltin } from '@shared/compose';
+import type { MentionCandidate } from '@shared/contract';
+import type { CustomEmoji } from '@shared/emoji';
 import { parseInline } from '../src/renderer/src/ui/mdParse';
+
+vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
+/** The texts the composer queued. */
+const queued = vi.hoisted((): string[] => []);
+vi.mock('../src/renderer/src/state/outbox', () => ({ enqueue: (job: { message: { text: string } }) => void queued.push(job.message.text) }));
+vi.mock('@/api', () => ({ api: { discord: { typing: async () => undefined } } }));
+vi.mock('@/ui/idbStore', () => ({ idbEntries: async () => [], idbSet: () => undefined, onFlush: () => undefined }));
+vi.mock('../src/renderer/src/state/chatSettings', () => ({ discordChatSettings: () => ({ convertEmoticons: true }) }));
+vi.mock('../src/renderer/src/state/ownMessages', () => ({ selfId: () => null }));
+vi.mock('../src/renderer/src/state/reply', () => ({ cancelReply: () => undefined, replyPing: () => true, replyTarget: () => null, restoreReply: () => undefined }));
+
+// A variable path keeps the renderer module (its `@/` imports) out of the node type-check.
+const COMPOSER = '../src/renderer/src/state/composer';
+const composer = (await import(COMPOSER)) as {
+  setDraftText(channelId: string, text: string): void;
+  mentionCandidateToken(channelId: string, c: MentionCandidate): string;
+  customEmojiToken(channelId: string, e: CustomEmoji): string;
+  sendDraft(channelId: string): void;
+};
 
 /** The inline tree as plain text, with italics marked by * so a test can see them. */
 const flat = (src: string): string =>
@@ -34,6 +56,34 @@ describe("Discord's built-in commands", () => {
     expect(applyBuiltinCommand('hello /shrug')).toBe('hello /shrug');
     expect(applyBuiltinCommand('/meme time')).toBe('/meme time');
     expect(typedBuiltin('/SHRUG ok')?.command.name).toBe('shrug');
+  });
+});
+
+describe('a built-in command with picked mentions and emoji', () => {
+  const CHANNEL = '100000000000000001';
+  const bob = { kind: 'user', id: '200000000000000001', name: 'Bob', username: 'bob', avatar: null, names: ['bob', 'Bob'] } satisfies MentionCandidate;
+  const mods = { kind: 'role', id: '300000000000000001', name: 'Mods', color: null } satisfies MentionCandidate;
+  const wave: CustomEmoji = { id: '400000000000000001', name: 'wave', animated: false };
+  /** What the composer queues for a draft written with the picks' tokens. */
+  const sent = (write: (user: string, role: string, emoji: string) => string): string => {
+    const tokens = [composer.mentionCandidateToken(CHANNEL, bob), composer.mentionCandidateToken(CHANNEL, mods), composer.customEmojiToken(CHANNEL, wave)] as const;
+    composer.setDraftText(CHANNEL, write(...tokens));
+    composer.sendDraft(CHANNEL);
+    return queued.pop()!;
+  };
+
+  it('/me pings a person or role picked as its first or last word', () => {
+    expect(sent((user) => `/me hugs ${user}`)).toBe(`_hugs <@${bob.id}>_`);
+    expect(sent((user) => `/me ${user} is late`)).toBe(`_<@${bob.id}> is late_`);
+    expect(sent((_user, role) => `/me thanks ${role}`)).toBe(`_thanks <@&${mods.id}>_`);
+  });
+
+  // A guard: these already held.
+  it('the other built-ins and plain text keep their picks and emoticons; a name beside `_` stays a longer name', () => {
+    expect(sent((user) => `/spoiler ${user}`)).toBe(`||<@${bob.id}>||`);
+    expect(sent((user, _role, emoji) => `/me hugs ${user} hard ${emoji}`)).toBe(`_hugs <@${bob.id}> hard <:wave:${wave.id}>_`);
+    expect(sent((user) => `hugs ${user} :)`)).toBe(`hugs <@${bob.id}> 🙂`);
+    expect(sent((user) => `see ${user}_smith`)).toBe('see @bob_smith');
   });
 });
 
