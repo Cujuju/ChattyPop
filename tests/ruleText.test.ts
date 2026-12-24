@@ -58,6 +58,64 @@ describe('rule text', () => {
     expect(previewText(h.rules, text).hits.map((p) => p.messageId)).toEqual([m.id]);
   });
 
+  describe('a mention', () => {
+    const ALICE = { id: '123456789012345678', username: 'alice', global_name: 'Alice' };
+    const tag = (text: string) => h.say(text, { extra: { mentions: [ALICE] } });
+    const runs = (id: number) => runsOf(h, id).map(([message]) => message);
+
+    it('counts as the name it shows for an excluded word, in live runs and the preview', () => {
+      const pattern = buildPattern({ ...EMPTY_PATTERN_SPEC, anyOf: ['deal'], noneOf: ['alice'] });
+      const id = watch(pattern);
+      const kept = h.say('deal with Bob');
+      tag(`deal with <@${ALICE.id}>`);
+      expect(runs(id)).toEqual([kept.id]);
+      expect(preview(pattern).map((p) => p.messageId)).toEqual([kept.id]);
+    });
+
+    it('is not the number a filter compares', () => {
+      const spec = workshop();
+      spec.manual = { body: 'selling', flags: 'i' };
+      spec.filter = 'above';
+      spec.amount = 500;
+      const id = h.rules.create(probeRule({ text: { pattern: '', spec: null, workshop: spec } }));
+      tag(`<@${ALICE.id}> selling for 45`);
+      const dear = tag(`<@${ALICE.id}> selling for 900`);
+      expect(runs(id)).toEqual([dear.id]);
+    });
+
+    it.each([
+      ['a custom emoji', '<:coin:142424242424242429>'],
+      ['a role', '<@&142424242424242429>'],
+      ['someone unknown', '<@142424242424242429>'],
+      ['an unknown channel', '<#142424242424242429>'],
+    ])('and %s have no digits to match or compare', (_what, token) => {
+      const spec = workshop();
+      spec.manual = { body: 'selling', flags: 'i' };
+      spec.filter = 'above';
+      spec.amount = 500;
+      const ids = [watch('42'), h.rules.create(probeRule({ text: { pattern: '', spec: null, workshop: spec } }))];
+      h.say(`${token} selling for 45`);
+      expect(ids.map(runs)).toEqual([[], []]);
+    });
+
+    it.each(['/<[@#]!?\\d+>/', '/<(@|#)\\d+>/', '/\\d{17,20}/', '/[0-9]{18}/', `<@${ALICE.id}>`, ALICE.id])('still matches a pattern written for it: %s', (pattern) => {
+      const id = watch(pattern);
+      expect(runs(id)).toEqual([]);
+      const tagged = tag(`hi <@${ALICE.id}>`);
+      expect(runs(id)).toEqual([tagged.id]);
+    });
+  });
+
+  it.each([
+    ['/<a?:coin:\\d+>/', '<:coin:142424242424242429>'],
+    ['/<t:\\d+:R>/', '<t:1700042000:R>'],
+    ['/<@&\\d+>/', '<@&142424242424242429>'],
+  ])('matches a pattern written for a token as Discord sends it: %s', (pattern, token) => {
+    const id = watch(pattern);
+    const m = h.say(`now ${token}`);
+    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
+  });
+
   it('reads compressed cards during catch-up and respects hidden references in the archive', async () => {
     const m = h.say('', { extra: { embeds: [{ description: 'quartz in <#c2>' }] } });
     h.db.prepare('UPDATE messages SET raw_json = ? WHERE id = ?').run(compressRawJson(JSON.stringify(m)), m.id);
