@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SUPPRESS_NOTIFICATIONS, typedContent } from '@shared/compose';
 import { DiscordHttpError, snowflakeFromMs } from '@shared/discord';
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MIN } from '@shared/units';
-import { SCHEDULE_LIMIT_CODE, SCHEDULE_UNAVAILABLE, SUPPRESS_NOTIFICATIONS, defaultScheduleTime, schedulePresets, scheduleWindowError, scheduledContent, scheduledStateLabel, type ScheduledMessage } from '@shared/scheduledMessages';
+import { SCHEDULE_LIMIT_CODE, SCHEDULE_UNAVAILABLE, defaultScheduleTime, schedulePresets, scheduleWindowError, scheduledStateLabel, type ScheduledMessage } from '@shared/scheduledMessages';
 import { ScheduledMessages, checkScheduledDraft, checkScheduledUpdate } from '../src/main/discord/scheduledMessages';
 import { ScheduledGate, assignedLimit, murmur3 } from '../src/main/discord/scheduledAvailability';
 import type { GatewayTap } from '../src/main/discord/gatewayTap';
@@ -75,9 +76,9 @@ describe('scheduled send times', () => {
 
 describe('scheduled REST contracts', () => {
   it('strips the silent prefix without touching normal mentions', () => {
-    expect(scheduledContent('@silent hello', 2)).toEqual({ content: 'hello', flags: 2 | SUPPRESS_NOTIFICATIONS });
-    expect(scheduledContent('hi @silent')).toEqual({ content: 'hi @silent', flags: 0 });
-    expect(scheduledContent('@silently hi')).toEqual({ content: '@silently hi', flags: 0 });
+    expect(typedContent('@silent hello', 2)).toEqual({ content: 'hello', flags: 2 | SUPPRESS_NOTIFICATIONS });
+    expect(typedContent('hi @silent')).toEqual({ content: 'hi @silent', flags: 0 });
+    expect(typedContent('@silently hi')).toEqual({ content: '@silently hi', flags: 0 });
   });
   it('posts once with cloud uploads, reply mentions, and stickers; releases uploads only after acceptance', async () => {
     const { api, account } = setup();

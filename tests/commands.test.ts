@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import { OPTION, commandEntries, type AppCommand, type CommandRun } from '@shared/commands';
+import { SUPPRESS_NOTIFICATIONS } from '@shared/compose';
 import { COMPONENT, MESSAGE_FLAG, componentsFrom, modalFieldsFrom, modalSubmission } from '@shared/components';
 import { snowflakeFromMs } from '@shared/discord';
 import type { DiscordApi } from '../src/main/discord/api';
@@ -275,5 +276,19 @@ describe("Discord's /thread and /msg", () => {
     expect(asked).toEqual([USER]);
     expect(posts.map(([p]) => p)).toEqual([`channels/${DM}/messages`]);
     await expect(sendDirect(api, dmWith, { userId: USER, message: ' ' })).rejects.toThrow('Write a message first.');
+  });
+
+  it('take a leading @silent as the composer does', async () => {
+    const { api, posts } = fakeApi();
+    await createThread(api, { channelId: CHANNEL, name: 'plans', message: '@silent first!' });
+    expect(posts[1]![1]).toMatchObject({ content: 'first!', flags: SUPPRESS_NOTIFICATIONS });
+    await sendDirect(api, async () => DM, { userId: USER, message: '@silent hey' });
+    expect(posts[2]![1]).toMatchObject({ content: 'hey', flags: SUPPRESS_NOTIFICATIONS });
+    posts.length = 0;
+    // With nothing after it there is no message: only the thread, and no DM is looked up.
+    await createThread(api, { channelId: CHANNEL, name: 'plans', message: '@silent' });
+    expect(posts.map(([p]) => p)).toEqual([`channels/${CHANNEL}/threads`]);
+    const dmWith = async (): Promise<string> => { throw new Error('asked for the DM'); };
+    await expect(sendDirect(api, dmWith, { userId: USER, message: '@silent' })).rejects.toThrow('Write a message first.');
   });
 });

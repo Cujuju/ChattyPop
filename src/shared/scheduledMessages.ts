@@ -7,7 +7,6 @@ import { MS_PER_DAY, MS_PER_MIN } from './units';
 export const SCHEDULE_MIN_MS = 10 * MS_PER_MIN;
 export const SCHEDULE_MAX_MS = 8 * MS_PER_DAY;
 export const SCHEDULE_REPLY_MAX_MS = 30 * MS_PER_DAY;
-export const SUPPRESS_NOTIFICATIONS = 1 << 12;
 export const SCHEDULE_LIMIT_CODE = 640003;
 export const SCHEDULE_UNAVAILABLE = 'Scheduled messages are not available on this account.';
 export const SCHEDULE_UNCONFIRMED = 'Scheduling was not confirmed. Check scheduled messages before trying again.';
@@ -99,9 +98,3 @@ export const scheduledStateLabel = (state: number): string => [
   'Scheduled', 'Scheduled messages disabled', 'User not found', 'Scheduling unavailable for this account',
   'Channel not found', 'Send failed',
 ][state] ?? 'Unknown scheduling state';
-
-/** The client's silent-prefix parser treats it as a leading token. */
-export function scheduledContent(content: string, flags = 0): { content: string; flags: number } {
-  const silent = /^@silent(?:\s+|$)/.exec(content);
-  return silent ? { content: content.slice('@silent'.length).trim(), flags: flags | SUPPRESS_NOTIFICATIONS } : { content, flags };
-}

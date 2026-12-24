@@ -1,7 +1,7 @@
 // Sending a message as the signed-in user, shaped as Discord's web client sends it.
 import { checkPollDraft, pollPayload, type PollDraft } from '@shared/polls';
 import type { DirectMessage, NewThread } from '@shared/commands';
-import { ALT_TEXT_MAX, MAX_CONCURRENT_UPLOADS, POST_WINDOW_PASSED, mapConcurrent, type FileOptions, type KeptAttachment, type OwnerEdit, type OwnerFile, type OwnerForward, type OwnerMessage, type PostedOwnerMessage, type OwnerMessageRef, type OwnerReaction } from '@shared/compose';
+import { ALT_TEXT_MAX, MAX_CONCURRENT_UPLOADS, POST_WINDOW_PASSED, mapConcurrent, typedContent, type FileOptions, type KeptAttachment, type OwnerEdit, type OwnerFile, type OwnerForward, type OwnerMessage, type PostedOwnerMessage, type OwnerMessageRef, type OwnerReaction } from '@shared/compose';
 import {
   DISCORD_FILES_PER_MESSAGE_MAX,
   DISCORD_TEXT_MAX,
@@ -36,6 +36,7 @@ export interface UploadedFile {
 }
 
 export interface OutgoingMessage {
+  /** As the owner typed it (typedContent). */
   content: string;
   allowedMentions: AllowedMentions;
   /** Makes it a Discord reply to this message. */
@@ -67,11 +68,10 @@ export interface SentMessage {
 /** Posts one message and resolves with its id and its attachments' ids. Its nonce is enforced, so a retried POST can't post twice. */
 export async function sendMessage(api: DiscordWriter, channelId: string, m: OutgoingMessage): Promise<SentMessage> {
   const posted = await api.post<RawMessage & { attachments?: { id: string }[] }>(`channels/${channelId}/messages`, {
-    content: m.content,
+    ...typedContent(m.content),
     nonce: m.nonce ?? newNonce(),
     enforce_nonce: true,
     tts: false,
-    flags: 0,
     allowed_mentions: m.allowedMentions,
     ...(m.attachments?.length ? { attachments: m.attachments } : {}),
     ...(m.stickerIds?.length ? { sticker_ids: m.stickerIds } : {}),
@@ -151,7 +151,7 @@ export function checkOwnerMessage(v: unknown): OwnerMessage {
   const g = m.gif;
   if (g && (typeof g.id !== 'string' || typeof g.query !== 'string')) throw new Error('Not a GIF to send.');
   const poll = m.poll ? checkPollDraft(m.poll) : null;
-  if (!m.text.trim() && !m.files.length && !uploads.length && !stickerId && !poll) throw new Error('Write a message first.');
+  if (!typedContent(m.text).content.trim() && !m.files.length && !uploads.length && !stickerId && !poll) throw new Error('Write a message first.');
   const nonce = snowflakeArg(m.nonce, 'nonce');
   const w = m.postWithinMs;
   if (w !== undefined && !Number.isFinite(w)) throw new Error('Not a time to post within.');
@@ -289,7 +289,7 @@ export async function createThread(api: DiscordWriter, v: unknown): Promise<void
   if (t.message.length > DISCORD_TEXT_MAX) throw new Error(`Discord allows ${DISCORD_TEXT_MAX} characters.`);
   const type = t.private === true ? PRIVATE_THREAD_TYPE : PUBLIC_THREAD_TYPE;
   const thread = await api.postOnce<{ id: string }>(`channels/${channelId}/threads`, { name, type });
-  if (t.message.trim()) await sendMessage(api, thread.id, { content: t.message, allowedMentions: typedMentions(false) });
+  if (typedContent(t.message).content.trim()) await sendMessage(api, thread.id, { content: t.message, allowedMentions: typedMentions(false) });
 }
 
 /** Sends a direct message (Discord's /msg): the DM with that person through the DM service (`dmWith`, dms.ts), then the post. */
@@ -297,7 +297,7 @@ export async function sendDirect(api: DiscordWriter, dmWith: (userId: string) =>
   const d = v as Partial<DirectMessage> | null;
   if (!d || typeof d.message !== 'string') throw new Error('Not a message to send.');
   const userId = snowflakeArg(d.userId, 'user');
-  if (!d.message.trim()) throw new Error('Write a message first.');
+  if (!typedContent(d.message).content.trim()) throw new Error('Write a message first.');
   if (d.message.length > DISCORD_TEXT_MAX) throw new Error(`Discord allows ${DISCORD_TEXT_MAX} characters.`);
   return sendMessage(api, await dmWith(userId), { content: d.message, allowedMentions: typedMentions(false) });
 }
