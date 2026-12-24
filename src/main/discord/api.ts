@@ -138,7 +138,7 @@ export class DiscordApi implements DiscordClient {
       } catch (err) {
         return Promise.reject(err);
       }
-      return this.enqueue(lane, routeKey(method, url), () => this.send<T>(url, method, body, { retryServerErrors: opts.retryServerErrors !== false && !opts.once, paced, context: opts.context, guard: opts.guard, verify: opts.verify, generation }));
+      return this.enqueue(lane, routeKey(method, url), () => this.send<T>(url, method, body, { retryServerErrors: opts.retryServerErrors !== false && !opts.once, paced, context: opts.context, guard: opts.guard, verify: opts.verify, generation, answerBy: opts.answerBy }));
     };
     // Undefined sends no body (typing), as the client does.
     const json = (v: unknown): PageRequest['body'] => (v === undefined ? undefined : { text: JSON.stringify(v) });
@@ -180,9 +180,10 @@ export class DiscordApi implements DiscordClient {
     });
   }
 
+  /** Whether a prompt request could go out now; one sitting out a wait Discord stated sends nothing, so paced work goes on. */
   private hasPromptExcept(excludeRoute: string | null): boolean {
     for (const [route, count] of this.promptByRoute) {
-      if (count > 0 && route !== excludeRoute) return true;
+      if (count > 0 && route !== excludeRoute && this.limits.until(route) <= Date.now()) return true;
     }
     return false;
   }
@@ -302,7 +303,8 @@ export class DiscordApi implements DiscordClient {
       guard,
       verify,
       generation,
-    }: { retryServerErrors?: boolean; paced?: boolean; context?: RequestContext | undefined; guard?: RequestOptions['guard']; verify?: RequestOptions['verify']; generation?: number | undefined } = {},
+      answerBy,
+    }: { retryServerErrors?: boolean; paced?: boolean; context?: RequestContext | undefined; guard?: RequestOptions['guard']; verify?: RequestOptions['verify']; generation?: number | undefined; answerBy?: number | undefined } = {},
   ): Promise<T> {
     const route = routeKey(method, url);
     const holdRoute = method !== 'GET';
@@ -316,8 +318,10 @@ export class DiscordApi implements DiscordClient {
           seqSeen = this.promptActivitySeq;
           continue;
         }
+        if (this.tooLate(route, answerBy)) throw this.lateError(route);
         const limited = this.limits.until(route) - Date.now();
         if (limited > 0) {
+          if (!paced) this.wake?.();
           await sleep(limited);
           continue;
         }
@@ -377,6 +381,34 @@ export class DiscordApi implements DiscordClient {
         return (res.body ? JSON.parse(res.body) : undefined) as T;
       }
     };
-    return holdRoute ? this.inRoute(route, run) : run();
+    if (!holdRoute) return run();
+    return answerBy === undefined ? this.inRoute(route, run) : this.inRouteBy(route, answerBy, run);
+  }
+
+  /** inRoute for a caller that stops waiting at `answerBy`: told at once, or by then, when its turn can't come in time; `run` then never starts. */
+  private inRouteBy<T>(route: string, answerBy: number, run: () => Promise<T>): Promise<T> {
+    if (this.tooLate(route, answerBy)) return Promise.reject(this.lateError(route));
+    return new Promise<T>((resolve, reject) => {
+      let gaveUp = false;
+      const giveUp = setTimeout(() => {
+        gaveUp = true;
+        reject(this.lateError(route));
+      }, answerBy - Date.now());
+      this.inRoute(route, async () => {
+        clearTimeout(giveUp);
+        if (!gaveUp) resolve(await run());
+      }).catch(reject);
+    });
+  }
+
+  /** Whether no attempt on `route` can start by `answerBy`. */
+  private tooLate(route: string, answerBy: number | undefined): boolean {
+    return answerBy !== undefined && Math.max(Date.now(), this.limits.until(route)) > answerBy;
+  }
+
+  /** Says nothing of whether it was sent: an earlier try whose answer was lost may have posted. */
+  private lateError(route: string): Error {
+    const limited = this.limits.until(route) - Date.now();
+    return new Error(limited > 0 ? `Discord asks to wait ${Math.ceil(limited / MS_PER_S)} s first.` : 'Discord took too long to answer.');
   }
 }

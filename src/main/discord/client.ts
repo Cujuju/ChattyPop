@@ -24,6 +24,8 @@ export interface WriteOptions extends RequestOptions {
   context?: RequestContext;
   /** Discord can't deduplicate it: a rate limit is retried, never a server error (which may have applied). */
   once?: boolean;
+  /** No attempt starts past this (ms since the epoch), as the caller stops waiting: a longer wait Discord states is refused at once. */
+  answerBy?: number;
 }
 
 /** X-Context-Properties as the client builds it: base64 of the JSON `{location}`, or of `{}` without one. */

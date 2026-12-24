@@ -142,6 +142,38 @@ describe('Discord request pacing', () => {
     expect(order).toEqual(['prompt-done', 'paced-done']);
   });
 
+  it('keeps paced work going while prompt requests sit out a wait Discord stated, and yields once it passes', async () => {
+    const RETRY_S = 300;
+    const RENAME_MS = 5000;
+    const order: string[] = [];
+    let limited = true;
+    const evaluate = async (script: string) => {
+      const path = /fetch\("https:\/\/discord\.com\/api\/v9\/([^"?]+)/.exec(script)![1]!;
+      order.push(path);
+      if (path !== 'channels/9') return { status: 200, headers: {}, body: '{}' };
+      if (!limited) {
+        await new Promise((resolve) => setTimeout(resolve, RENAME_MS));
+        order.push('renamed');
+        return { status: 200, headers: {}, body: '{}' };
+      }
+      limited = false;
+      return { status: 429, headers: { 'retry-after': String(RETRY_S) }, body: '{}' };
+    };
+    const capture = { current: { authorization: 'token', extra: {} }, sessionGeneration: 1, invalidate: () => undefined, own: () => () => undefined };
+    const waiting = new DiscordApi(() => discordPage(evaluate) as never, capture as never, async () => ({ apiMs: 1000, mediaMs: 0, jitter: 0 }));
+    // The second rename waits behind the first on the same route.
+    const renames = Promise.all([waiting.prompt.patch('channels/9', { name: 'a' }), waiting.prompt.patch('channels/9', { name: 'b' })]);
+    // Queued before the wait is known: the wait itself must let them go.
+    const pages = Promise.all([1, 2, 3].map((n) => waiting.get(`channels/${n}/messages`)));
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(order).toEqual(['channels/9', 'channels/1/messages', 'channels/2/messages', 'channels/3/messages']);
+    await vi.advanceTimersByTimeAsync((RETRY_S - 4) * 1000);
+    const later = waiting.get('channels/4/messages');
+    await vi.advanceTimersByTimeAsync(3 * RENAME_MS);
+    await Promise.all([renames, pages, later]);
+    expect(order.slice(4)).toEqual(['channels/9', 'renamed', 'channels/9', 'renamed', 'channels/4/messages']);
+  });
+
   it('keeps same-route writes in FIFO order across retries so a retry cannot overwrite a newer edit', async () => {
     const applied: string[] = [];
     let first429 = true;

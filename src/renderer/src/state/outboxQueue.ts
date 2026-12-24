@@ -276,7 +276,7 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
           if (postWithinMs !== undefined && postWithinMs <= 0) throw new CheckFirst();
           patch(channelId, id, needsUpload ? { phase: 'posting', progress: null } : { status: 'sending', error: null, phase: 'posting', progress: null });
           deps.mark?.('rpc-start', e.job.message.nonce, id);
-          const sent = deps.send({ ...e.job.message, uploads: e.uploads ?? [], ...(postWithinMs === undefined ? {} : { postWithinMs }) }).then((posted) => {
+          const sent = deps.send({ ...e.job.message, uploads: e.uploads ?? [], answerWithinMs: SEND_BASE_TIMEOUT_MS, ...(postWithinMs === undefined ? {} : { postWithinMs }) }).then((posted) => {
             batchWrites(() => {
               deps.accept?.(posted);
               finish(channelId, id);

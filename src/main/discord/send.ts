@@ -21,7 +21,7 @@ import {
 import { errorMessage } from '@shared/errors';
 import { uploadFilename } from '@shared/media';
 import { PRIVATE_THREAD_TYPE } from '@shared/permissions';
-import { BYTES_PER_MB } from '@shared/units';
+import { BYTES_PER_MB, MS_PER_S } from '@shared/units';
 import { diag } from '../diagnostics';
 import type { DiscordWriter } from './client';
 import { checkFileOptions } from './fileOptions';
@@ -51,7 +51,12 @@ export interface OutgoingMessage {
   nonce?: string;
   /** Run before each post attempt, after any queue wait; throwing stops it unsent. */
   guard?: () => void;
+  /** When the sender stops waiting for an answer (WriteOptions.answerBy). */
+  answerBy?: number;
 }
+
+/** Left for the last attempt's own answer to reach the sender. */
+const ANSWER_MARGIN_MS = 5 * MS_PER_S;
 
 export interface SentMessage {
   id: string;
@@ -73,7 +78,7 @@ export async function sendMessage(api: DiscordWriter, channelId: string, m: Outg
     ...(m.poll ? { poll: pollPayload(m.poll) } : {}),
     ...(m.replyTo ? { message_reference: { channel_id: m.replyTo.channelId, message_id: m.replyTo.messageId } } : {}),
     ...(m.forwardOf ? { message_reference: forwardReference(m.forwardOf) } : {}),
-  }, m.guard ? { guard: m.guard } : undefined);
+  }, { ...(m.guard ? { guard: m.guard } : {}), ...(m.answerBy === undefined ? {} : { answerBy: m.answerBy }) });
   return { message: posted, id: posted.id, attachmentIds: (posted.attachments ?? []).map((a) => a.id) };
 }
 
@@ -150,7 +155,9 @@ export function checkOwnerMessage(v: unknown): OwnerMessage {
   const nonce = snowflakeArg(m.nonce, 'nonce');
   const w = m.postWithinMs;
   if (w !== undefined && !Number.isFinite(w)) throw new Error('Not a time to post within.');
-  return { channelId, text: m.text, replyTo, files: m.files, uploads, stickerId, gif: g ? { id: g.id, query: g.query } : null, ...(poll ? { poll } : {}), nonce, ...(w === undefined ? {} : { postWithinMs: w }) };
+  const a = m.answerWithinMs;
+  if (a !== undefined && !Number.isFinite(a)) throw new Error('Not a time to answer within.');
+  return { channelId, text: m.text, replyTo, files: m.files, uploads, stickerId, gif: g ? { id: g.id, query: g.query } : null, ...(poll ? { poll } : {}), nonce, ...(w === undefined ? {} : { postWithinMs: w }), ...(a === undefined ? {} : { answerWithinMs: a }) };
 }
 
 /** Posts what the owner wrote in the Archive composer: uploads its small files, then the message with those and its finished uploads. */
@@ -158,6 +165,7 @@ export async function sendOwnerMessage(api: DiscordWriter, v: unknown, held?: Up
   const m = checkOwnerMessage(v);
   // On this clock from now: the sender's own clock may differ.
   const deadline = m.postWithinMs === undefined ? null : Date.now() + m.postWithinMs;
+  const answerBy = m.answerWithinMs === undefined ? {} : { answerBy: Date.now() + m.answerWithinMs - ANSWER_MARGIN_MS };
   const guard = (): void => {
     if (deadline !== null && Date.now() >= deadline) throw new Error(POST_WINDOW_PASSED);
   };
@@ -179,6 +187,7 @@ export async function sendOwnerMessage(api: DiscordWriter, v: unknown, held?: Up
     poll: m.poll ?? null,
     nonce: m.nonce,
     guard,
+    ...answerBy,
   });
   // Kept until Discord accepts the message: a retry (same nonce) reuses them.
   held?.accepted(tokens, sent.message);
