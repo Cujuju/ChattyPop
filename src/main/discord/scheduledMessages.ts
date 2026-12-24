@@ -1,6 +1,7 @@
 import { DISCORD_TEXT_MAX, DiscordHttpError, snowflakeArg, typedMentions } from '@shared/discord';
+import { SUPPRESS_NOTIFICATIONS, typedContent } from '@shared/compose';
 import { pollPayload } from '@shared/polls';
-import { SCHEDULE_LIMIT_CODE, SCHEDULE_UNAVAILABLE, SCHEDULE_UNCONFIRMED, SUPPRESS_NOTIFICATIONS, scheduleWindowError, scheduledContent, type ScheduledDraft, type ScheduledMessage, type ScheduledUpdate } from '@shared/scheduledMessages';
+import { SCHEDULE_LIMIT_CODE, SCHEDULE_UNAVAILABLE, SCHEDULE_UNCONFIRMED, scheduleWindowError, type ScheduledDraft, type ScheduledMessage, type ScheduledUpdate } from '@shared/scheduledMessages';
 import { isPostingLocked } from '@shared/posting';
 import type { DiscordClient } from './client';
 import type { ScheduledAccount } from './scheduledAvailability';
@@ -21,8 +22,6 @@ function checkTime(value: unknown, replyId?: string): string {
 export function checkScheduledDraft(value: unknown): ScheduledDraft {
   const message = checkOwnerMessage(value);
   const scheduledTimestamp = checkTime((value as Partial<ScheduledDraft>).scheduledTimestamp, message.replyTo?.messageId);
-  const content = scheduledContent(message.text);
-  if (!content.content.trim() && !message.files.length && !message.uploads?.length && !message.stickerId && !message.poll) throw new Error('Write a message first.');
   return { ...message, scheduledTimestamp };
 }
 
@@ -74,7 +73,7 @@ export class ScheduledMessages {
     let attempted = false;
     try {
       const item = await this.api.postOnce<ScheduledMessage>(PATH, {
-        channel_id: m.channelId, ...scheduledContent(m.text), scheduled_timestamp: m.scheduledTimestamp,
+        channel_id: m.channelId, ...typedContent(m.text), scheduled_timestamp: m.scheduledTimestamp,
         allowed_mentions: typedMentions(m.replyTo?.ping ?? false), attachments,
         ...(m.replyTo ? { message_reference: { channel_id: m.channelId, message_id: m.replyTo.messageId } } : {}),
         ...(m.stickerId ? { sticker_ids: [m.stickerId] } : {}), ...(m.poll ? { poll: pollPayload(m.poll) } : {}),
@@ -96,7 +95,7 @@ export class ScheduledMessages {
     checkScheduledUpdate(value, replyId);
     const content: Partial<{ content: string; flags: number }> = u.content === undefined
       ? u.flags === undefined ? {} : { flags: u.flags }
-      : scheduledContent(u.content, (u.flags ?? item.create_args.flags) & ~SUPPRESS_NOTIFICATIONS);
+      : typedContent(u.content, (u.flags ?? item.create_args.flags) & ~SUPPRESS_NOTIFICATIONS);
     if (u.content !== undefined && !content.content?.trim() && !item.attachment_uploads?.length && !item.message_preview?.sticker_items?.length && !item.message_preview?.poll) throw new Error('Write a message first.');
     return this.api.patch<ScheduledMessage>(itemPath(u.id), {
       ...(u.scheduledTimestamp === undefined ? {} : { scheduled_timestamp: u.scheduledTimestamp }), ...content,

@@ -68,7 +68,7 @@ export {
   type EmojiSuggestion,
 } from '@/state/expressions';
 export { cancelMemberRequest, membersVersion, mentionSuggestions, requestMembers } from '@/state/mentions';
-export { canUseSticker, typedBuiltin, type Gif, type GuildSticker, type Sticker } from '@shared/compose';
+export { SUPPRESS_NOTIFICATIONS, canUseSticker, typedBuiltin, type Gif, type GuildSticker, type Sticker } from '@shared/compose';
 export type { MentionCandidate } from '@shared/contract';
 export { appIconUrl, gifPreviewUrl } from '@shared/media';
 export { anyNameMatches } from '@shared/nameMatch';
@@ -95,6 +95,6 @@ export {
   schedulingBusy, schedulingUnconfirmed, setScheduledTime, updateScheduledMessage,
 } from '@/state/scheduledMessages';
 export {
-  SUPPRESS_NOTIFICATIONS, defaultScheduleTime, schedulePresets, scheduleTimeLabel, scheduleWindowError, scheduledStateLabel,
+  defaultScheduleTime, schedulePresets, scheduleTimeLabel, scheduleWindowError, scheduledStateLabel,
   type ScheduledMessage, type ScheduledUpdate,
 } from '@shared/scheduledMessages';

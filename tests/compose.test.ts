@@ -1,13 +1,13 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import unicodeEmoji from 'emojibase-data/en/compact.json';
-import { ALT_TEXT_MAX, canUseEmoji, canUseSticker, emojiToken, expandEmojiTokens, expandMentionTokens, mentionToken, pickedMentionNames, planPerks, type MentionPick, type OwnerMessage } from '@shared/compose';
+import { ALT_TEXT_MAX, SUPPRESS_NOTIFICATIONS, canUseEmoji, canUseSticker, emojiToken, expandEmojiTokens, expandMentionTokens, mentionToken, pickedMentionNames, planPerks, type MentionPick, type OwnerMessage } from '@shared/compose';
 import { DISCORD_FILES_PER_MESSAGE_MAX, DISCORD_TEXT_MAX, DISCORD_UPLOAD_BYTES_MAX } from '@shared/discord';
 import type { CustomEmoji, GuildEmoji } from '@shared/emoji';
 import type { DiscordApi } from '../src/main/discord/api';
 import type { GatewayDispatch, GatewayTap } from '../src/main/discord/gatewayTap';
 import { fetchReactors } from '../src/main/discord/profiles';
-import { deleteOwnerMessage, editOwnerMessage, forwardAsOwner, reactAsOwner, sendOwnerMessage } from '../src/main/discord/send';
+import { deleteOwnerMessage, editOwnerMessage, forwardAsOwner, reactAsOwner, sendMessage, sendOwnerMessage } from '../src/main/discord/send';
 import { GuildStickerIndex } from '../src/main/discord/stickers';
 import { ownEmoji, ownReactions } from '../src/core/queries/ownEmoji';
 import { ARRIVAL } from '../src/core/arrival';
@@ -96,6 +96,27 @@ describe('owner messages from the composer', () => {
     await sendOwnerMessage(api, message({ text: 'https://klipy.com/gifs/x', gif: { id: 'g1', query: 'cat' } }));
     expect(posts[1]).toEqual(['gifs/select', { id: 'g1', q: 'cat' }]);
     expect(posts[2]![1]).toMatchObject({ content: 'https://klipy.com/gifs/x' });
+  });
+
+  it('takes a leading @silent off and sends the message without notifications, as the client does', async () => {
+    const { api, posts } = fakeApi();
+    await sendOwnerMessage(api, message({ text: '@silent see you tomorrow' }));
+    await sendOwnerMessage(api, message({ text: 'not @silent' }));
+    expect(posts.map(([, body]) => [body['content'], body['flags']])).toEqual([['see you tomorrow', SUPPRESS_NOTIFICATIONS], ['not @silent', 0]]);
+  });
+
+  it('posts text a plugin sends as it is', async () => {
+    const { api, posts } = fakeApi();
+    await sendMessage(api, CHANNEL, { content: '@silent someone else wrote this', allowedMentions: { parse: [], replied_user: false } });
+    expect(posts[0]![1]).toMatchObject({ content: '@silent someone else wrote this', flags: 0 });
+  });
+
+  it('refuses @silent with nothing after it, unless something else is sent with it', async () => {
+    const { api, posts } = fakeApi();
+    await expect(sendOwnerMessage(api, message({ text: '@silent ' }))).rejects.toThrow(/Write a message/);
+    expect(posts).toHaveLength(0);
+    await sendOwnerMessage(api, message({ text: '@silent', stickerId: STICKER }));
+    expect(posts[0]![1]).toMatchObject({ content: '', flags: SUPPRESS_NOTIFICATIONS, sticker_ids: [STICKER] });
   });
 
   it('refuses what Discord would, before any request', async () => {

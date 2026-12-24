@@ -305,6 +305,15 @@ export const expandEmojiTokens = (text: string, picked: ReadonlyMap<string, Cust
     return e ? customEmojiMarkup(e) : whole;
   });
 
+/** Discord's flag for a message that notifies nobody. */
+export const SUPPRESS_NOTIFICATIONS = 1 << 12;
+
+/** What Discord's client sends for typed text: a leading `@silent` is taken off and becomes the flag. */
+export function typedContent(text: string, flags = 0): { content: string; flags: number } {
+  const silent = /^@silent(?:\s+|$)/.exec(text);
+  return silent ? { content: text.slice(silent[0].length).trim(), flags: flags | SUPPRESS_NOTIFICATIONS } : { content: text, flags };
+}
+
 /** The shrug, escaped so Discord's markdown shows its backslash and underscores as typed. */
 const SHRUG = '¯\\\\_(ツ)\\_/¯';
 const TABLEFLIP = '(╯°□°)╯︵ ┻━┻';
