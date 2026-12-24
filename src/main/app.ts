@@ -91,7 +91,7 @@ import { postingGate } from './plugins/posting';
 import { PluginStates } from './plugins/states';
 import { handleInstalledScheme, handlePluginScheme } from './pluginProtocol';
 import { profilePath, storageConfig } from './storageLocation';
-import { type Publication, TailnetServe, runTailscale } from './tailnet';
+import { TailnetServe, runTailscale } from './tailnet';
 import { followArchiveChanges } from './sync/depthChange';
 import { Pace } from './sync/pace';
 import { SyncService } from './sync/syncService';
@@ -108,8 +108,6 @@ const PLUGINS_DIR = 'plugins';
 const TAILNET_RECORDS_FILE = 'tailnet-serve.json';
 /** Field names of the live client's own requests and gateway sends, kept across runs (clientShapes.ts). */
 const CLIENT_SHAPES_FILE = 'discord-client-shapes.json';
-/** Serve config the Companion set before the record file existed (frozen values), so a profile without one can remove it. */
-const UNRECORDED_TAILNET: readonly Publication[] = [{ pluginId: 'companion', httpsPort: 8443, target: 'http://127.0.0.1:47831' }];
 /** out/main: this module is its own build entry (electron.vite.config.ts), so it sits beside core.js. */
 const here = import.meta.dirname;
 /** out/renderer, next to out/main where this module is bundled: the built windows and plugin pages. */
@@ -377,7 +375,7 @@ void app.whenReady().then(() => {
     phone,
     pages,
     pdf: htmlToPdf,
-    tailnet: new TailnetServe(runTailscale, profilePath(TAILNET_RECORDS_FILE), diag, UNRECORDED_TAILNET),
+    tailnet: new TailnetServe(runTailscale, profilePath(TAILNET_RECORDS_FILE), diag),
     publish,
   });
   registerRuleHandlers(win);
