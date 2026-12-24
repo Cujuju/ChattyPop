@@ -9,7 +9,7 @@ import { DEFAULT_ARCHIVE_DENSITY, SETTINGS_KEYS, normalizeArchiveDensity, type A
 import { phoneDirectory } from './phoneDirectory';
 import { setChatSource } from './chat';
 import { inCompanion, inPanelWindow } from './ui';
-import { channelById, refetchDirectory } from './directory';
+import { channelById, directoryAfterPrivacy, refetchDirectory } from './directory';
 import { onArchiveChange, onAppEvent, onMessagePartsChanged } from './events';
 import { createPagedList } from './paged';
 import { messageBefore } from '@shared/messageOrder';
@@ -252,6 +252,12 @@ onAppEvent('privacy-changed', async () => {
   if (!channelId) return;
   const before = opens;
   await refetchDirectory();
+  const read = directoryAfterPrivacy();
+  if (read) {
+    // The read failed, so the channel may be hidden now: messages loaded before the change go until a read tells.
+    if (archiveChannelId() === channelId && opens === before) list.reset();
+    await read;
+  }
   if (archiveChannelId() !== channelId) return;
   if (!channelById(channelId)) {
     pendingRestore?.(false);
