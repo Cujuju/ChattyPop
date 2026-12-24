@@ -1,14 +1,12 @@
 // Search's `mentions:` terms as SQL: each as a set of message ids or a per-message probe, and which suits a wordless search.
 import { SELF_VALUE, mentionedUserId, type SearchTerm } from '@shared/searchQuery';
 import { EVERYONE_TARGET } from '../derive/mentions';
+import { likeLiteral, namedUserIdsSql } from './names';
 
-/** SQL: user `alias` has a username, display name or server nickname (anywhere) containing `name`. */
-export const namedLikeSql = (alias: string, name: string): { sql: string; params: string[] } => {
-  const like = `%${name.replace(/^@/, '')}%`;
-  return {
-    sql: `(${alias}.username LIKE ? OR ${alias}.global_name LIKE ? OR EXISTS (SELECT 1 FROM members mb WHERE mb.user_id = ${alias}.id AND mb.nick LIKE ?))`,
-    params: [like, like, like],
-  };
+/** SQL: user id `column` is a person with a name (username, display name or nickname) containing `name`, read as one set for the whole search. */
+export const namedPersonSql = (column: string, name: string): { sql: string; params: string[] } => {
+  const like = `%${likeLiteral(name.replace(/^@/, ''))}%`;
+  return { sql: `${column} IN (${namedUserIdsSql('?')})`, params: [like, like, like] };
 };
 
 /*
@@ -69,10 +67,11 @@ function mentionForms(value: string, self: string | null): MentionForms | null {
       params: [id],
     };
   }
-  const named = namedLikeSql('mu', value);
+  const named = namedPersonSql('mm.user_id', value);
   return {
-    set: (within) => `SELECT mm.message_id FROM message_mentions mm WHERE mm.user_id IN (SELECT mu.id FROM users mu WHERE ${named.sql}) AND ${within('mm.ts')}`,
-    probe: `EXISTS (SELECT 1 FROM message_mentions mm JOIN users mu ON mu.id = mm.user_id WHERE mm.message_id = m.id AND ${named.sql})`,
+    set: (within) => `SELECT mm.message_id FROM message_mentions mm WHERE ${named.sql} AND ${within('mm.ts')}`,
+    // Unary + reads the message's own few mentions; by key, SQLite would look up everyone the name matches, per message.
+    probe: `EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = m.id AND +${named.sql})`,
     params: named.params,
   };
 }

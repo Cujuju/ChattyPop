@@ -10,7 +10,7 @@ import { mentionsFrom } from './messageExtras';
 import { displayNameSql } from './names';
 import { visibleMessageSql } from './privacy';
 import { SEARCH_INDEXES, ftsTerm, searchIndexUnion } from './searchIndexes';
-import { SETS, denseTerms, measuredTerms, mentionDensitySql, mentionsSql, namedLikeSql, type MentionReads } from './searchMentions';
+import { SETS, denseTerms, measuredTerms, mentionDensitySql, mentionsSql, namedPersonSql, type MentionReads } from './searchMentions';
 
 /**
  * About what a result row shows before it clamps (three lines of the search panel): a text this long or shorter shows
@@ -59,7 +59,8 @@ function termSql(t: SearchTerm, self: string | null, probe: boolean): { sql: str
     case 'from': {
       const id = mentionedUserId(t.value);
       if (id) return { sql: 'm.author_id = ?', params: [id] };
-      return namedLikeSql('u', t.value);
+      // Unary + keeps the walk in time order: reading an author's index instead sorts every message a busy poster wrote.
+      return namedPersonSql('+m.author_id', t.value);
     }
     case 'mentions':
       return mentionsSql(t, self, probe);

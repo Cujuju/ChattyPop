@@ -164,3 +164,18 @@ export function resolveAuthorStyles(
     return stylesByGuild.get(guildId)?.get(authorId) ?? EMPTY_MEMBER_STYLE;
   };
 }
+
+/** The LIKE escape character; a typed name's wildcards and this character itself are matched literally. */
+export const LIKE_ESCAPE = '!';
+const LIKE_SPECIAL = /[!%_]/g;
+export const likeLiteral = (name: string): string => name.replace(LIKE_SPECIAL, (c) => `${LIKE_ESCAPE}${c}`);
+
+/**
+ * SQL ids of people with a username, display name or nickname outside hidden servers LIKE parameter `like` (named three times).
+ * One pass each: a nickname lookup per user would scan members.
+ */
+export const namedUserIdsSql = (like: string): string => {
+  const matches = `LIKE ${like} ESCAPE '${LIKE_ESCAPE}'`;
+  return `SELECT id FROM users WHERE username ${matches} OR global_name ${matches}
+  UNION SELECT user_id FROM members WHERE nick ${matches} AND guild_id NOT IN (SELECT id FROM hidden_ids)`;
+};
