@@ -148,12 +148,12 @@ export async function uploadFiles(channelId: string, accountId: string | null, f
       const file = files[i]!.file;
       for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
         signal.throwIfAborted();
+        const bytes = new Uint8Array(await file.slice(offset, offset + UPLOAD_CHUNK_BYTES).arrayBuffer());
+        signal.throwIfAborted();
         if (!wanted(i)) {
           total -= file.size - offset;
           return;
         }
-        const bytes = new Uint8Array(await file.slice(offset, offset + UPLOAD_CHUNK_BYTES).arrayBuffer());
-        signal.throwIfAborted();
         await unstalled(api.discord.uploadChunk(slot.token, offset, bytes), chunkTimeoutMs, signal);
         sent += bytes.length;
         progress(total ? sent / total : 1);

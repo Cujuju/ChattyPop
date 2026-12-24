@@ -222,6 +222,21 @@ it('stops an upload removed while its pieces go, so on the phone the next file g
   expect(env.finishUpload).toHaveBeenCalledTimes(1);
 });
 
+it('sends no piece of a file removed while that piece was read', async () => {
+  const file = new File(['wrong'], 'wrong.txt');
+  const read = deferred();
+  const piece = { arrayBuffer: vi.fn(async () => { await read.promise; return new ArrayBuffer(file.size); }) };
+  vi.spyOn(file, 'slice').mockReturnValue(piece as unknown as Blob);
+  let wanted = true;
+  const done = box.uploadFiles('any', 'owner', [{ file, description: '', spoiler: false }], () => undefined, () => wanted);
+  await vi.waitFor(() => expect(piece.arrayBuffer).toHaveBeenCalled());
+  wanted = false;
+  read.resolve();
+  await done;
+  expect(env.uploadChunk).not.toHaveBeenCalled();
+  expect(env.finishUpload).not.toHaveBeenCalled();
+});
+
 it('counts progress without a file no longer wanted', async () => {
   const files: SavedDraftFile[] = ['dropped', 'kept'].map((name) => ({ file: new File([name], name), description: '', spoiler: false }));
   const progress = vi.fn();
