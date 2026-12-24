@@ -145,7 +145,7 @@ function fencedStatement(stmt: RawStatement, fence: () => void, read: (params: u
     if (!stmt.readonly || !call?.syncReads) return run();
     const start = performance.now();
     const result = run();
-    if (size(result) > CORE_SYNC_READ_ROWS_MAX || performance.now() - start > CORE_SYNC_CALL_BUDGET_MS) checkSyncRead(false);
+    if (size(result) > (call.syncRowsMax ?? CORE_SYNC_READ_ROWS_MAX) || performance.now() - start > CORE_SYNC_CALL_BUDGET_MS) checkSyncRead(false);
     return result;
   };
   const wrapper: PluginStatement = {
@@ -169,13 +169,15 @@ function fencedStatement(stmt: RawStatement, fence: () => void, read: (params: u
       let rows = 0;
       let stepStart = 0;
       let timed = false;
+      let rowsMax = CORE_SYNC_READ_ROWS_MAX;
       return fencedIterator(stmt.iterate(...params), () => {
         check(params);
         const call = activePluginCall();
         timed = !!call?.syncReads;
+        rowsMax = call?.syncRowsMax ?? CORE_SYNC_READ_ROWS_MAX;
         if (timed) stepStart = performance.now();
       }, (result) => {
-        if (timed && ((!result.done && ++rows > CORE_SYNC_READ_ROWS_MAX) || performance.now() - stepStart > CORE_SYNC_CALL_BUDGET_MS)) checkSyncRead(false);
+        if (timed && ((!result.done && ++rows > rowsMax) || performance.now() - stepStart > CORE_SYNC_CALL_BUDGET_MS)) checkSyncRead(false);
       });
     },
     pluck: (toggleState) => {

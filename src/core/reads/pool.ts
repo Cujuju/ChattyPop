@@ -14,6 +14,8 @@ export const ARCHIVE_READ_POOL_SIZE = ARCHIVE_READ_BACKGROUND_SLOTS + ARCHIVE_RE
 export const ARCHIVE_READ_INTERACTIVE_BURST = 8;
 /** Limit repeated abort/crash process churn; replacements are demand-driven after exit, and failed jobs are never retried. */
 export const ARCHIVE_READ_RESPAWN_DELAY_MS = 50;
+/** An abandoned read may finish for about what a replacement helper costs (spawn, open, cold cache: 270-730 ms measured); only longer ones are killed. */
+export const ARCHIVE_READ_ABANDON_GRACE_MS = 250;
 /** Wait briefly for an idle helper to close its SQLite handle cleanly before falling back to SIGKILL. */
 const ARCHIVE_READ_CLOSE_GRACE_MS = 500;
 /** Keep the end of a failed helper's error output: a startup error's cause fits; a long log can't grow core memory. */
@@ -28,7 +30,18 @@ interface Job extends ReadQuery {
   reject(error: unknown): void;
   cleanups: Set<() => void>;
 }
-interface Slot { process: ReadProcess; job?: Job; lane?: ReadPriority; stopping: boolean; exited: Promise<void> }
+interface Slot {
+  process: ReadProcess;
+  job?: Job;
+  lane?: ReadPriority;
+  /** The helper has its archive open and is running the read. */
+  running: boolean;
+  /** Its read lost its last consumer: the slot takes no work until the helper replies, and keeps its lane. */
+  abandoned: boolean;
+  graceTimer?: NodeJS.Timeout;
+  stopping: boolean;
+  exited: Promise<void>;
+}
 
 export class ArchiveReadPool {
   private readonly slots = new Set<Slot>();
@@ -86,9 +99,8 @@ export class ArchiveReadPool {
         const index = queue.indexOf(job);
         if (index !== -1) { queue.splice(index, 1); this.queued.delete(job.key); }
         const slot = [...this.slots].find((s) => s.job === job);
-        if (slot) { slot.job = undefined; this.stop(slot); }
+        if (slot) this.abandon(slot);
         this.fail(job, signal.reason);
-        if (slot) this.drain();
       };
       job.cleanups.add(cleanup);
       signal.addEventListener('abort', abort, { once: true });
@@ -119,7 +131,7 @@ export class ArchiveReadPool {
     clearTimeout(this.respawnTimer);
     this.respawnTimer = undefined;
     this.cancel(new Error('Archive reader is closed'));
-    for (const slot of this.slots) this.gracefulClose(slot);
+    for (const slot of this.slots) if (slot.abandoned) this.stop(slot); else this.gracefulClose(slot);
     await Promise.all([...this.slots].map((s) => s.exited));
   }
 
@@ -152,7 +164,20 @@ export class ArchiveReadPool {
     }
   }
 
+  /** Keeps the warm helper of a dropped read that ends soon. The grace starts once the read runs, so a starting helper isn't lost. */
+  private abandon(slot: Slot): void {
+    slot.job = undefined;
+    slot.abandoned = true;
+    if (slot.running) this.limitAbandoned(slot);
+  }
+
+  private limitAbandoned(slot: Slot): void {
+    slot.graceTimer = setTimeout(() => this.stop(slot), ARCHIVE_READ_ABANDON_GRACE_MS);
+    slot.graceTimer.unref();
+  }
+
   private stop(slot: Slot): void {
+    clearTimeout(slot.graceTimer);
     if (slot.stopping) return;
     slot.stopping = true;
     // SIGKILL targets only this owned read-only helper, never the app or its core process.
@@ -161,12 +186,27 @@ export class ArchiveReadPool {
 
   private spawn(): Slot {
     const child = forkReadHelper(this.entry);
-    const slot: Slot = { process: child, stopping: false, exited: new Promise((resolve) => child.once('close', () => resolve())) };
+    const slot: Slot = { process: child, running: false, abandoned: false, stopping: false, exited: new Promise((resolve) => child.once('close', () => resolve())) };
     let stderr = '';
     child.stderr?.on('data', (data) => { stderr = (stderr + String(data)).slice(-ARCHIVE_READ_STDERR_TAIL_CHARS); });
     this.slots.add(slot);
     child.on('message', (reply: ReadReply) => {
-      if (reply.kind === 'started' || reply.kind === 'closed' || slot.stopping || !slot.job) return;
+      if (reply.kind === 'closed' || slot.stopping) return;
+      if (reply.kind === 'started') {
+        slot.running = true;
+        if (slot.abandoned) this.limitAbandoned(slot);
+        return;
+      }
+      slot.running = false;
+      if (slot.abandoned) {
+        clearTimeout(slot.graceTimer);
+        if (reply.kind === 'error' && reply.fatal) { this.stop(slot); return; }
+        slot.abandoned = false;
+        slot.lane = undefined;
+        this.drain();
+        return;
+      }
+      if (!slot.job) return;
       const job = slot.job;
       slot.job = undefined;
       slot.lane = undefined;
@@ -184,6 +224,7 @@ export class ArchiveReadPool {
       this.stop(slot);
     });
     child.on('close', (code, signal) => {
+      clearTimeout(slot.graceTimer);
       // An exit core didn't ask for is a helper fault; its error output names the cause.
       if (!slot.stopping) this.diag?.('archive-read-helper-exit', { code, signal, stderr: stderr.trim() });
       if (slot.job) this.fail(slot.job, new Error('Archive read helper exited'));
@@ -200,7 +241,7 @@ export class ArchiveReadPool {
       const allowBackground = this.activeBackgroundSlots() < ARCHIVE_READ_BACKGROUND_SLOTS;
       const hasEligible = this.queues.interactive.length > 0 || (allowBackground && this.queues.background.length > 0);
       if (!hasEligible) return;
-      let slot = [...this.slots].find((s) => !s.stopping && !s.job);
+      let slot = [...this.slots].find((s) => !s.stopping && !s.job && !s.abandoned);
       if (!slot && this.slots.size < ARCHIVE_READ_POOL_SIZE) {
         const wait = this.respawnAt - performance.now();
         if (wait > 0) {

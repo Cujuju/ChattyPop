@@ -17,10 +17,11 @@ class FakeChild extends EventEmitter {
     }
     done(null);
   }
+  start(): void { this.emit('message', { kind: 'started' }); }
   finish(): void { this.emit('message', { kind: 'rows', rows: [{ done: this.sent.at(-1)!.sql }] }); }
 }
 vi.mock('../src/core/reads/helperProcess', () => ({ forkReadHelper: () => { const child = new FakeChild(); fixture.children.push(child); return child; } }));
-const { ArchiveReadPool, ARCHIVE_READ_BACKGROUND_SLOTS, ARCHIVE_READ_POOL_SIZE, ARCHIVE_READ_RESPAWN_DELAY_MS, ARCHIVE_READ_INTERACTIVE_BURST } = await import('../src/core/reads/pool');
+const { ArchiveReadPool, ARCHIVE_READ_BACKGROUND_SLOTS, ARCHIVE_READ_POOL_SIZE, ARCHIVE_READ_RESPAWN_DELAY_MS, ARCHIVE_READ_INTERACTIVE_BURST, ARCHIVE_READ_ABANDON_GRACE_MS } = await import('../src/core/reads/pool');
 let pool: InstanceType<typeof ArchiveReadPool>;
 const jobs: Promise<unknown>[] = [];
 const read = (sql: string, lane: ReadPriority = 'background', signal?: AbortSignal) => {
@@ -30,6 +31,8 @@ const read = (sql: string, lane: ReadPriority = 'background', signal?: AbortSign
 };
 beforeEach(() => { fixture.children.length = 0; pool = new ArchiveReadPool({ path: 'unused', key: null }, 'unused-entry'); });
 afterEach(async () => { await pool.close(); await Promise.all(jobs.splice(0)); });
+/** Past the grace an abandoned read gets. */
+const graceOver = () => new Promise((r) => setTimeout(r, ARCHIVE_READ_ABANDON_GRACE_MS * 1.5));
 const occupy = () => { void read('active-a'); void read('active-b'); };
 const occupyAll = () => { occupy(); void read('active-interactive', 'interactive'); };
 
@@ -96,8 +99,10 @@ describe('archive read lane contracts', () => {
       finishExit = () => fixture.children[0]!.emit('close');
       return true;
     });
+    fixture.children[0]!.start();
     abortA.abort(new Error('abort bg-a'));
     await expect(bgA).rejects.toBe(abortA.signal.reason);
+    await graceOver();
 
     // Queued background work must NOT take the idle reserved slot while slot A is exiting.
     expect(reserved.sent).toHaveLength(1);
@@ -157,6 +162,50 @@ describe('archive read lane contracts', () => {
     expect(child.sent.at(-1)!.sql).toBe('background');
   });
 
+  it('keeps the warm helper of an abandoned read that ends within its grace, and never delivers its rows', async () => {
+    const reload = new AbortController();
+    const old = Array.from({ length: ARCHIVE_READ_POOL_SIZE }, (_, i) => read(`old-${i}`, 'interactive', reload.signal));
+    for (const child of fixture.children) child.start();
+    reload.abort(new Error('page reloaded'));
+    for (const work of old) await expect(work).rejects.toBe(reload.signal.reason);
+    // Every slot is still busy with an abandoned read: the new page's read waits for the first to end.
+    const fresh = read('fresh', 'interactive');
+    expect(fixture.children.flatMap((child) => child.sent).some((q) => q.sql === 'fresh')).toBe(false);
+    const child = fixture.children[1]!;
+    child.finish();
+    expect(child.sent.at(-1)!.sql).toBe('fresh');
+    child.finish();
+    await expect(fresh).resolves.toEqual([{ done: 'fresh' }]);
+    fixture.children[0]!.finish();
+    fixture.children[2]!.finish();
+    await graceOver();
+    expect(fixture.children).toHaveLength(ARCHIVE_READ_POOL_SIZE);
+    expect(fixture.children.some((c) => c.kill.mock.calls.length)).toBe(false);
+  });
+
+  it('starts the grace when the abandoned read runs, so a helper still opening the archive is kept', async () => {
+    const control = new AbortController();
+    const dropped = read('dropped', 'background', control.signal);
+    control.abort(new Error('dropped while starting'));
+    await expect(dropped).rejects.toBe(control.signal.reason);
+    const child = fixture.children[0]!;
+    await graceOver();
+    expect(child.kill).not.toHaveBeenCalled();
+    child.start();
+    await graceOver();
+    expect(child.kill).toHaveBeenCalledOnce();
+  });
+
+  it('kills a helper still on an abandoned read when the pool closes', async () => {
+    const control = new AbortController();
+    const dropped = read('dropped', 'background', control.signal);
+    fixture.children[0]!.start();
+    control.abort(new Error('dropped'));
+    await expect(dropped).rejects.toBe(control.signal.reason);
+    await pool.close();
+    expect(fixture.children[0]!.kill).toHaveBeenCalledOnce();
+  });
+
   it('drops queued cancelled work and kills only the active cancelled helper', async () => {
     const active = new AbortController(), queued = new AbortController();
     const running = read('active', 'background', active.signal);
@@ -167,6 +216,8 @@ describe('archive read lane contracts', () => {
     expect(fixture.children.every((child) => !child.kill.mock.calls.length)).toBe(true);
     active.abort(new Error('stop active'));
     await expect(running).rejects.toBe(active.signal.reason);
+    fixture.children[0]!.start();
+    await graceOver();
     expect(fixture.children[0]!.kill).toHaveBeenCalledOnce();
     expect(fixture.children[1]!.kill).not.toHaveBeenCalled();
     fixture.children[1]!.finish();
@@ -186,6 +237,8 @@ describe('archive read lane contracts', () => {
     expect(child.kill).not.toHaveBeenCalled();
     b.abort();
     await expect(second).rejects.toBe(b.signal.reason);
+    child.start();
+    await graceOver();
     expect(child.kill).toHaveBeenCalledOnce();
   });
 
