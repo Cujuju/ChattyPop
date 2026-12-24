@@ -178,7 +178,28 @@ it('holds Enter while the results are read again in another order', async () => 
   expect(page.opened).toEqual(['old']);
 });
 
-it('drops a held Enter when the query changes, the search fails or the field loses focus', async () => {
+it('opens a listed row chosen with the arrows at once, not the row that takes its place', async () => {
+  await answered('alpha', 'a1', 'a2');
+  const search = await ask('alphabet');
+  press('ArrowDown');
+  press('Enter');
+  expect(page.opened).toEqual(['a2']);
+  search.resolve(hits('b1', 'b2'));
+  await settle();
+  expect(page.opened).toEqual(['a2']);
+});
+
+it('opens the first result for a held Enter even when the arrows moved since', async () => {
+  await answered('alpha', 'a1', 'a2');
+  const search = await ask('beta');
+  press('Enter');
+  press('ArrowDown');
+  search.resolve(hits('b1', 'b2'));
+  await settle();
+  expect(page.opened).toEqual(['b1']);
+});
+
+it('drops a held Enter when the query changes, the search fails or the field is not focused by then', async () => {
   await ask('alpha');
   press('Enter');
   await answered('beta', 'b1');

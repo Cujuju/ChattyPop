@@ -113,7 +113,8 @@ export function createSearchController(surface: SearchSurface) {
   const [enteredQuery, setEnteredQuery] = createSignal<string | null>(null);
   const { active, setActive, onKey } = createListNav(rowCount, {
     onEnter: (i) => {
-      if (mode() === 'results' && searchPending()) setEnteredQuery(searchText());
+      // The first row stands for the typed query's best result; a row reached with the arrows is meant as listed.
+      if (mode() === 'results' && searchPending() && i === 0) setEnteredQuery(searchText());
       else if (mode() === 'results') open(searchHits()[i]);
       else if (mode() === 'value') pick(choices()[i]);
       else if (i < filters().length) edit(withFilter(searchText(), filters()[i]!.key));
@@ -122,12 +123,12 @@ export function createSearchController(surface: SearchSurface) {
     onEscape: () => (surface === 'panel' ? input?.blur() : close()),
     activeEl: () => document.getElementById(`search-row-${active()}`),
   });
-  // An early Enter opens its row once the search settles, unless the query changed or the field lost focus.
+  // An early Enter opens the first result once the search settles, unless the query changed or the field isn't focused by then.
   createEffect(() => {
     const entered = enteredQuery();
     if (entered === null || (entered === searchText() && searchPending())) return;
     setEnteredQuery(null);
-    if (entered === searchText() && document.activeElement === input) open(searchHits()[active()]);
+    if (entered === searchText() && document.activeElement === input) open(searchHits()[0]);
   });
   // A new chip may overflow the field: keep the draft in view.
   createEffect(on(chips, () => query && (query.scrollLeft = query.scrollWidth), { defer: true }));
