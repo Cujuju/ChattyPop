@@ -5,6 +5,7 @@ import solid from 'vite-plugin-solid';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AppEvent, DirectoryGuild } from '@shared/contract';
+import { DM_CHANNEL_TYPE, DM_GUILD_ID, byDmActivity } from '@shared/discord';
 import { SETTINGS_KEYS } from '@shared/settings';
 import { NO_PLUGIN_SOURCE, bundledPlugins } from '../bundledPlugins';
 import { tempDir } from './helpers';
@@ -26,6 +27,9 @@ export function mount(list) {
 `;
 const CHANNEL = '400000000000000001';
 const QUIET_CHANNEL = '400000000000000002';
+/** Two DMs with one name; the directory lists the one with the newest message first. */
+const DMS = ['500000000000000001', '500000000000000002'] as const;
+const dmLastMessage = new Map<string, string>([[DMS[0], '600000000000000002'], [DMS[1], '600000000000000001']]);
 type List = 'history' | 'reverify';
 /** The controls each list draws for the two channels, in order. */
 const CONTROL_IDS: Record<List, string[]> = {
@@ -39,6 +43,13 @@ let listener: (event: AppEvent) => void;
 let messageCount = 1;
 const name = (): string => `general-${messageCount}`;
 const directory = (): DirectoryGuild[] => [{
+  id: DM_GUILD_ID, name: 'Direct messages', icon: null, hideInPrivacy: false,
+  channels: DMS.map((id) => ({
+    id, guildId: DM_GUILD_ID, name: 'Sam', kind: DM_CHANNEL_TYPE, parentId: null, optedIn: true,
+    messageCount, newCount: 0, notableCount: 0, mentionCount: 0, lastTs: null,
+    localAiOnly: false, textTier: null, hideInPrivacy: false, icon: null, peer: null, dm: { lastMessageId: dmLastMessage.get(id)! },
+  })).sort(byDmActivity),
+} as unknown as DirectoryGuild, {
   id: '100000000000000001', name: 'Server', icon: null, hideInPrivacy: false,
   channels: [CHANNEL, QUIET_CHANNEL].map((id) => ({
     id, guildId: '100000000000000001', name: id === CHANNEL ? name() : 'quiet', kind: 0, parentId: null, optedIn: true,
@@ -96,6 +107,24 @@ it.each<List>(['history', 'reverify'])('keeps every %s row and its controls when
     listener({ type: 'archive-changed', changes: { [CHANNEL]: ['messages', 'names'] }, insertOnlyChannelIds: [] } as unknown as AppEvent);
     await expect.poll(() => text(view.root)).toContain(name());
     expect(controls().map((node, i) => node === before[i])).toEqual(before.map(() => true));
+  } finally {
+    view.dispose();
+  }
+});
+
+it.each<List>(['history', 'reverify'])('leaves %s rows where they are when a message makes another DM the newest', async (list) => {
+  const view = mount(list);
+  try {
+    const order = (): string[] => nodes(view.root).map((node) => String(node.props.id ?? '')).filter((id) => DMS.some((dm) => id.includes(dm)));
+    await expect.poll(() => text(view.root)).toContain(name());
+    const before = order();
+    expect(before).toHaveLength(DMS.length);
+    messageCount++;
+    const [newer, older] = [...DMS].sort((a, b) => byDmActivity({ id: a, dm: { lastMessageId: dmLastMessage.get(a)! } }, { id: b, dm: { lastMessageId: dmLastMessage.get(b)! } })) as [string, string];
+    dmLastMessage.set(older, String(BigInt(dmLastMessage.get(newer)!) + 1n));
+    listener({ type: 'archive-changed', changes: { [older]: ['messages', 'names'] }, insertOnlyChannelIds: [] } as unknown as AppEvent);
+    await expect.poll(() => text(view.root)).toContain(name());
+    expect(order()).toEqual(before);
   } finally {
     view.dispose();
   }

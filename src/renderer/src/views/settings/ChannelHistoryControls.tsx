@@ -1,6 +1,6 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import type { ChannelBackfillHistory } from '@shared/archiveSettings';
-import { archivedChannels, channelLabel } from '@/state/directory';
+import { archivedChannels, archivedChannelsByPlace, channelLabel } from '@/state/directory';
 import { archiveSettings, patchArchiveSettings } from '@/state/preferences';
 import { ageLabel } from '@/state/statusBar';
 import { backfillCost, type BackfillCost } from '@/state/syncDetails';
@@ -101,7 +101,7 @@ function SeveralAtOnce() {
 
 /** Settings → Archive: each archived channel or DM can override the default history depth. */
 export function ChannelHistoryControls() {
-  const rows = keyedRows(archivedChannels);
+  const rows = keyedRows(archivedChannelsByPlace);
   const choice = (id: string): ChannelBackfillHistory | undefined => archiveSettings().channelBackfillHistory[id];
   const hint = (id: string, guildName: string): string => {
     const history = choice(id);

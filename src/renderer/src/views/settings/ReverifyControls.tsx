@@ -1,6 +1,6 @@
 import { For, Show } from 'solid-js';
 import { REVERIFY_DAYS_MAX, REVERIFY_DAYS_MIN } from '@shared/settings';
-import { archivedChannels, channelLabel } from '@/state/directory';
+import { archivedChannelsByPlace, channelLabel } from '@/state/directory';
 import { archiveSettings, patchArchiveSettings } from '@/state/preferences';
 import { keyedRows } from '@/ui/keyedRows';
 import { Switch } from '@/ui/Switch';
@@ -8,7 +8,7 @@ import { Card, Note, NumberField, Row } from './SettingsLayout';
 
 /** Settings → Archive: channels re-fetched at startup to catch edits and deletes made while the app was closed. */
 export function ReverifyControls() {
-  const rows = keyedRows(archivedChannels);
+  const rows = keyedRows(archivedChannelsByPlace);
   const chosen = (id: string): boolean => archiveSettings().reverifyChannelIds.includes(id);
   const toggle = (id: string, on: boolean): void => {
     const rest = archiveSettings().reverifyChannelIds.filter((x) => x !== id);
