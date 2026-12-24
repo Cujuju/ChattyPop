@@ -295,13 +295,19 @@ export function expandMentionTokens(text: string, picked: Map<string, MentionPic
   return text.replace(new RegExp(`(?<!${name}|@)@(${tokens.join('|')})(?!${name}|~|\\.${name})`, 'gu'), (_, token: string) => mentionMarkup(picked.get(token)!));
 }
 
+/**
+ * Matches complete markup (groups 1-3: `a` when animated, name, id) or a picked `:token:` (group 4). Matching `:30:` in
+ * 10:30:wave: would take the token's first colon.
+ */
+export function composerEmoji(picked: ReadonlyMap<string, CustomEmoji>): RegExp {
+  const markup = '<(a?):(\\w{2,32}):(\\d{15,21})>';
+  const tokens = [...picked.keys()].map(escapeRegex);
+  return new RegExp(tokens.length ? `${markup}|(?<!<|<a):(${tokens.join('|')}):` : markup, 'g');
+}
+
 /** Replaces picked `:token:`s with Discord's custom emoji markup; other text stays as typed. */
 export const expandEmojiTokens = (text: string, picked: ReadonlyMap<string, CustomEmoji>): string =>
-  text.replace(/<(?:a?):\w{2,32}:\d{15,21}>|(?<!<|<a):([\w~]+):/g, (whole, token?: string) => {
-    if (!token) return whole;
-    const e = picked.get(token);
-    return e ? customEmojiMarkup(e) : whole;
-  });
+  picked.size ? text.replace(composerEmoji(picked), (whole, _animated, _name, _id, token?: string) => (token ? customEmojiMarkup(picked.get(token)!) : whole)) : text;
 
 /** The shrug, escaped so Discord's markdown shows its backslash and underscores as typed. */
 const SHRUG = '¯\\\\_(ツ)\\_/¯';

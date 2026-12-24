@@ -1,3 +1,4 @@
+import { composerEmoji } from '@shared/compose';
 import type { CustomEmoji } from '@shared/emoji';
 
 export type DraftFieldPart = { text: string; emoji?: CustomEmoji };
@@ -6,9 +7,8 @@ export type DraftFieldPart = { text: string; emoji?: CustomEmoji };
 export function draftFieldParts(text: string, picked: ReadonlyMap<string, CustomEmoji>): DraftFieldPart[] {
   const parts: DraftFieldPart[] = [];
   let end = 0;
-  for (const match of text.matchAll(/<(a?):(\w{2,32}):(\d{15,21})>|(?<!<|<a):([\w~]+):/g)) {
-    const emoji = match[4] ? picked.get(match[4]) : { name: match[2]!, id: match[3]!, animated: match[1] === 'a' };
-    if (!emoji) continue;
+  for (const match of text.matchAll(composerEmoji(picked))) {
+    const emoji = match[4] ? picked.get(match[4])! : { name: match[2]!, id: match[3]!, animated: match[1] === 'a' };
     if (match.index > end) parts.push({ text: text.slice(end, match.index) });
     parts.push({ text: match[0], emoji });
     end = match.index + match[0].length;
