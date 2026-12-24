@@ -33,6 +33,12 @@ export interface Updated<T> {
   reachedStart: boolean;
 }
 
+/** What a reload read. */
+export interface Loaded<T> extends Updated<T> {
+  /** Runs once the rows are in, also when a hidden view's reload is repeated later: whatever else must match the rows. */
+  landed?(): void;
+}
+
 export interface PagedChangeOptions<T> {
   /** Every page belongs to its actual view visibility; mounted non-panel lists default to page visibility. */
   shown?: Accessor<boolean>;
@@ -50,8 +56,8 @@ export interface PagedList<T> {
   state: PagedState<T>;
   /** Inserts read past the newest cursor; other changes reload the first page. */
   applyChange(change: ArchiveChangeSet, signal?: AbortSignal): Promise<void>;
-  /** Replaces rows from fetch results; superseded reloads return false without changes. */
-  reload(fetch: (signal?: AbortSignal) => Promise<{ items: T[]; reachedStart: boolean }>, signal?: AbortSignal): Promise<boolean>;
+  /** Replaces rows from fetch results; superseded reloads return false without changes. One cut short by hiding returns false, then repeats once shown. */
+  reload(fetch: (signal?: AbortSignal) => Promise<Loaded<T>>, signal?: AbortSignal): Promise<boolean>;
   /** Prepends the previous (older) page; resolves with how many rows were added (the view keeps its scroll anchor). */
   loadOlder(): Promise<number>;
   /** Appends newer pages and returns length; short pages reach newest. Returns null for missing fetchers, active loads or superseded reads. */
@@ -100,7 +106,8 @@ export function createPagedList<T extends { id: string | number }>(
       const visible = shown();
       untrack(() => {
         if (!visible) {
-          stale ||= reloading || olderBusy || newerBusy;
+          // The loaded rows still stand when only a page was cut short: scrolling, or the change that asked, reads it again.
+          stale ||= reloading;
           controller.abort();
           generation++;
           reloading = olderBusy = newerBusy = false;
@@ -117,7 +124,7 @@ export function createPagedList<T extends { id: string | number }>(
     onCleanup(() => { controller.abort(); generation++; });
   });
 
-  let lastReload: ((signal?: AbortSignal) => Promise<Updated<T>>) | undefined;
+  let lastReload: ((signal?: AbortSignal) => Promise<Loaded<T>>) | undefined;
   const reload: PagedList<T>['reload'] = async (fetch, signal) => {
     lastReload = fetch;
     if (!shown()) { stale = true; return false; }
@@ -135,6 +142,7 @@ export function createPagedList<T extends { id: string | number }>(
       if (mine !== generation) return false;
       activeSignal.throwIfAborted();
       setState({ items: r.items, reachedStart: r.reachedStart });
+      r.landed?.();
       return true;
     } catch (error) {
       if (!activeSignal.aborted) throw error;

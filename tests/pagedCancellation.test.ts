@@ -29,6 +29,25 @@ describe('paged cancellation is a normal completion', () => {
     } finally { dispose(); }
   });
 
+  it.each(['older', 'newer', 'reload'] as const)('shown again, a cut-short %s read repeats the last reload only if that was cut short', async (mode) => {
+    const [shown, setShown] = createSignal(true);
+    let dispose!: () => void;
+    const never = (): Promise<never> => new Promise(() => {});
+    const list = createRoot((end) => { dispose = end; return createPagedList<{ id: string }>(10, never, never, { shown }); });
+    try {
+      const landed = vi.fn();
+      const read = vi.fn(async () => ({ ...initial, landed }));
+      await list.reload(read);
+      if (mode === 'older') void list.loadOlder(); else if (mode === 'newer') void list.loadNewer(); else void list.reload(read);
+      setShown(false);
+      setShown(true);
+      await new Promise((resolve) => setTimeout(resolve));
+      // Once at first; for a reload, also the one cut short (it never lands) and its repeat.
+      expect(read).toHaveBeenCalledTimes(mode === 'reload' ? 3 : 1);
+      expect(landed).toHaveBeenCalledTimes(mode === 'reload' ? 2 : 1);
+    } finally { dispose(); }
+  });
+
   it('settles superseded and pre-cancelled reloads and retains the latest successful rows', async () => {
     const list = createPagedList<{ id: string }>(10, async () => []);
     const old = list.reload((signal) => new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason), { once: true })));

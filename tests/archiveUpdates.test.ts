@@ -7,7 +7,7 @@ import { acceptedMessage } from './postedMessageFixture';
 
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
 /** The channel's archived rows, oldest first, as core reads them. */
-const env = vi.hoisted(() => ({ rows: [] as ArchiveMessage[], listeners: new Map<string, (e: AppEvent) => Promise<void>>(), reread: [] as string[] }));
+const env = vi.hoisted(() => ({ rows: [] as ArchiveMessage[], listeners: new Map<string, (e: AppEvent) => Promise<void>>(), reread: [] as string[], setPageShown: (_shown: boolean): void => undefined }));
 
 function page(q: MessagePageQuery): ArchiveMessage[] {
   const rows = env.rows;
@@ -47,6 +47,13 @@ vi.mock('@plugin-sdk/renderer/settings', async () => {
   return { createSetting: (_key: string, initial: unknown) => [...createSignal(initial), { loaded: Promise.resolve() }] };
 });
 
+vi.mock('@plugin-sdk/renderer/panelShown', async (importOriginal) => {
+  const { createSignal } = await import('solid-js');
+  const [pageShown, setPageShown] = createSignal(true);
+  env.setPageShown = (shown) => void setPageShown(shown);
+  return { ...(await importOriginal<Record<string, unknown>>()), pageShown };
+});
+
 // A variable path keeps the renderer module (its `@/` imports) out of the node type-check.
 const ARCHIVE = '../src/renderer/src/state/archive';
 const archive = (await import(ARCHIVE)) as {
@@ -55,6 +62,7 @@ const archive = (await import(ARCHIVE)) as {
   loadOlder(): Promise<number>;
   loadNewer(): Promise<void>;
   atNewest(): boolean;
+  archiveLoads(): number;
 };
 const CHANNEL = '200000000000000001';
 /** Messages per Archive page, as archive.ts reads them. */
@@ -145,5 +153,43 @@ describe('a catch-up past its budget', () => {
     expect(archive.atNewest()).toBe(true);
     expect(unbroken()).toBe(true);
     expect(shown().at(-1)).toBe(beyond);
+  });
+});
+
+describe('hiding the page while the Archive reads', () => {
+  const NEWEST = 10 * PAGE;
+  /** Hides the page before `read` is answered, then shows it again once everything has settled. */
+  const hideDuring = async (read: () => Promise<unknown>): Promise<void> => {
+    const reading = read();
+    env.setPageShown(false);
+    await reading;
+    env.setPageShown(true);
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+
+  it('keeps the pages scrolled through when an older one is cut short', async () => {
+    env.rows = rows(1, NEWEST);
+    await archive.openArchive(CHANNEL);
+    await archive.loadOlder();
+    const before = shown();
+    expect(before).toHaveLength(2 * PAGE);
+    await hideDuring(archive.loadOlder);
+    expect(shown()).toEqual(before);
+    expect(await archive.loadOlder()).toBe(PAGE);
+    expect(unbroken()).toBe(true);
+  });
+
+  it('finishes an open it cut short: the rows, whether they reach the newest, and the view told to place itself', async () => {
+    env.rows = rows(1, NEWEST);
+    await archive.openArchive(CHANNEL);
+    const loads = archive.archiveLoads();
+    await hideDuring(() => archive.openArchive(CHANNEL, '100'));
+    expect(shown()).toContain(100);
+    expect(shown()).not.toContain(NEWEST);
+    expect(archive.atNewest()).toBe(false);
+    expect(archive.archiveLoads()).toBe(loads + 1);
+    await archive.loadNewer();
+    expect(shown()).toHaveLength(2 * PAGE);
+    expect(unbroken()).toBe(true);
   });
 });

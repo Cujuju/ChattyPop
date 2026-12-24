@@ -114,28 +114,29 @@ export const [atNewest, setAtNewest] = createSignal(true);
 
 const windowReads = new Map<string, Promise<boolean>>();
 
-/** Loads `channelId`'s newest page, or the page around `around`; resolves false when a later load superseded it. */
-async function loadWindow(channelId: string, around: string | null, limit = PAGE_SIZE): Promise<boolean> {
+/** Loads `channelId`'s newest page, or the page around `around`, then runs `landed`; a later load supersedes it. */
+async function loadWindow(channelId: string, around: string | null, limit = PAGE_SIZE, landed?: () => void): Promise<void> {
   setViewportWindow(limit < PAGE_SIZE);
   const includeChannel = phoneDirectory.beginWindow();
   let channel: MessageWindow['channel'];
   let loaded = false;
-  let reachesNewest = true;
-  const seq = optimisticRows.startRead();
   const read = list.reload(async () => {
+    const seq = optimisticRows.startRead();
     const page = await api.core.messageWindow({ channelId, limit, ...(includeChannel && { includeChannel }), ...(around ? { around } : {}) });
     if (page.channel?.id === channelId) channel = page.channel;
-    reachesNewest = page.reachesNewest;
-    return { items: page.items, reachedStart: !around && page.items.length < limit };
+    return {
+      items: page.items,
+      reachedStart: !around && page.items.length < limit,
+      landed: () => {
+        setAtNewest(page.reachesNewest);
+        optimisticRows.confirmChannel(channelId, page.items.map((m) => m.id), seq);
+        landed?.();
+      },
+    };
   });
   windowReads.set(channelId, read);
   try {
     loaded = await read;
-    if (loaded) {
-      setAtNewest(reachesNewest);
-      optimisticRows.confirmChannel(channelId, list.state.items.map((m) => m.id), seq);
-    }
-    return loaded;
   } finally {
     if (includeChannel && windowReads.get(channelId) === read && archiveChannelId() === channelId) phoneDirectory.finishWindow(loaded ? channel : undefined);
     if (windowReads.get(channelId) === read) windowReads.delete(channelId);
@@ -201,7 +202,7 @@ async function open(channelId: string, around: string | null, limit = PAGE_SIZE)
   performance.mark('cp:restore:start', { detail });
   setArchiveOpening(true);
   try {
-    if (await loadWindow(channelId, around, limit)) setArchiveLoads((n) => n + 1);
+    await loadWindow(channelId, around, limit, () => setArchiveLoads((n) => n + 1));
   } catch (error) {
     if (ticket !== opens || archiveChannelId() !== channelId) return;
     // A failed switch must never leave another channel's rows and paging cursor under this selection.
@@ -258,7 +259,7 @@ onAppEvent('privacy-changed', async () => {
     setArchiveChannelId(null); // the Archive view opens the first visible channel
     const seq = optimisticRows.startRead();
     // A reload, so reads begun before privacy changed can't restore the hidden channel's messages.
-    if (await list.reload(async () => ({ items: [], reachedStart: true }))) optimisticRows.confirmChannel(null, [], seq);
+    await list.reload(async () => ({ items: [], reachedStart: true, landed: () => optimisticRows.confirmChannel(null, [], seq) }));
     return;
   }
   // An open begun after the privacy change already reads the new scope.
