@@ -6,6 +6,10 @@ import { reconcileDefinition } from './definitions';
 const APPLY_BATCH = 128; // Large entity histories yield Core after each bounded partition-write transaction.
 const active = new WeakMap<Db, Promise<boolean>>();
 
+/** SQL: stored messages were written by or mention user `id`. Counts can name nobody else, so other members' changes leave them settled. */
+const namedInMessages = (id: string): string => `(EXISTS (SELECT 1 FROM messages WHERE author_id = ${id})
+  OR EXISTS (SELECT 1 FROM message_mentions WHERE user_id = ${id}))`;
+
 /** Catalog/name events describe broad renderer dependencies; durable entity deltas bound aggregate invalidation to affected archive partitions. */
 export function installMetadataTriggers(db: Db): void {
   db.exec(`CREATE TABLE IF NOT EXISTS rollup_metadata_pending (
@@ -20,9 +24,10 @@ export function installMetadataTriggers(db: Db): void {
   for (const [table, entity, id, columns] of tables) for (const operation of ['insert', 'update', 'delete']) {
     const aliases = operation === 'insert' ? ['new'] : operation === 'delete' ? ['old'] : ['old', 'new'];
     const changed = operation === 'update' ? ` OF ${columns.join(', ')} ON ${table}
-      WHEN ${columns.map((c) => `old.${c} IS NOT new.${c}`).join(' OR ')}` : ` ON ${table}`;
+      WHEN (${columns.map((c) => `old.${c} IS NOT new.${c}`).join(' OR ')})` : ` ON ${table}`;
+    const relevant = table === 'members' ? ` ${operation === 'update' ? 'AND' : 'WHEN'} ${namedInMessages(`${aliases[0]}.user_id`)}` : '';
     reconcileDefinition(db, `metadata/${table}/${operation}`, `CREATE TRIGGER rollup_metadata_${table}_${operation}
-      AFTER ${operation.toUpperCase()}${changed} BEGIN
+      AFTER ${operation.toUpperCase()}${changed}${relevant} BEGIN
       ${aliases.map((alias) => `INSERT INTO rollup_metadata_pending(entity, id) VALUES ('${entity}', ${alias}.${id})
         ON CONFLICT(entity, id) DO UPDATE SET revision = revision + 1;`).join(' ')} END;`);
   }
