@@ -42,8 +42,17 @@ export function classify(url: string): Platform {
   return classifyHost(new URL(url).hostname.toLowerCase());
 }
 
-/** Query params kept per platform; everything else is sharing/tracking noise. */
-const KEPT_PARAMS: Partial<Record<Platform, string[]>> = { youtube: ['v', 'list'] };
+/** Query params that choose what a page shows, per platform; everything else is sharing/tracking noise. */
+const KEPT_PARAMS: Partial<Record<Platform, readonly string[]>> = {
+  youtube: ['v', 'list', 'search_query', 'query', 'q', 'lb', 'video_ids'], x: ['q', 'text', 'screen_name', 'conversation'],
+  reddit: ['q', 'url', 'f', 't'], tiktok: ['q'], instagram: ['q'],
+};
+/** Paths that name one video, photo or playlist, as POST_PATH does for X and Reddit posts. */
+const ITEM_PATH: Partial<Record<Platform, RegExp>> = {
+  youtube: /^\/(watch|playlist|shorts|live|embed)(\/|$)/, tiktok: /\/(video|photo)\/\d/, instagram: /\/(p|reel|reels|tv)\/[\w-]/,
+};
+/** Beside an item's path nothing else chooses the page: TikTok's `q` there is only the search that found it. */
+const ITEM_PARAMS: readonly string[] = ['v', 'list'];
 const X_HOST = 'x.com';
 const X_POST_PATH = '/i/status/';
 /** A canonical X post link up to its id (normalizeUrl's form); fetched posts join to links on it. */
@@ -57,7 +66,18 @@ const CANONICAL_HOST: Partial<Record<Platform, string>> = {
   reddit: 'www.reddit.com',
 };
 const YOUTU_BE = /(^|\.)youtu\.be$/;
-const REDD_IT = /(^|\.)redd\.it$/;
+const REDD_IT = /^(www\.)?redd\.it$/;
+/** Short-link hosts and mirrors: a lone path segment is a share code, which the canonical host resolves under /t/. */
+const TIKTOK_SHARE = /^(vm|vt)\.tiktok\.com$|(^|\.)(vxtiktok|tnktok)\.com$/;
+const SHARE_CODE_PATH = /^\/\w+\/?$/;
+/** Hosts whose pages the canonical host serves too. Any other keeps its address: i.redd.it and help.x.com pages exist nowhere else. */
+const ALIAS_HOSTS = [
+  YOUTU_BE, REDD_IT, TIKTOK_SHARE,
+  /^((www|m|mobile)\.)?(youtube|reddit|x|twitter|instagram|tiktok)\.com$/,
+  // Reddit's older and compact layouts, and its two-letter language hosts.
+  /^(old|new|np|amp|i|[a-z]{2})\.reddit\.com$/,
+  /(^|\.)(vxreddit|rxddit|fxtwitter|vxtwitter|fixupx|ddinstagram|eeinstagram)\.com$/,
+];
 export { X_STATUS_PATH };
 /** Canonicalizes post URLs across slugs, prefixes and fixer mirrors. X and Reddit use post ids; unresolved Reddit share codes remain separate. */
 const POST_PATH: Partial<Record<Platform, { re: RegExp; path: (id: string) => string }>> = {
@@ -71,19 +91,23 @@ function canonicalUrl(url: string): URL | null {
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
     const platform = classifyHost(u.hostname);
     u.hash = '';
+    const alias = ALIAS_HOSTS.some((re) => re.test(u.hostname));
     if (YOUTU_BE.test(u.hostname)) {
       u.searchParams.set('v', u.pathname.slice(1));
       u.pathname = '/watch';
     }
     if (REDD_IT.test(u.hostname)) u.pathname = `/comments${u.pathname}`;
-    const host = CANONICAL_HOST[platform];
+    if (TIKTOK_SHARE.test(u.hostname) && SHARE_CODE_PATH.test(u.pathname)) u.pathname = `/t${u.pathname}`;
+    const rule = POST_PATH[platform];
+    const post = rule?.re.exec(u.pathname);
+    // An item's path names it on any of the platform's hosts, such as music.youtube.com.
+    const item = post || ITEM_PATH[platform]?.test(u.pathname);
+    const host = alias || item ? CANONICAL_HOST[platform] : undefined;
     if (host) {
       u.protocol = 'https:';
       u.hostname = host;
-      const kept = KEPT_PARAMS[platform] ?? [];
+      const kept = item ? ITEM_PARAMS : KEPT_PARAMS[platform] ?? [];
       for (const k of [...u.searchParams.keys()]) if (!kept.includes(k)) u.searchParams.delete(k);
-      const rule = POST_PATH[platform];
-      const post = rule?.re.exec(u.pathname);
       if (rule && post) u.pathname = rule.path(post[1]!);
     } else {
       for (const k of [...u.searchParams.keys()]) if (/^(utm_|si$|igsh|ref_src$|fbclid$)/.test(k)) u.searchParams.delete(k);

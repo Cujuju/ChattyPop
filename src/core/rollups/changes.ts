@@ -1,4 +1,5 @@
 import type { Db } from '../db';
+import { MS_PER_S } from '@shared/units';
 
 const EXPAND_BATCH_SIZE = 128; // Bound Core's dirty-row fan-out and yield between batches.
 
@@ -15,6 +16,13 @@ export function installRollupChanges(db: Db): void {
       INSERT INTO rollup_changes SELECT channel_id, day, kind FROM rollup_changes_migration;
       DROP TABLE rollup_changes_migration;`))();
   }
+}
+
+/** Marks the days of the messages `messageIds` (SQL) selects as holding changed links; without a rollup store there is nothing to mark. */
+export function noteLinkDays(db: Db, messageIds: string): void {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'rollup_changes'").get()) return;
+  db.exec(`INSERT OR IGNORE INTO rollup_changes(channel_id, day, kind)
+    SELECT DISTINCT channel_id, date(ts / ${MS_PER_S}, 'unixepoch'), 'links' FROM messages WHERE id IN (${messageIds})`);
 }
 
 /** An unexpanded mark is already dirty, including while a helper computes an older snapshot. */
