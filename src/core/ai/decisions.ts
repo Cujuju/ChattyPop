@@ -66,6 +66,8 @@ export interface DecisionRequest<Q extends Record<string, Question>> {
   state: Structured;
   questions: Q;
   signal?: AbortSignal;
+  /** Someone is waiting for the answer: sent before every waiting request that isn't. `interactive` sets it. */
+  interactive?: boolean;
   /** Run just before each send, retries included: a throw refuses the request unsent. The read scope sets it. */
   admit?: () => void;
   /** A release to ask instead of the provider's pinned `model`, for measurements comparing releases; thresholds stay tuned to the pinned one. */
@@ -86,6 +88,13 @@ export interface DecisionProvider {
   readonly maxInputChars: number;
   decide<Q extends Record<string, Question>>(req: DecisionRequest<Q>): Promise<DecisionResult<Q>>;
 }
+
+/** `jev` for a live alert or a check the owner is watching: its requests go ahead of waiting bulk ones. */
+export const interactive = (jev: DecisionProvider): DecisionProvider => ({
+  model: jev.model,
+  maxInputChars: jev.maxInputChars,
+  decide: (req) => jev.decide({ ...req, interactive: true }),
+});
 
 /** Total USD of requests' reported costs; null when none reported one (unknown, not free). */
 export const sumCosts = (costs: number[]): number | null => (costs.length ? costs.reduce((a, b) => a + b, 0) : null);

@@ -2,7 +2,7 @@
 import type { RawUser } from '@shared/discord';
 import type { JevRerunResult } from '@shared/jevQueries';
 import type { JevFeature } from '@shared/settings';
-import { sumCosts, type DecisionProvider, type Question } from '../ai/decisions';
+import { interactive, sumCosts, type DecisionProvider, type Question } from '../ai/decisions';
 import { MATCH_KIND, type Hit } from './hit';
 import { liveAtOf, type Arrived, type LiveAt, type TextMessage } from '../arrival';
 import type { Db } from '../db';
@@ -89,7 +89,7 @@ export class RuleMatcher {
     const settle = () => this.engine.kinds.settle({ eventId, m, answers: null });
     const asked =
       req !== null &&
-      this.judge.judge(req.jev, m, req.questions, (a) => this.apply(m, a, req, liveAt), settle, req.certain, req.fresh);
+      this.judge.judge(liveAt === null ? req.jev : interactive(req.jev), m, req.questions, (a) => this.apply(m, a, req, liveAt), settle, req.certain, req.fresh);
     if (!asked) settle();
   }
 
