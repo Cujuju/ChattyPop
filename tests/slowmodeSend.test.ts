@@ -158,6 +158,17 @@ describe('a send in slowmode', () => {
     expect(s.posted()).toEqual([]);
   });
 
+  it('posts nothing when the check before it posts outlasts the wait', async () => {
+    const s = setup(0);
+    const send = s.api.prompt.post(`channels/${CHANNEL}/messages`, { content: 'late', nonce: '1' }, {
+      answerBy: Date.now() + SEND_BASE_TIMEOUT_MS,
+      guard: () => new Promise((resolve) => setTimeout(resolve, 2 * SEND_BASE_TIMEOUT_MS)),
+    }).catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(MS_PER_MIN);
+    expect(await send).toBe('Discord took too long to answer.');
+    expect(s.posted()).toEqual([]);
+  });
+
   it('waits it out for a sender that keeps waiting, as the Forward window does', async () => {
     const s = setup(60);
     const source = { channelId: CHANNEL, messageId: '2000000000000000001', guildId: null };

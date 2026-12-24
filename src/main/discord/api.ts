@@ -326,6 +326,7 @@ export class DiscordApi implements DiscordClient {
           continue;
         }
         await guard?.();
+        if (this.tooLate(route, answerBy)) throw this.lateError(route);
         if (paced && (this.promptActivitySeq !== seqSeen || this.hasPromptExcept(route))) continue;
         if (this.limits.until(route) > Date.now()) continue;
         break;
