@@ -1,7 +1,7 @@
 import { For, Show, createMemo } from 'solid-js';
 import { SegButton, SegGroup } from '@cujuju/solidjs-seg-buttons';
 import { JEV_QUERY_GROUPS, effectiveJevQuery, type JevQueryDef } from '@shared/jevQueries';
-import { jevQueryOverrides } from '@/state/jevQueries';
+import { jevQueryOverrides, jevQueryUnsaved } from '@/state/jevQueries';
 import { aiSettings } from '@/state/preferences';
 import { jevFeatureOn } from '@shared/settings';
 import { queries, selected, setSelected, jevView, setJevView, jevQueryFilter as filter, jevQuerySearch as search, setJevQueryFilter as setFilter, setJevQuerySearch as setSearch, type JevQueryFilter as Filter, type JevView } from '@/state/jevNavigation';
@@ -32,6 +32,8 @@ export function JevViewSwitch() {
 export function JevQueriesSection() {
   const isOn = (d: JevQueryDef): boolean => d.features.some((f) => jevFeatureOn(aiSettings().jev, f));
   const isEdited = (d: JevQueryDef): boolean => d.id in jevQueryOverrides();
+  /** What a query's dot in the list says, if it has one. */
+  const mark = (d: JevQueryDef): string | null => (jevQueryUnsaved(d) ? 'Unsaved changes' : isEdited(d) ? 'Edited' : null);
   const query = (d: JevQueryDef) => effectiveJevQuery(d, jevQueryOverrides());
   const visible = createMemo(() => {
     const words = search().trim().toLowerCase();
@@ -87,10 +89,12 @@ export function JevQueriesSection() {
                         <span class={styles.dot} data-on={isOn(d)} title={isOn(d) ? 'On' : 'Off: the feature or built-in rule that asks it is off'} />
                         <span class={styles.rowLabel}>{d.label}</span>
                         <span class="cp-visually-hidden">{isOn(d) ? ', on' : ', off'}</span>
-                        <Show when={isEdited(d)}>
-                          <span class={styles.editedDot} title="Edited" />
-                          <span class="cp-visually-hidden">, edited</span>
-                        </Show>
+                        <Show when={mark(d)}>{(m) => (
+                          <>
+                            <span class={styles.editedDot} title={m()} />
+                            <span class="cp-visually-hidden">, {m().toLowerCase()}</span>
+                          </>
+                        )}</Show>
                         <span class={styles.typeTag}>{TYPE_TAG[query(d).type]}</span>
                       </button>
                     )}
@@ -106,7 +110,7 @@ export function JevQueriesSection() {
         <div class={styles.picker}>
           <Select value={selected()?.id ?? ''} options={queries().map((d) => ({ value: d.id, label: `${d.group} · ${d.label}` }))} label="Query" onChange={setSelected} />
         </div>
-        {/* Keyed: switching queries remounts the editor with that query's saved version. */}
+        {/* Keyed: switching queries remounts the editor with that query's own wording, its unsaved edits included. */}
         {/* Without the stored edits the editor would show defaults, and saving would replace an edit nobody has seen. */}
         <Show when={jevQueryOverrides.loaded} fallback={<ErrorNote error={jevQueryOverrides.failure && `Couldn't load your edits: ${jevQueryOverrides.failure}`} />}>
           <Show when={selected()} keyed>
