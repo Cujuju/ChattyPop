@@ -81,7 +81,11 @@ export function spoilersShownIn(channelId: string): boolean {
     const latest = (): boolean => asked.get(channelId) === revision;
     void api.core.ownerModerates(channelId).then(
       (yes) => { if (latest()) setModerates(channelId, yes); },
-      () => { if (latest()) asked.delete(channelId); },
+      () => {
+        if (!latest()) return;
+        asked.delete(channelId);
+        setModerates(channelId, false); // the permission may be gone: covered until an answer
+      },
     );
   }
   return spoilersUncovered(mode, moderates[channelId] ?? false);

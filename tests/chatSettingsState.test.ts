@@ -32,6 +32,7 @@ const host = vi.hoisted(() => ({
   moderates: [] as string[],
   /** Whether the owner moderates, as core answers; while set, each answer waits in `heldAnswers`. */
   ownerModerates: true,
+  loseAnswers: false,
   holdAnswers: false,
   heldAnswers: [] as (() => void)[],
   emit: (_e: unknown): void => undefined,
@@ -44,6 +45,7 @@ vi.mock('@/api', () => ({
       ownerModerates: async (channelId: string) => {
         host.moderates.push(channelId);
         const answer = host.ownerModerates;
+        if (host.loseAnswers) throw new Error('unreachable');
         if (host.holdAnswers) await new Promise<void>((resolve) => host.heldAnswers.push(resolve));
         return answer;
       },
@@ -190,6 +192,7 @@ describe('the chat settings store', () => {
     afterEach(() => {
       dispose();
       host.ownerModerates = true;
+      host.loseAnswers = false;
       host.holdAnswers = false;
       host.heldAnswers = [];
       vi.useRealTimers();
@@ -202,6 +205,15 @@ describe('the chat settings store', () => {
       host.ownerModerates = false;
       await namesChanged();
       expect(drawn).toEqual([false, true, false]);
+    });
+
+    it('cover when a member or role change can’t be checked, and ask again at the next one', async () => {
+      host.loseAnswers = true;
+      await namesChanged();
+      expect(drawn).toEqual([false, true, false]);
+      host.loseAnswers = false;
+      await namesChanged();
+      expect(drawn).toEqual([false, true, false, true]);
     });
 
     it('cover at once for another account, whose answer an older one never replaces', async () => {
