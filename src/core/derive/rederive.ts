@@ -1,9 +1,12 @@
 import { parseRawJson, setSetting, stampedAtLeast, type Db } from '../db';
+import { noteLinkDays } from '../rollups/changes';
 import { deriveMessage, type DerivableMessage } from './deriveMessage';
 
 /** Bump when attachment/link derivation rules change; stored messages are re-derived on startup. */
-const DERIVE_VERSION = 9; // Derivation versions: 2 emoji; 3 canonical URLs; 4 X posts; 5 unfurled bot links/Reddit posts; 6 fixer mirrors; 7 attachment metadata/removals; 8 flags; 9 shares an edit removed.
+const DERIVE_VERSION = 10; // Derivation versions: 2 emoji; 3 canonical URLs; 4 X posts; 5 unfurled bot links/Reddit posts; 6 fixer mirrors; 7 attachment metadata/removals; 8 flags; 9 shares an edit removed; 10 sibling hosts and TikTok share codes.
 export const DERIVE_VERSION_KEY = 'archive.deriveVersion';
+/** Every share as a rollup reads it: by its link's address. */
+const SHARES = 'SELECT ml.message_id, l.url FROM message_links ml JOIN links l ON l.id = ml.link_id';
 /** Rows per read during re-derivation; bounds memory for large archives. */
 const REDERIVE_BATCH_ROWS = 1000;
 
@@ -16,7 +19,7 @@ export function rederiveIfStale(db: Db, rebuilt: () => void): number {
   db.transaction(() => {
     // Links are derived (no user state): rebuild them so rule changes can't leave stale rows. A message retention
     // left without its payload can't be re-derived: its shares stay, their links' first share taken from them alone.
-    db.exec(`
+    db.exec(`CREATE TEMP TABLE shares_before AS ${SHARES};
       DELETE FROM message_links WHERE message_id NOT IN (SELECT id FROM messages WHERE raw_json IS NULL);
       DELETE FROM links WHERE id NOT IN (SELECT link_id FROM message_links);
       UPDATE links SET (first_message_id, first_channel_id, first_author_id, first_ts) = (
@@ -34,6 +37,9 @@ export function rederiveIfStale(db: Db, rebuilt: () => void): number {
       }
       after = rows.at(-1)!.seq;
     }
+    // A trigger marks only the day of a link's first share; every other day it was shared on counted it too.
+    noteLinkDays(db, `SELECT message_id FROM (SELECT * FROM shares_before EXCEPT ${SHARES}) UNION SELECT message_id FROM (${SHARES} EXCEPT SELECT * FROM shares_before)`);
+    db.exec('DROP TABLE temp.shares_before');
     rebuilt();
     setSetting(db, DERIVE_VERSION_KEY, DERIVE_VERSION);
   })();

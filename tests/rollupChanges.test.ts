@@ -1,10 +1,11 @@
 import { expect, it, onTestFinished } from 'vitest';
 import { rawMessage, seedArchive, tempDb } from './helpers';
+import { DERIVE_VERSION_KEY, rederiveIfStale } from '../src/core/derive/rederive';
 import { installRollupStore } from '../src/core/rollups/store';
 import { installRollupTriggers } from '../src/core/rollups/triggers';
 import { expandRollupChanges } from '../src/core/rollups/changes';
 import { ARRIVAL } from '../src/core/arrival';
-import { compressRawJson } from '../src/core/db';
+import { compressRawJson, setSetting } from '../src/core/db';
 import { applyPollVoteEvent } from '../src/core/pollVotes';
 import { MS_PER_DAY } from '@shared/units';
 
@@ -87,4 +88,19 @@ it('leaves a day settled when only reactions, poll votes or storage change', () 
   expect(marks()).toEqual(['deletes', 'edits']);
   db.exec('DELETE FROM rollup_changes'); store.run('{damaged');
   expect(marks()).toEqual(['deletes', 'edits']);
+});
+
+it('marks every day a link was shared on when new link rules change its address, not only its first', () => {
+  const db = tempDb(); onTestFinished(() => { db.close(); });
+  const archive = seedArchive(db, [{ id: 'channel' }]);
+  installRollupStore(db); installRollupTriggers(db);
+  const share = (day: number, url: string) => rawMessage('channel', START + day * MS_PER_DAY, url);
+  archive.ingestMessages([share(0, 'https://a.test/x'), share(1, 'https://a.test/x'), share(2, 'https://b.test/y'), share(3, 'https://b.test/y')], ARRIVAL.sync);
+  // As older rules filed it.
+  db.exec("UPDATE links SET url = 'https://a.test/old' WHERE url = 'https://a.test/x'; DELETE FROM rollup_changes");
+  setSetting(db, DERIVE_VERSION_KEY, 0);
+  rederiveIfStale(db, () => undefined);
+  const days = db.prepare("SELECT day FROM rollup_changes WHERE kind = 'links' ORDER BY day").pluck().all();
+  // The unchanged link's first day is marked by its rebuilt row; its later share is as it was.
+  expect(days).toEqual(['2026-01-01', '2026-01-02', '2026-01-03']);
 });
