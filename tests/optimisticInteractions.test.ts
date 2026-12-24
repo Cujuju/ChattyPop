@@ -109,6 +109,7 @@ const own = (await import(ownMod)) as {
   editError(): string | null;
   deleteMessage(m: ArchiveMessage): void;
   deletingMessage(): ArchiveMessage | null;
+  closeDeleteDialog(): void;
   confirmDelete(m: ArchiveMessage, opts?: { notify?: boolean }): Promise<void>;
   cancelEdit(): void;
 };
@@ -313,6 +314,35 @@ describe('optimistic interactions', () => {
     expect(own.editingId()).toBeNull();
     expect(env.notices).toHaveLength(noticesBefore + 1);
     expect(env.notices.at(-1)?.title).toBe("Couldn't edit the message");
+  });
+
+  it('asks before an edit that empties a message deletes it; declining keeps the editor open', async () => {
+    own.startEdit(item('100'));
+    own.setEditText(' ');
+    await own.saveEdit();
+    expect(env.deleteMessage).not.toHaveBeenCalled();
+    expect(item('100').deletedAt).toBeNull();
+    expect(own.deletingMessage()?.id).toBe('100');
+    own.closeDeleteDialog();
+    expect(own.editingId()).toBe('100');
+    expect(own.editText()).toBe(' ');
+
+    await own.saveEdit();
+    await own.confirmDelete(own.deletingMessage()!);
+    expect(env.deleteMessage).toHaveBeenCalledTimes(1);
+    expect(own.editingId()).toBeNull();
+    expect(item('100').deletedAt).not.toBeNull();
+  });
+
+  it('saving a message that has no text, such as a poll, unchanged only closes the editor', async () => {
+    env.rows = [msg('100', { content: '' })];
+    await archive.openArchive(CHANNEL);
+    own.startEdit(item('100'));
+    await own.saveEdit();
+    expect(own.editingId()).toBeNull();
+    expect(own.deletingMessage()).toBeNull();
+    expect(env.deleteMessage).not.toHaveBeenCalled();
+    expect(env.edit).not.toHaveBeenCalled();
   });
 
   it('marks deleted optimistically on confirm, rolls back on failure, and respects notify: false', async () => {
