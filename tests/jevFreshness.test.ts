@@ -1,11 +1,12 @@
 // A Jev answer belongs to the question it answered: one that changed or went away meanwhile is neither stored nor acted on.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RawMessage } from '@shared/discord';
 import { MS_PER_DAY } from '@shared/units';
 import type { DecisionRequest, DecisionResult, Question } from '../src/core/ai/decisions';
 import { ARRIVAL, type Arrival } from '../src/core/arrival';
 import type { Db } from '../src/core/db';
 import { storeDerivedText } from '../src/core/derivedText';
+import { MESSAGES_PER_REQUEST } from '../src/core/jev/messageJudge';
 import { registerMessageQuestion } from '../src/core/jev/messageQuestions';
 import { addedTextArrival, textMessage } from '../src/core/queries/messageText';
 import type { FakeJev } from './fakeJev';
@@ -179,6 +180,52 @@ describe('a rule that skips edited messages', () => {
     expect(judgments(h.db, m.id)).toEqual([{ subject: `rule:${id}`, value: 0.99 }]);
     edit(h, m, 'GB opens friday!');
     expect(hold.held).toHaveLength(2);
+  });
+
+  it('asks an edited message older than live judging takes only what the run asks about it', async () => {
+    const { h, id, hold } = setup();
+    h.jev.on.ruleQuestions = true;
+    h.rules.create(probeRule({ jev: { type: 'noul', question: 'Group buy?', yes: '', no: '', minProbability: 0.5 } }));
+    const m = rawMessage('c1', Date.now() - 2 * MS_PER_DAY, 'GB opens firday');
+    h.archive.ingestMessages([m], ARRIVAL.sync);
+    const run = h.matcher.rejudge([textMessage(h.db, m.id)!], new Set([`rule:${id}`]));
+    edit(h, m, 'GB opens friday');
+    expect(hold.held).toHaveLength(2);
+    await hold.release(0);
+    await hold.release(1);
+    await run;
+    expect(h.jev.requests.map((r) => Object.keys(r.questions))).toEqual([[`rule:${id}`], [`rule:${id}`]]);
+  });
+
+  /** A run on enough recent messages for two requests, the second about one message saying `last`; its answer is in, the first request's isn't. */
+  const secondAnswered = async (last: string) => {
+    const { h, id, hold } = setup();
+    h.jev.on.topicMeaning = false; // sent while Jev was off, so only the run asks
+    const all = [...Array.from({ length: MESSAGES_PER_REQUEST }, () => 'lunch'), last].map((text) => h.say(text));
+    h.jev.on.topicMeaning = true;
+    const run = h.matcher.rejudge(all.map((m) => textMessage(h.db, m.id)!), new Set([`rule:${id}`]));
+    await vi.waitFor(() => expect(hold.held).toHaveLength(2));
+    await hold.release(1);
+    return { h, id, hold, run, m: all.at(-1)! };
+  };
+
+  it('asks nothing about an edit made after its answer while a run waits for other answers', async () => {
+    const { h, id, hold, run, m } = await secondAnswered('dinner');
+    edit(h, m, 'GB opens friday');
+    expect(hold.held).toHaveLength(2);
+    await hold.release(0);
+    await run;
+    expect(runsOf(h, id)).toEqual([]);
+  });
+
+  it('judges an edit made while a match waits to act until a run has other answers', async () => {
+    const { h, id, hold, run, m } = await secondAnswered('GB opens firday');
+    edit(h, m, 'GB opens friday');
+    expect(hold.held).toHaveLength(3);
+    await hold.release(0);
+    await run;
+    await hold.release(2);
+    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
   });
 
   it('asks nothing about an edit made after its answer', async () => {

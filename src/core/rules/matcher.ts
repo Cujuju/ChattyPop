@@ -6,7 +6,7 @@ import { interactive, sumCosts, type DecisionProvider, type Question } from '../
 import { MATCH_KIND, type Hit } from './hit';
 import { liveAtOf, type Arrived, type LiveAt, type TextMessage } from '../arrival';
 import type { Db } from '../db';
-import { MessageJudge, type Answers, type BatchResult, type Fresh } from '../jev/messageJudge';
+import { MessageJudge, pastLookback, type Answers, type BatchResult, type Fresh } from '../jev/messageJudge';
 import { featuresOf, isRegistered, messageQuestions, type MessageQuestion, type QuestionContext } from '../jev/messageQuestions';
 import type { RuleQuestion } from '../jev/questions';
 import {
@@ -45,6 +45,15 @@ interface Request {
   ctx: CheckContext;
 }
 
+/** `req` with only the questions `asks` keeps; null when it keeps none. */
+function limited(req: Request, asks: (subject: string) => boolean): Request | null {
+  const only = <T>(by: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(by).filter(([subject]) => asks(subject)));
+  const questions = only(req.questions);
+  const certain = only(req.certain);
+  if (!Object.keys({ ...questions, ...certain }).length) return null;
+  return { ...req, questions, certain, rules: req.rules.filter(({ q }) => asks(q.subject)), extras: req.extras.filter((q) => asks(q.subject)) };
+}
+
 /** How catch-up and re-asks judge a message: as a missed one. */
 const PAST: CheckContext = { live: false, edit: false, mayAct: () => false };
 
@@ -54,7 +63,7 @@ export class RuleMatcher {
   private readonly judge: MessageJudge;
   /** The signed-in Discord user; unknown until main reports it. */
   private self: RawUser | null = null;
-  /** Each message whose latest check Jev hasn't answered, and the rules without an answer about it. */
+  /** Each message whose latest check waits for Jev or to act on its answer, and the rules it hasn't settled for. */
   private readonly unanswered = new Map<string, { req: Request; rules: ReadonlySet<number> }>();
 
   constructor(
@@ -96,13 +105,14 @@ export class RuleMatcher {
       }
     });
     // Jev judges text; a message without any is matched directly or not at all.
-    const req = m.content || m.linked ? this.request(eventId, m, askJev ? ask : [], ctx, null, askJev) : null;
+    const all = m.content || m.linked ? this.request(eventId, m, askJev ? ask : [], ctx, null, askJev) : null;
+    // Past the lookback only an owner's run asks: an edit meanwhile is asked what is still open of it, and nothing else.
+    const req = all && pastLookback(m) ? limited(all, (subject) => all.rules.some(({ r, q }) => q.subject === subject && ctx.undecided?.has(r.id))) : all;
     if (req) this.asking(m, req);
     const settle = () => { this.answered(m, req); this.engine.kinds.settle({ eventId, m, answers: null }); };
-    // An open judgment took the message whatever its age (rejudge), so the edit replacing its text is too.
     const asked =
       req !== null &&
-      this.judge.judge(req.jev, m, req.questions, (a) => { this.answered(m, req); this.apply(m, a, req, liveAt); }, settle, req.certain, req.fresh, ctx.undecided !== undefined);
+      this.judge.judge(req.jev, m, req.questions, (a) => { this.answered(m, req); this.apply(m, a, req, liveAt); }, settle, req.certain, req.fresh);
     if (!asked) settle();
   }
 
@@ -113,6 +123,14 @@ export class RuleMatcher {
 
   private answered(m: TextMessage, req: Request | null): void {
     if (this.unanswered.get(m.id)?.req === req) this.unanswered.delete(m.id);
+  }
+
+  /** `req` got `answers` but may wait its turn to act on them: a rule they match hasn't acted on this text, the others are done with it. */
+  private waiting(m: TextMessage, req: Request, answers: Answers): void {
+    if (this.unanswered.get(m.id)?.req !== req) return;
+    const matched = req.rules.filter(({ q }) => { const a = answers[q.subject]; return a !== undefined && q.match(a) !== null; });
+    if (matched.length) this.unanswered.set(m.id, { req, rules: new Set(matched.map(({ r }) => r.id)) });
+    else this.unanswered.delete(m.id);
   }
 
   /** Fires every rule `m` matches directly (via `onHit`); returns the rules still to ask Jev about. */
@@ -242,22 +260,9 @@ export class RuleMatcher {
         PAST,
         null,
       );
-      const questions = Object.fromEntries(Object.entries(req?.questions ?? {}).filter(([s]) => subjects.has(s)));
-      const certain = Object.fromEntries(Object.entries(req?.certain ?? {}).filter(([s]) => subjects.has(s)));
-      if (!req || !Object.keys({ ...questions, ...certain }).length) {
-        this.engine.kinds.settle({ eventId, m, answers: null });
-        continue;
-      }
-      due.push({
-        m,
-        req: {
-          ...req,
-          questions,
-          certain,
-          rules: req.rules.filter(({ q }) => subjects.has(q.subject)),
-          extras: req.extras.filter((q) => subjects.has(q.subject)),
-        },
-      });
+      const asked = req && limited(req, (subject) => subjects.has(subject));
+      if (asked) due.push({ m, req: asked });
+      else this.engine.kinds.settle({ eventId, m, answers: null });
     }
     const r = await this.judgeAll(due);
     // Settled-only messages cost no request, so they don't count as asked.
@@ -302,7 +307,7 @@ export class RuleMatcher {
     for (const { m, req } of due) this.asking(m, req);
     const r = await this.judge.judgeMany(
       jev,
-      due.map(({ m, req }) => ({ m, questions: req.questions, certain: req.certain, fresh: req.fresh })),
+      due.map(({ m, req }) => ({ m, questions: req.questions, certain: req.certain, fresh: req.fresh, onDone: (answers) => this.waiting(m, req, answers) })),
     ).finally(() => { for (const { m, req } of due) this.answered(m, req); });
     if (this.ended || !this.db.open) return r;
     for (const { m, req } of due) {
