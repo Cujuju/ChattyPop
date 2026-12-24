@@ -1,6 +1,7 @@
 import { DesktopUnreachableError } from '@shared/desktopConnection';
 import { ArchiveChanges, changeSet, matchingChange, type ArchiveChangeSet, type ArchiveDeps } from './archiveChangeSet';
 import type { ArchiveChange } from '@shared/contract';
+import { ARCHIVE_REFRESH_MAX_WAIT_MS } from '@shared/archiveRefresh';
 
 export interface ArchiveGate {
   accept(change: ArchiveChange): void;
@@ -32,6 +33,8 @@ export function createArchiveGate(
   let lastLiveFlushAt = Number.NEGATIVE_INFINITY;
   let controller: AbortController | undefined;
   let running: ArchiveChange | undefined;
+  /** When the oldest change no finished read has answered came. */
+  let waitingSince: number | undefined;
   const shown = (): boolean => deps.shown?.() ?? true;
   const clearTimer = (): void => {
     clearTimeout(timer);
@@ -48,7 +51,7 @@ export function createArchiveGate(
     pendingLive = false;
     busy = true;
     const change = matchingChange(pending.take(), deps, guildOf);
-    if (!Object.keys(change.changes).length) { busy = false; return; }
+    if (!Object.keys(change.changes).length) { busy = false; waitingSince = undefined; return; }
     if (wasLive) lastLiveFlushAt = now();
     running = change;
     const mine = new AbortController();
@@ -64,6 +67,7 @@ export function createArchiveGate(
       if (startedOn !== connection) dirty = true;
     }).finally(() => {
       busy = false;
+      if (!mine.signal.aborted) waitingSince = dirty ? now() : undefined;
       controller = undefined;
       running = undefined;
       if (!live || !dirty || !shown() || timer !== undefined) return;
@@ -97,14 +101,18 @@ export function createArchiveGate(
       return;
     }
     if (timerIsLive || pendingLive) return;
+    waitingSince ??= now();
+    const left = waitingSince + ARCHIVE_REFRESH_MAX_WAIT_MS - now();
+    // Changes that never pause would cancel every read: once one is overdue it finishes, and the next debounces as usual.
+    const finishing = running !== undefined && left <= 0;
     // An aborted read might not have answered its changes; its replacement must answer them as well.
     // Backfill can wait for a live read. Cancelling it would defer the live result until the bulk timer.
-    if (running && (liveDelay === undefined || !running.liveChannelIds?.length)) {
+    if (running && !finishing && (liveDelay === undefined || !running.liveChannelIds?.length)) {
       pending.merge(running);
       controller?.abort();
     }
     clearTimer();
-    timer = shown() ? setTimeout(flush, bulkDelay) : undefined;
+    timer = shown() ? setTimeout(flush, finishing ? bulkDelay : Math.max(0, Math.min(bulkDelay, left))) : undefined;
   };
   const visibilityChanged = (): void => {
     if (!live) return;

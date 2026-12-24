@@ -2,6 +2,7 @@ import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/phone'
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppEvent } from '@shared/contract';
+import { ARCHIVE_REFRESH_MAX_WAIT_MS } from '@shared/archiveRefresh';
 import { archiveChange } from './archiveChangeFixture';
 
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
@@ -83,6 +84,27 @@ describe('SDK archive refresh gate over a fake event source', () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect([...read.mock.calls[1]![0].channelIds]).toEqual(['b', 'a', 'c']);
     await flush(); expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['closer together than the debounce', ARCHIVE_REFRESH_DEBOUNCE_MS / 4, 0],
+    ['further apart than the debounce', ARCHIVE_REFRESH_DEBOUNCE_MS * 1.1, ARCHIVE_REFRESH_DEBOUNCE_MS / 2],
+    ['closer together than a read takes', ARCHIVE_REFRESH_DEBOUNCE_MS * 1.1, ARCHIVE_REFRESH_DEBOUNCE_MS * 1.5],
+  ])('keeps refreshing while changes never pause: %s', async (_name, everyMs, readMs) => {
+    const finished: number[] = [];
+    const read = vi.fn(async (_change: unknown, signal: AbortSignal) => {
+      await new Promise((done) => setTimeout(done, readMs));
+      if (!signal.aborted) finished.push(Date.now());
+    });
+    disposers.push(onArchiveChange({ kinds: ['attachments'] }, read));
+    const start = Date.now();
+    const minutes = 2 * 60_000;
+    while (Date.now() - start < minutes) { send('a', ['attachments']); await vi.advanceTimersByTimeAsync(everyMs); }
+    const waits = [...finished, start + minutes].map((at, i) => at - (finished[i - 1] ?? start));
+    // An interrupted read may have to end first, then the one that finishes runs.
+    expect(Math.max(...waits)).toBeLessThanOrEqual(ARCHIVE_REFRESH_MAX_WAIT_MS + ARCHIVE_REFRESH_DEBOUNCE_MS + 2 * readMs);
+    // Still coalesced: far fewer reads than changes.
+    expect(finished.length).toBeLessThan(minutes / ARCHIVE_REFRESH_DEBOUNCE_MS / 2);
   });
 
   it('disposal aborts in-flight work and drops a queued refresh', async () => {
