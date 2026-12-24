@@ -37,7 +37,7 @@ const core = (): Promise<HighlighterCore> =>
 export type CodeLine = ThemedToken[];
 
 /** The text as written, one run per line. */
-const plainLines = (text: string): CodeLine[] => text.split('\n').map((content) => [{ content, offset: 0 }]);
+export const plainLines = (text: string): CodeLine[] => text.split('\n').map((content) => [{ content, offset: 0 }]);
 
 /** The text split into lines of colored runs, its grammar loaded first; plain without a grammar or when loading fails. */
 export async function highlightLines(text: string, language: string): Promise<CodeLine[]> {
