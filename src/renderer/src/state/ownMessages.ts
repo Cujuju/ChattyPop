@@ -125,14 +125,12 @@ export async function saveEdit(): Promise<void> {
   const d = draft();
   if (!d) return;
   const m = d.message;
-  if (!d.text.trim() && !m.attachments.length && !m.stickers.length) {
-    await confirmDelete(m);
-    return;
-  }
   if (d.text === m.content) {
     if (draft()?.session === d.session) setDraft(null);
     return;
   }
+  // Discord refuses an empty message: ask to delete it instead. Declining leaves the editor open.
+  if (!d.text.trim() && !m.attachments.length && !m.stickers.length) return deleteMessage(m);
   const op = optimisticRows.beginEdit(m.channelId, m.id, d.text, m.editedTs ?? Date.now());
   if (draft()?.session === d.session) setDraft(null);
   try {
