@@ -1,10 +1,10 @@
 // Contract tests for text retention.
 import { join } from 'node:path';
 import Database from 'better-sqlite3-multiple-ciphers';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ARCHIVE_SETTINGS, type ArchiveSettings } from '@shared/settings';
 import { MESSAGE_FLAG } from '@shared/components';
-import { MS_PER_DAY } from '@shared/units';
+import { BYTES_PER_GB, MS_PER_DAY } from '@shared/units';
 import { compressRawJson, getSetting, setSetting, type Db } from '../src/core/db';
 import { ephemeralMessages } from '../src/core/laterMigrations';
 import { DERIVE_VERSION_KEY, rederiveIfStale } from '../src/core/derive/rederive';
@@ -41,9 +41,17 @@ beforeEach(() => {
   return registerTextCoverage(() => [{ channelIds: [CH], since: OLD - 1, until: OLD + 1 }]);
 });
 
+afterEach(() => void vi.restoreAllMocks());
+
 describe('text retention', () => {
   it('full tier changes nothing', async () => {
     expect(await applyTextRetention(db, settings({ textTier: 'full' }), NOW)).toEqual({ compressed: 0, pruned: 0, overCapBytes: 0 });
+  });
+
+  it('reads neither messages nor the file when no tier or cap asks for anything', async () => {
+    const prepare = vi.spyOn(db, 'prepare');
+    await applyTextRetention(db, settings({ textTier: 'full', textCapGb: null }), NOW, true);
+    expect(prepare.mock.calls.map(([sql]) => sql).filter((sql) => /dbstat|\bmessages\b/.test(sql))).toEqual([]);
   });
 
   it('compresses old payloads losslessly: queries still read them', async () => {
@@ -74,6 +82,52 @@ describe('text retention', () => {
     expect((await applyTextRetention(db, settings({ textTier: 'summary-only' }), NOW)).pruned).toBe(1);
     expect(db.prepare('SELECT user_id FROM message_mentions').pluck().all()).toEqual(['u2']);
     expect(db.prepare('SELECT target FROM message_group_pings ORDER BY target').pluck().all()).toEqual([EVERYONE_TARGET, 'r1']);
+  });
+
+  describe('over several batches', () => {
+    /** Rows a pass handles before it yields. */
+    const BATCH = 500;
+    const BACKLOG = 2 * BATCH + 1;
+    let covered = true;
+    beforeEach(() => {
+      covered = true;
+      seedArchive(db, [{ id: CH }]).ingestMessages(Array.from({ length: BACKLOG }, (_, i) => rawMessage(CH, OLD - MS_PER_DAY + i, `backlog ${i}`)), ARRIVAL.gateway);
+      return registerTextCoverage(() => (covered ? [{ channelIds: [CH], since: 0, until: OLD - 1 }] : []));
+    });
+
+    it('orders the backlog once, not once per batch', async () => {
+      let ordered = 0;
+      const prepare = db.prepare.bind(db);
+      vi.spyOn(db, 'prepare').mockImplementation(((sql: string) => {
+        const statement = prepare(sql);
+        if (!/FROM messages m[^]*ORDER BY/.test(sql)) return statement;
+        const all = statement.all.bind(statement);
+        return Object.assign(statement, { all: (...params: unknown[]) => { ordered++; return all(...params); } });
+      }) as typeof db.prepare);
+      expect((await applyTextRetention(db, settings({ textTier: 'compressed' }), NOW)).compressed).toBe(BACKLOG + 2);
+      expect(ordered).toBe(1);
+    });
+
+    it.each(['compressed', 'summary-only'] as const)('over the cap, goes no further than it needs: %s', async (tier) => {
+      // Everything is compressed first for the tier that removes text, so only removal can free more.
+      if (tier === 'summary-only') await applyTextRetention(db, settings({ textTier: 'compressed', textTierAfterDays: 0 }), NOW);
+      const live = db.prepare('SELECT SUM(pgsize - unused) FROM dbstat').pluck().get() as number;
+      const r = await applyTextRetention(db, settings({ textTier: tier, textTierAfterDays: 36_500, textCapGb: (live - 1) / BYTES_PER_GB }), NOW);
+      expect(tier === 'compressed' ? r.compressed : r.pruned).toBe(BATCH);
+    });
+
+    it('stops removing text once its owner drops the coverage', async () => {
+      const { pruned } = await applyTextRetention(db, settings({ textTier: 'summary-only' }), NOW, false, () => { covered = false; });
+      // The batch under way, and the one message another owner still covers.
+      expect(pruned).toBe(BATCH + 1);
+    });
+
+    it('leaves a message pruned meanwhile alone', async () => {
+      const last = db.prepare("UPDATE messages SET content = '', raw_json = NULL, pruned_at = 1 WHERE content = ?");
+      const { pruned } = await applyTextRetention(db, settings({ textTier: 'summary-only' }), NOW, false, () => void last.run(`backlog ${BACKLOG - 1}`));
+      expect(pruned).toBe(BACKLOG);
+      expect(db.prepare('SELECT COUNT(*) FROM messages WHERE pruned_at = 1').pluck().get()).toBe(1);
+    });
   });
 
   it('reports what stays over the cap when nothing more may go', async () => {
