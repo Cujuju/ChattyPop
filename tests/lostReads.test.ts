@@ -1,0 +1,140 @@
+// App-wide reads (the plugin list, rules, archive status) lost on the phone: views keep the last answer, and the page reads again
+// once the desktop is back.
+import { createRequire } from 'node:module';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppEvent } from '@shared/contract';
+import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/desktopConnection';
+import { PHONE_SETTINGS_READ, type PhoneCall } from '@shared/phone';
+
+// Uses Solid's browser runtime so resources load as in a window.
+vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
+vi.mock('solid-js/store', () => createRequire(import.meta.url)('solid-js/store/dist/store.cjs') as Record<string, unknown>);
+vi.mock('virtual:bundled-plugins/shared', () => ({
+  default: [{ manifest: { id: 'unlocker', name: 'unlocker', version: '1.0.0', description: '' }, unlocks: { posting: true } }],
+  catalog: null,
+}));
+// What the rules store asks for beside its reads: dialogs and navigation, which need a page.
+vi.mock('../src/renderer/src/state/dialogs', () => ({ confirmDialog: async () => true, noticeDialog: async () => undefined }));
+vi.mock('../src/renderer/src/state/managedControls', () => ({ managedControl: () => null }));
+vi.mock('../src/renderer/src/state/ui', () => ({ openRules: () => undefined }));
+vi.mock('../src/renderer/src/state/unsavedChanges', () => ({ guardUnsaved: () => undefined }));
+
+// Renderer modules: imported by path so the node type-check doesn't follow them.
+const STATE = '../src/renderer/src/state';
+const PHONE_API = '../src/plugin-sdk/renderer/shell/phoneApi';
+type PhoneApi = { createPhoneRendererApi(transport: { call(call: PhoneCall): Promise<unknown>; listen(deliver: (e: AppEvent) => void): void }): Record<string, unknown> };
+type Shown = { (): unknown; failure: string | null };
+type Rules = { rules: Shown; ruleRuns: Shown; setOpenRuleId(id: number | null): Promise<boolean> };
+type Plugins = { plugins: Shown; pluginsLoaded(): boolean; pluginActive(id: string): boolean };
+
+const UNREACHABLE = new DesktopUnreachableError().message;
+const PLUGIN = { id: 'unlocker', bundled: true, status: 'active', name: 'unlocker', commands: [] };
+
+/** A phone page whose calls the desktop answers from `answers`, except the ones in `lost`. */
+async function phone(lost: string[]) {
+  const answers: Record<string, unknown> = {
+    plugins: [PLUGIN], rules: [{ id: 1, name: 'first' }], ruleRuns: [{ id: 7 }], status: { totalBytes: 1 }, jevQueryOverrides: { spam: {} },
+  };
+  const state = { lost: new Set(lost), reads: [] as string[] };
+  let deliver: (e: AppEvent) => void = () => undefined;
+  const answer = async (method: string, params: readonly unknown[]): Promise<unknown> => {
+    state.reads.push(method);
+    await settled();
+    if (state.lost.has(method)) throw new DesktopUnreachableError();
+    return method === PHONE_SETTINGS_READ ? params.map(() => ({ value: undefined })) : structuredClone(answers[method] ?? null);
+  };
+  const { createPhoneRendererApi } = (await import(PHONE_API)) as PhoneApi;
+  const chattypop = createPhoneRendererApi({ listen: (l) => void (deliver = l), call: ({ method, params }) => answer(method, params) });
+  const page = Object.assign(new EventTarget(), { chattypop: { ...chattypop, storage: { info: () => answer('storage', []) } } });
+  vi.stubGlobal('window', page);
+  answers['storage'] = { dir: '/archive' };
+  return {
+    answers, state,
+    push: async (e: AppEvent) => { deliver(e); await answered(); },
+    reconnect: async () => { page.dispatchEvent(new Event(DESKTOP_CONNECTED_EVENT)); await answered(); },
+  };
+}
+
+const settled = (): Promise<void> => new Promise((done) => setImmediate(done));
+/** Every read under way has settled, and one more started by its failure. */
+const answered = async (): Promise<void> => {
+  for (let turn = 0; turn < 6; turn++) await settled();
+};
+
+beforeEach(() => vi.resetModules());
+
+describe('the plugin list', () => {
+  it('opens posting once the desktop is back after its first read was lost', async () => {
+    const p = await phone(['plugins']);
+    const { plugins } = (await import(`${STATE}/plugins`)) as Plugins;
+    const { postingUnlocked } = (await import(`${STATE}/posting`)) as { postingUnlocked(): boolean };
+    await answered();
+    expect(postingUnlocked()).toBe(false);
+    expect(plugins()).toEqual([]);
+    p.state.lost.clear();
+    await p.reconnect();
+    expect(plugins()).toEqual([PLUGIN]);
+    expect(postingUnlocked()).toBe(true);
+  });
+
+  it('keeps its last answer when a refresh is lost, then takes the newer one', async () => {
+    const p = await phone([]);
+    const { plugins, pluginActive } = (await import(`${STATE}/plugins`)) as Plugins;
+    await answered();
+    p.state.lost.add('plugins');
+    p.answers['plugins'] = [{ ...PLUGIN, status: 'disabled' }];
+    await p.push({ type: 'plugins-changed' } as AppEvent);
+    expect(pluginActive('unlocker')).toBe(true);
+    expect(plugins.failure).toBe(UNREACHABLE);
+    p.state.lost.clear();
+    await p.reconnect();
+    expect(pluginActive('unlocker')).toBe(false);
+    expect(plugins.failure).toBeNull();
+
+    // An answered read isn't repeated by the next reconnect.
+    const { length } = p.state.reads;
+    await p.reconnect();
+    expect(p.state.reads.slice(length)).not.toContain('plugins');
+  });
+
+  it('is read again when the connection returned just before the read failed', async () => {
+    const p = await phone(['plugins']);
+    const { pluginsLoaded } = (await import(`${STATE}/plugins`)) as Plugins;
+    const back = p.reconnect();
+    await settled();
+    p.state.lost.clear();
+    await back;
+    expect(pluginsLoaded()).toBe(true);
+  });
+});
+
+describe.each([
+  { read: 'rules', module: 'rules', name: 'rules', before: [], after: [{ id: 1, name: 'first' }] },
+  { read: 'status', module: 'core', name: 'coreStatus', before: undefined, after: { totalBytes: 1 } },
+  { read: 'storage', module: 'storage', name: 'storageInfo', before: undefined, after: { dir: '/archive' } },
+  { read: 'jevQueryOverrides', module: 'jevQueries', name: 'jevQueryOverrides', before: {}, after: { spam: {} } },
+])('a lost read of $name', ({ read, module, name, before, after }) => {
+  it('says why without throwing, and is repeated once the desktop is back', async () => {
+    const p = await phone([read]);
+    const shown = ((await import(`${STATE}/${module}`)) as Record<string, Shown>)[name]!;
+    await answered();
+    expect(shown()).toEqual(before);
+    expect(shown.failure).toBe(UNREACHABLE);
+    p.state.lost.clear();
+    await p.reconnect();
+    expect(shown()).toEqual(after);
+    expect(shown.failure).toBeNull();
+  });
+});
+
+it("shows no runs, and why, when the open rule's runs are lost, and reads them again once the desktop is back", async () => {
+  const p = await phone(['ruleRuns']);
+  const { ruleRuns, setOpenRuleId } = (await import(`${STATE}/rules`)) as Rules;
+  await setOpenRuleId(1);
+  await answered();
+  expect(ruleRuns()).toBeUndefined();
+  expect(ruleRuns.failure).toBe(UNREACHABLE);
+  p.state.lost.clear();
+  await p.reconnect();
+  expect(ruleRuns()).toEqual([{ id: 7 }]);
+});

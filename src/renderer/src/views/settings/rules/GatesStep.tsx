@@ -2,6 +2,7 @@
 import { Dynamic } from 'solid-js/web';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { SegButton, SegGroup } from '@cujuju/solidjs-seg-buttons';
+import { settled } from '@plugin-sdk/renderer/settled';
 import { MESSAGE_TRIGGER } from '@shared/ruleKinds/host';
 import { triggerChange } from './triggerChange';
 import { ruleKind, ruleKinds } from '@shared/ruleKinds';
@@ -77,7 +78,7 @@ export function GatesStep(props: {
     setGates({ authorIds: listOrUndefined((gates().authorIds ?? []).filter((x) => x !== id)) });
   };
   const [people] = createResource(() => gates().authorIds ?? [], peopleByIds, { initialValue: [] });
-  const personName = (id: string): string => people().find((p) => p.id === id)?.name ?? id;
+  const personName = (id: string): string => settled(people)?.find((p) => p.id === id)?.name ?? id;
   const searchPeople = async (q: string): Promise<SearchOption[]> =>
     (await findPeople(q, PEOPLE_SHOWN))
       .filter((p) => !gates().authorIds?.includes(p.id))

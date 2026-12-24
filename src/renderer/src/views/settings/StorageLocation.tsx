@@ -3,7 +3,7 @@ import type { StorageMovePhase } from '@shared/contract';
 import { BYTES_PER_MB } from '@shared/units';
 import { deletePreviousArchive, moveArchive, storageInfo, storageMove } from '@/state/storage';
 import { inCompanion, onServerScreen } from '@/state/ui';
-import { Card, Note, Row } from './SettingsLayout';
+import { Card, ErrorNote, Note, Row } from './SettingsLayout';
 import styles from './Settings.module.css';
 
 const PERCENT = 100;
@@ -42,6 +42,7 @@ export function StorageLocation() {
           </Show>
         }
       >
+        <ErrorNote error={storageInfo.failure && `Couldn't read the location: ${storageInfo.failure}`} />
         <Show when={storageMove()}>
           <Note kind={storageMove()?.phase === 'error' ? 'error' : 'status'}>{progress()}</Note>
         </Show>

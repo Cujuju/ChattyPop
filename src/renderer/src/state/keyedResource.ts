@@ -1,6 +1,7 @@
 // A resource whose value belongs to its source. Solid keeps a resource's last value while the next source loads and
 // after the source turns off, so a bare resource shows one target's answer under another.
 import { batchWrites, createStore, onCleanup, ownedOrContained } from '@plugin-sdk/renderer/containment';
+import { rereadOnReconnect } from '@plugin-sdk/renderer/keptRead';
 import { failure, settled } from '@plugin-sdk/renderer/settled';
 import { createMemo, createResource, createSignal, untrack, type Setter } from 'solid-js';
 import { reconcile, unwrap } from 'solid-js/store';
@@ -73,6 +74,7 @@ export function keyedResource<S, T>(source: () => S | false | null | undefined, 
       pending = mine;
       return mine.done;
     };
+    rereadOnReconnect(r, refresh);
     const invalidate = (): Promise<void> => {
       if (!live) return Promise.resolve();
       return batchWrites(() => {

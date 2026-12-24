@@ -64,8 +64,8 @@ export function StatusBarPanel() {
     {
       id: 'error',
       Component: () => (
-        <Show when={coreStatus.error}>
-          <span class={styles.error}>Archive unavailable: {String(coreStatus.error)}</span>
+        <Show when={coreStatus.failure}>
+          <span class={styles.error}>Archive unavailable: {coreStatus.failure}</span>
         </Show>
       ),
     },

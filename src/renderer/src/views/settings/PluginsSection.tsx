@@ -79,7 +79,8 @@ export function PluginsSection() {
 function InstalledBody() {
   return (
     <Card>
-      <For each={plugins()} fallback={<Row label="No plugins installed." hint="Put a plugin's folder in the plugins folder, then reload." />}>
+      <ErrorNote error={plugins.failure && `Couldn't load the plugins: ${plugins.failure}`} />
+      <For each={plugins()} fallback={<Show when={plugins.loaded}><Row label="No plugins installed." hint="Put a plugin's folder in the plugins folder, then reload." /></Show>}>
         {(p) => <PluginRow plugin={p} />}
       </For>
     </Card>
