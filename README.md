@@ -58,4 +58,4 @@ Updates run on [`@cujuju/electron-updates`](https://github.com/Cujuju/solidjs-to
 - App profile (Discord login, secrets encrypted with Windows DPAPI or the macOS keychain, plugins): `%APPDATA%\chattypop`; on macOS `~/Library/Application Support/chattypop`.
 
 ## Code
-Electron main (windows, Discord capture, secrets), a core utility process (SQLite, sync, AI, plugins) and a SolidJS renderer. Design notes and decisions: [docs/research.md](docs/research.md). Project rules: [CLAUDE.md](CLAUDE.md).
+Electron main (windows, Discord capture, secrets), a core utility process (SQLite, sync, AI, plugins) and a SolidJS renderer. Design notes and decisions: [docs/research.md](docs/research.md). Project rules: [CLAUDE.md](CLAUDE.md). The app's brochure site: [website/](website/README.md).

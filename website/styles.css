@@ -1,0 +1,123 @@
+/* Walls and inks come from the app's themes (content/themes.js), set on each room as --wall, --ink and so on. */
+@font-face { font-family: Syne; src: url('fonts/Syne-latin.woff2') format('woff2'); font-weight: 600 800; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url('fonts/AtkinsonHyperlegibleNext-latin.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+
+:root {
+  --display: Syne, 'Arial Black', sans-serif;
+  --text: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --gutter: max(5vw, 20px);
+  --content: 1320px;
+  --edge: max(var(--gutter), (100% - var(--content)) / 2);
+  --bar: 64px;
+  --hang-gap: clamp(28px, 3.4vw, 52px);
+  --repaint: 500ms;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: var(--bar); -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 17px/1.5 var(--text); overflow-x: clip; }
+body, .bar, .entrance, .plan, .plan section, .room, .exit, footer { background: var(--wall); color: var(--ink2); transition: background-color var(--repaint), color var(--repaint); }
+h1, h2, h3 { margin: 0; color: var(--ink); font-family: var(--display); line-height: 1.04; text-wrap: balance; }
+h2 { font-size: min(9.4vw, 104px); font-weight: 800; letter-spacing: -.035em; }
+h3 { font-size: 21px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+p { margin: 0; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { color: var(--ink); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.fine { color: var(--muted); font-size: 15px; }
+
+.button { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border-radius: 14px 14px 14px 3px; background: var(--accent); color: var(--deep); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.button:hover { background: var(--ink); color: var(--deep); }
+.quiet { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; cursor: pointer; }
+.quiet[hidden] { display: none; }
+.skip { position: fixed; z-index: 3; left: 12px; top: -80px; padding: 12px 18px; background: var(--ink); color: var(--deep); }
+.skip:focus { top: 12px; }
+
+.bar { position: sticky; z-index: 2; top: 0; display: flex; align-items: center; gap: 28px; height: var(--bar); padding: 0 var(--edge); }
+.brand { display: flex; align-items: center; gap: 10px; margin-right: auto; color: var(--ink); font: 700 19px var(--display); text-decoration: none; }
+.bar nav { display: flex; gap: 26px; }
+.bar nav a { display: flex; align-items: center; min-height: 44px; text-decoration: none; }
+.bar .button { min-height: 44px; padding: 0 18px; }
+
+/* Entrance */
+.entrance { position: relative; display: grid; align-items: center; min-height: min(calc(100svh - var(--bar)), 860px); padding: 40px var(--edge) 56px; overflow: clip; }
+#mosaic { position: absolute; inset: 0; width: 100%; height: 100%; }
+.entrance-text { position: relative; display: grid; gap: 24px; width: min(41%, 540px); }
+h1 { font-size: clamp(38px, 4.1vw, 62px); font-weight: 800; letter-spacing: -.035em; }
+.entrance-text p { max-width: 36em; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
+
+/* Floor plan: each room takes floor in proportion to its works. */
+.plan { padding: clamp(56px, 8vw, 112px) var(--edge); }
+.plan h2, .exit h2 { margin-bottom: clamp(28px, 4vw, 56px); font-size: clamp(36px, 5vw, 68px); }
+#floor-plan { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan section { flex: var(--works) 1 calc(var(--works) * 34px); min-width: min(210px, 100%); padding: 26px 24px 30px; }
+.plan h3 { margin-bottom: 14px; font-size: 25px; font-weight: 800; }
+.plan h3 a { text-decoration: none; }
+.plan ul { margin: 0; padding: 0; list-style: none; }
+.plan li a { display: block; padding: 5px 0; text-decoration: none; }
+.plan a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+
+/* Rooms */
+.room { padding: clamp(72px, 10vw, 150px) var(--edge) clamp(56px, 7vw, 100px); }
+.room > header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 14px 48px; margin-bottom: clamp(32px, 4.4vw, 64px); }
+.room > header p { max-width: 25em; padding-bottom: .4em; font-size: clamp(18px, 1.6vw, 22px); line-height: 1.4; }
+.paint { margin-top: clamp(48px, 6vw, 80px); }
+
+/* The hang (hang.js): works in a row share one height, whatever their shapes. */
+.wall { display: grid; gap: clamp(48px, 5vw, 76px); }
+.row { display: flex; gap: clamp(44px, 5vw, 72px) var(--hang-gap); }
+.work { --ratio: 1; flex: var(--ratio) 1 0; scroll-margin-top: calc(var(--bar) + 24px); }
+.work.landscape { --ratio: 1.4; }
+.work.portrait { --ratio: .75; }
+.work.wide { --ratio: 2.609; }
+.canvas { aspect-ratio: var(--ratio); overflow: hidden; background: var(--deep); box-shadow: 0 2px 3px rgb(0 0 0 / .35), 0 26px 34px -14px rgb(0 0 0 / .55); }
+.canvas > svg { display: block; width: 100%; height: 100%; }
+.canvas svg * { transition: fill var(--repaint), stroke var(--repaint); }
+.label { display: grid; justify-items: start; gap: 6px; max-width: 34em; padding-top: 24px; }
+.wide .label { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 6px var(--hang-gap); max-width: none; }
+.wide .label h3 { font-size: clamp(26px, 2.6vw, 36px); }
+.wide .label p { max-width: 38em; font-size: 19px; }
+.wide .label .fine { grid-column: 2; font-size: 15px; }
+
+.swatches { display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: 1fr; height: 100%; }
+.swatches button { padding: 0; border: 0; border-radius: 0; cursor: pointer; }
+.swatches svg { display: block; width: 100%; height: 100%; transition: transform 160ms; }
+.swatches button:hover svg { transform: translateY(-6%); }
+.swatches button[aria-pressed='true'] { box-shadow: inset 0 0 0 4px var(--ink); }
+.swatches button:focus-visible { outline-offset: -5px; }
+
+/* Exit */
+.exit { padding: clamp(72px, 10vw, 150px) var(--edge); }
+.downloads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px var(--hang-gap); }
+.downloads > div { display: grid; justify-items: start; align-content: space-between; gap: 14px; }
+.downloads h3 { font-size: 30px; }
+.downloads p { max-width: 32em; margin-bottom: 8px; }
+.risk { margin-top: clamp(56px, 7vw, 96px); padding: 32px clamp(24px, 4vw, 56px) 36px; background: var(--lit); scroll-margin-top: calc(var(--bar) + 24px); }
+.risk h3 { margin-bottom: 10px; }
+.risk p { max-width: 46em; }
+footer { display: flex; flex-wrap: wrap; gap: 4px 32px; padding: 20px var(--edge) 48px; }
+footer a { display: flex; align-items: center; min-height: 44px; }
+
+@media (max-width: 860px) {
+  /* The height works aim for once rows wrap; each grows to fill its row. */
+  :root { --hang: 230px; }
+  .row { flex-wrap: wrap; }
+  .work { flex-basis: calc(var(--ratio) * var(--hang)); }
+  .bar nav { display: none; }
+  .entrance { align-items: end; min-height: 0; padding-top: min(92vw, 500px); }
+  #mosaic { height: min(92vw, 500px); }
+  .entrance-text { width: auto; }
+  .wide .canvas { margin-inline: calc(var(--gutter) * -1); }
+  .wide .label { grid-template-columns: minmax(0, 1fr); }
+  .wide .label .fine { grid-column: 1; }
+  .downloads { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .work { flex-basis: 100%; }
+  .work.portrait { max-width: 78%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, .canvas svg * { transition: none; }
+}

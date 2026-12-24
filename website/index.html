@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChattyPop</title>
+<meta name="description" content="ChattyPop is a free desktop app for Windows and macOS that archives the Discord channels you choose, then helps you search, summarize and act on them.">
+<meta property="og:title" content="ChattyPop">
+<meta property="og:description" content="Your Discord, on permanent display. A free desktop app that archives, searches and summarizes the channels you choose.">
+<meta property="og:type" content="website">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/Syne-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="gallery.js"></script>
+</head>
+<body>
+<a class="skip" href="#plan">Skip to the floor plan</a>
+
+<header class="bar" data-lobby>
+  <a class="brand" href="#top"><img src="icon.svg" alt="" width="32" height="32">ChattyPop</a>
+  <nav aria-label="Rooms" id="rooms-nav"></nav>
+  <a class="button" href="#install">Install</a>
+</header>
+
+<main id="top">
+  <section class="entrance" data-lobby>
+    <canvas id="mosaic" aria-hidden="true"></canvas>
+    <div class="entrance-text">
+      <h1>Your Discord, on permanent display</h1>
+      <p>ChattyPop is a desktop app that archives the channels you choose, then helps you search, summarize and act on them.</p>
+      <p class="actions"><a class="button" href="#install">Install ChattyPop</a> <a class="quiet" href="#plan">See the floor plan</a></p>
+      <p class="fine">Free and open source, for Windows and macOS. An unofficial client: <a href="#risk">know the risk</a>.</p>
+    </div>
+  </section>
+
+  <section class="plan" id="plan" data-lobby>
+    <h2>Floor plan</h2>
+    <div id="floor-plan"></div>
+    <noscript><p>The gallery needs JavaScript. The same features are listed in the <a href="https://github.com/Cujuju/ChattyPop#readme">README</a>.</p></noscript>
+  </section>
+
+  <div id="rooms"></div>
+
+  <section class="exit" id="install" data-lobby>
+    <h2>Take it home</h2>
+    <div class="downloads">
+      <div>
+        <h3>Windows</h3>
+        <p>For Windows 10 and 11. Run the Setup file. If SmartScreen warns you, choose More info, then Run anyway.</p>
+        <a class="button" href="https://github.com/Cujuju/ChattyPop/releases/latest">Get the Windows installer</a>
+      </div>
+      <div>
+        <h3>macOS</h3>
+        <p>For Apple silicon (arm64) and Intel (x64). macOS blocks the first open; allow it in System Settings, under Privacy &amp; Security.</p>
+        <a class="button" href="https://github.com/Cujuju/ChattyPop/releases/latest">Get the macOS disk image</a>
+      </div>
+    </div>
+    <div class="risk" id="risk">
+      <h3>Know the risk</h3>
+      <p>ChattyPop is not made by, affiliated with or endorsed by Discord. It reads Discord with your own account. Automating a user account is against Discord’s Terms of Service, and Discord may suspend or ban accounts that do it. You use it at your own risk, without warranty.</p>
+    </div>
+  </section>
+</main>
+
+<footer data-lobby>
+  <a href="https://github.com/Cujuju/ChattyPop">Source code</a>
+  <a href="https://github.com/Cujuju/ChattyPop-Plugins-Public">Plugins</a>
+  <a href="https://github.com/Cujuju/ChattyPop/issues">Report a problem</a>
+  <a href="https://github.com/Cujuju/ChattyPop/blob/main/LICENSE">MIT license</a>
+</footer>
+</body>
+</html>
