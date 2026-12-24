@@ -1,5 +1,6 @@
-import { For, Show, createMemo, splitProps, type JSX } from 'solid-js';
+import { For, Show, createMemo, splitProps, untrack, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { keyedRows } from '@/ui/keyedRows';
 import { Select, type SelectOption } from '@/ui/Select';
 import { setSettingsSections, settingsSections } from '@/state/ui';
 import { look } from '@/theme/look';
@@ -10,7 +11,7 @@ import { RailAddFoot, railAddText, type RailAdd } from './RailAdd';
 
 export type { RailAdd };
 
-/** One section: its rail entry and what opens beside it. */
+/** One section: its rail entry and what opens beside it. `body`, `aside` and `actions` are built once per `id`: what changes in them is read from signals. */
 export interface SectionDef {
   id: string;
   label: string;
@@ -86,7 +87,7 @@ export function RailItem(props: {
           </span>
         </Show>
       </button>
-      <Show when={props.aside}>{(a) => <span class={`cp-rail-aside ${cls().railAside ?? ''}`}>{a()()}</span>}</Show>
+      <Show when={props.aside}>{(a) => <span class={`cp-rail-aside ${cls().railAside ?? ''}`}>{untrack(a)()}</span>}</Show>
     </div>
   );
 }
@@ -94,18 +95,19 @@ export function RailItem(props: {
 /** Sections beside a rail or narrow-window picker; the caller owns the open id. */
 export function SectionSplit(props: { title: string; sections: SectionDef[]; openId: string; onOpen: (id: string) => void; railAdd?: RailAdd; keepRail?: boolean }) {
   const open = createMemo(() => props.sections.find((s) => s.id === props.openId) ?? props.sections[0]!);
+  const rows = keyedRows(() => props.sections);
   const groupStart = (i: number): string | undefined =>
     props.sections[i]!.group !== props.sections[i - 1]?.group ? props.sections[i]!.group : undefined;
   return (
     <div class="cp-settings-split" data-keep-rail={props.keepRail ? '' : undefined}>
       <nav class="cp-settings-rail" aria-label={`${props.title} sections`}>
-        <For each={props.sections}>{(s, i) => (
+        <For each={rows.ids()}>{(id, i) => <Show when={rows.item(id)}>{(s) => (
           <>
-            <Show when={s.divider && i() > 0}><hr class={styles.railDivider} /></Show>
+            <Show when={s().divider && i() > 0}><hr class={styles.railDivider} /></Show>
             <Show when={groupStart(i())}>{(g) => <h3 class={styles.railGroup} data-group={g()}><span class="cp-group-swatch" />{g()}</h3>}</Show>
-            <RailItem label={s.label} meta={s.meta?.()} aside={s.aside} current={open().id === s.id} muted={s.muted?.() ?? false} onClick={() => props.onOpen(s.id)} />
+            <RailItem label={s().label} meta={s().meta?.()} aside={s().aside} current={open().id === id} muted={s().muted?.() ?? false} onClick={() => props.onOpen(id)} />
           </>
-        )}</For>
+        )}</Show>}</For>
         <Show when={props.railAdd}>{(add) => <RailAddFoot add={add()} />}</Show>
       </nav>
       <Show when={!props.keepRail}>
@@ -120,10 +122,10 @@ export function SectionSplit(props: { title: string; sections: SectionDef[]; ope
           <h3 class={styles.detailTitle}>{open().title ?? open().label}</h3>
           <Show when={open().link}>{(link) => <a class={`${look.link} ${look.text}`} data-size="sm" data-weight="medium" href={link().href} target="_blank" rel="noreferrer" title={link().href}>{link().label}</a>}</Show>
           {/* Each section's actions start with their own state. */}
-          <Show when={open().actions && open().id} keyed>{(_id) => <div class={styles.detailActions}>{open().actions!()}</div>}</Show>
+          <Show when={open().actions && open().id} keyed>{(_id) => <div class={styles.detailActions}>{untrack(open).actions!()}</div>}</Show>
         </div>
-        {/* A component keeps body signals from remounting the whole section. */}
-        <Dynamic component={open().body} />
+        {/* Built once per id: neither the body's own signals nor a rebuilt section list remounts it. */}
+        <Show when={open().id} keyed>{(_id) => <Dynamic component={untrack(open).body} />}</Show>
       </div>
     </div>
   );

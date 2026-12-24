@@ -14,7 +14,7 @@ import { createSignal, onCleanup } from 'solid-js';
 import { SectionSplit, SectionsPage } from '@/views/settings/SettingsLayout';
 import { node, render } from '${join(import.meta.dirname, 'sectionSplitHarness.ts').replaceAll('\\', '/')}';
 import { setSettingsSections } from '${STATE}';
-export function mount(settings = false) {
+export function mount(settings = false, rebuilt = false) {
   const [open, setOpen] = createSignal('beta');
   const [revision, setRevision] = createSignal(0);
   const events = [], lifetimes = [];
@@ -32,13 +32,17 @@ export function mount(settings = false) {
     { id: 'alpha', label: 'Alpha', group: 'First', meta: () => 'Ready', aside: () => <input type="checkbox" />, muted: () => true, body: body('alpha'), actions: actions('alpha') },
     { id: 'beta', label: 'Beta', title: 'Beta title', group: 'Second', divider: true, link: { href: 'https://example.com', label: 'Site' }, body: body('beta'), actions: actions('beta') },
   ];
+  /** The same sections as new objects and closures on every read, as a page listing its providers makes them. */
+  const shown = () => rebuilt
+    ? sections.map(s => ({ ...s, label: s.label + ' ' + revision(), aside: s.aside && (() => s.aside()), body: () => s.body(), actions: () => s.actions() }))
+    : sections;
   const railAdd = { label: 'Add', onClick: () => events.push('add') };
   const onOpen = id => events.push(id);
   const root = node('root');
   setSettingsSections({ probe: 'beta' });
   const dispose = render(() => settings
-    ? <SectionsPage id="probe" title="Probe" right={<button>Page action</button>} lede="Purpose" notice={<p>Notice</p>} sections={sections} railAdd={railAdd} />
-    : <SectionSplit title="Probe" sections={sections} openId={open()} onOpen={onOpen} railAdd={railAdd} />, root);
+    ? <SectionsPage id="probe" title="Probe" right={<button>Page action</button>} lede="Purpose" notice={<p>Notice</p>} sections={shown()} railAdd={railAdd} />
+    : <SectionSplit title="Probe" sections={shown()} openId={open()} onOpen={onOpen} railAdd={railAdd} />, root);
   return { root, events, lifetimes, dispose, select: setOpen, revise: setRevision, store: id => setSettingsSections({ probe: id }) };
 }
 `;
@@ -52,9 +56,9 @@ interface View {
   revise(n: number): void;
   dispose(): void;
 }
-let mount: (settings?: boolean) => View;
+let mount: (settings?: boolean, rebuilt?: boolean) => View;
 const views: View[] = [];
-const open = (settings = false): View => { const view = mount(settings); views.push(view); return view; };
+const open = (settings = false, rebuilt = false): View => { const view = mount(settings, rebuilt); views.push(view); return view; };
 const nodes = (node: TestNode): TestNode[] => [node, ...node.children.flatMap(nodes)];
 const text = (node: TestNode): string => node.text + node.children.map(text).join('');
 const find = (view: View, tag: string, label: string): TestNode => {
@@ -109,6 +113,21 @@ describe('caller-owned section split', () => {
     view.revise(1);
     expect(text(view.root)).toContain('alpha body 1');
     expect(view.lifetimes).toEqual(lifetimes);
+  });
+
+  it('keeps the open section, its actions and the rail when the caller builds the sections again', () => {
+    const view = open(false, true);
+    const controls = (): TestNode[] => nodes(view.root).filter((node) => ['button', 'input', 'p'].includes(node.tag));
+    const before = controls();
+    const lifetimes = [...view.lifetimes];
+    view.revise(1);
+    expect(text(view.root)).toContain('beta body 1');
+    expect(find(view, 'button', 'Beta 1')).toBeDefined();
+    expect(view.lifetimes).toEqual(lifetimes);
+    expect(controls().map((node, i) => node === before[i])).toEqual(before.map(() => true));
+    view.select('alpha');
+    expect(view.lifetimes).toContain('dispose beta');
+    expect(text(view.root)).toContain('alpha body 1');
   });
 
   it('retains groups, dividers, meta, aside, muted entries, links, keyed actions and both add buttons', () => {
