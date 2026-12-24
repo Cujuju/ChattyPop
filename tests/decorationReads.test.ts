@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { pluginDb } from '../src/core/plugins/pluginDb';
 import { pluginCalls } from '../src/core/plugins/callContext';
 import { decorationReads } from '../src/core/plugins/decorationReads';
+import { pointLookup } from '../src/core/plugins/syncReadBudget';
 import { tempDb } from './helpers';
 
 /** A restored archive window can exceed a single decoration batch, with several notes per message. */
@@ -32,6 +33,37 @@ describe('live decoration lookup contract', () => {
         return new Map();
       })).toThrow('plugin-sync-read: decorator.archive.notes');
       expect(diag).toHaveBeenCalledWith('plugin-sync-read', { plugin: 'decorator', member: 'archive.notes' });
+    } finally { db.close(); }
+  });
+
+  it('checks a provider’s statement once, however many messages it prepares it for', () => {
+    const db = tempDb();
+    db.exec('CREATE TABLE decoration_probe (message_id TEXT PRIMARY KEY, note TEXT)');
+    const storage = pluginDb(() => db, () => true, 'decorator');
+    const prepare = vi.spyOn(db, 'prepare');
+    const ids = Array.from({ length: WINDOW_MESSAGES }, (_, n) => String(n));
+    // Not strict: only the checks are counted, so a slow machine passing the time budget must not fail this.
+    const deps = { diag: vi.fn(), strictSyncReads: false };
+    /** As providers do: one statement per message. */
+    const read = (id: string) => storage.prepare('SELECT note FROM decoration_probe WHERE message_id = ?').all(id);
+    try {
+      for (let page = 0; page < 2; page++) decorationReads('decorator', 'archive.notes', deps, ids, (selected) => new Map(selected.map((id) => [id, read(id)])));
+      expect(prepare.mock.calls.filter(([sql]) => sql.startsWith('EXPLAIN'))).toHaveLength(2);
+    } finally { db.close(); }
+  });
+
+  it('judges a statement again when its plan can change, and refuses a scan every time', () => {
+    const db = tempDb();
+    try {
+      db.exec('CREATE TABLE decoration_probe (name TEXT PRIMARY KEY COLLATE NOCASE, part INTEGER)');
+      const byPart = () => pointLookup(db, 'SELECT name FROM decoration_probe WHERE part = ?', [1]);
+      expect([byPart(), byPart()]).toEqual([false, false]);
+      db.exec('CREATE INDEX probe_part ON decoration_probe(part)');
+      expect([byPart(), byPart()]).toEqual([true, true]);
+      db.exec('DROP INDEX probe_part');
+      expect(byPart()).toBe(false);
+      const byName = (pattern: string) => pointLookup(db, 'SELECT name FROM decoration_probe WHERE name LIKE ?', [pattern]);
+      expect([byName('abc%'), byName('%abc'), byName('abc%')]).toEqual([true, false, true]);
     } finally { db.close(); }
   });
 });
