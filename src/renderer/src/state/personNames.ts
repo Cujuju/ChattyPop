@@ -1,5 +1,6 @@
-// Batches name reads per place/person. Name events refresh cached values; privacy changes clear them.
-import { createStore } from '@plugin-sdk/renderer/containment';
+// Batches name reads per place/person. Name events refresh cached values; privacy changes clear them. Every name asked for is answered or asked for again.
+import { DESKTOP_CONNECTED_EVENT } from '@shared/desktopConnection';
+import { createStore, reportFailure } from '@plugin-sdk/renderer/containment';
 import { reconcile } from 'solid-js/store';
 import type { PersonName } from '@shared/contract';
 import { api } from '@/api';
@@ -11,35 +12,54 @@ const keyOf = (userId: string, channelId: string | null): string => `${channelId
 
 /** Per person and place: their name, null when core doesn't know them; absent until asked. */
 const [names, setNames] = createStore<Record<string, PersonName | null>>({});
-/** Asked for and not yet answered, per place. */
+/** Waiting for the next read, per place. */
 const queued = new Map<string, Set<string>>();
-/** Bumped by a privacy change: an answer asked for before it is dropped. */
+/** Asked for in reads that failed, per place: no name shows, so no view asks again by itself. */
+const lost = new Map<string, Set<string>>();
+/** Bumped by a privacy change: an answer asked for before it is dropped and read again. */
 let generation = 0;
+/** Bumped when the desktop is reachable again: a read begun before may still fail. */
+let connection = 0;
+
+function addIds(to: Map<string, Set<string>>, place: string, userIds: Iterable<string>): void {
+  const ids = to.get(place) ?? new Set<string>();
+  for (const id of userIds) ids.add(id);
+  to.set(place, ids);
+}
 
 function ask(channelId: string | null, userIds: Iterable<string>): void {
-  const place = channelId ?? NO_PLACE;
   const wasEmpty = queued.size === 0;
-  const ids = queued.get(place) ?? new Set<string>();
-  for (const id of userIds) ids.add(id);
-  queued.set(place, ids);
+  addIds(queued, channelId ?? NO_PLACE, userIds);
   if (wasEmpty) queueMicrotask(flush);
 }
 
 function flush(): void {
   const asked = generation;
+  const startedOn = connection;
   for (const [place, ids] of queued) {
     const channelId = place === NO_PLACE ? null : place;
     void api.core.personNames([...ids], channelId).then((found) => {
-      if (asked !== generation) return;
+      if (asked !== generation) return ask(channelId, ids);
       const byId = new Map(found.map((n) => [n.id, n]));
       setNames(Object.fromEntries([...ids].map((id) => [keyOf(id, channelId), byId.get(id) ?? null])));
+    }, (error: unknown) => {
+      reportFailure(error);
+      if (asked !== generation || startedOn !== connection) ask(channelId, ids);
+      else addIds(lost, place, ids);
     });
   }
   queued.clear();
 }
 
-/** Every person and place read so far, asked for again. */
+function askLost(): void {
+  const again = [...lost];
+  lost.clear();
+  for (const [place, ids] of again) ask(place === NO_PLACE ? null : place, ids);
+}
+
+/** Every person and place read or lost so far, asked for again. */
 function askAgain(): void {
+  askLost();
   const byPlace = new Map<string | null, string[]>();
   for (const key of Object.keys(names)) {
     const at = key.lastIndexOf(':');
@@ -54,6 +74,11 @@ onArchiveChange({ kinds: ['names'] }, askAgain);
 onAppEvent('privacy-changed', () => {
   generation++;
   setNames(reconcile({}));
+  askLost();
+});
+if (typeof window !== 'undefined') window.addEventListener?.(DESKTOP_CONNECTED_EVENT, () => {
+  connection++;
+  askLost();
 });
 
 /**
