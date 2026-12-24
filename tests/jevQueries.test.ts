@@ -238,6 +238,18 @@ describe('run on past messages', () => {
     expect(db.prepare('SELECT count(*) FROM jev_judgments').pluck().get()).toBe(2 * CATCH_UP_TURN_ROWS);
   });
 
+  it('asks nothing about a photo whose caption went away before its turn', async () => {
+    const old = Date.now() - 9 * MS_PER_DAY;
+    const photo = { ...rawMessage('c1', old, 'my keyboard'), attachments: [{ id: 'a1', filename: 'desk.png', size: 1, url: 'https://example.com/desk.png' }] };
+    h.archive.ingestMessages([photo, ...Array.from({ length: CATCH_UP_TURN_ROWS }, (_, i) => rawMessage('c1', old + 1 + i, 'keyboard'))], ARRIVAL.sync);
+    h.jev.requests = [];
+    const messages = rerunMessages(db, { queryId: QUERY.meaning, channelId: 'c1', fromTs: old, toTs: Date.now() });
+    expect(messages.at(-1)!.id).toBe(photo.id);
+    const run = h.matcher.rejudge(messages, new Set([ruleSubject(meaning)]));
+    h.archive.applyUpdate({ id: photo.id, channel_id: 'c1', content: '' });
+    expect(await run).toMatchObject({ asked: CATCH_UP_TURN_ROWS, failed: 0 });
+  });
+
   it('asks nothing more once the matcher is disposed', async () => {
     const run = storeMany(200, 1)();
     h.matcher.dispose();

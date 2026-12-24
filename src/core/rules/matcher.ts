@@ -285,7 +285,8 @@ export class RuleMatcher {
   /** `m`'s request for `subjects` only; null, and settled, when none of them applies to it. */
   private rerunRequest(m: TextMessage, subjects: Set<string>): Request | null {
     const eventId = this.engine.nextEventId();
-    const all = this.request(eventId, m, this.evaluate(m, PAST, () => undefined), PAST, null);
+    // Its text may have gone since the run picked it.
+    const all = m.content || m.linked ? this.request(eventId, m, this.evaluate(m, PAST, () => undefined), PAST, null) : null;
     const req = all && limited(all, (subject) => subjects.has(subject));
     if (!req) this.engine.kinds.settle({ eventId, m, answers: null });
     return req;
