@@ -3,7 +3,8 @@ import { sleep } from '@shared/async';
 import { errorMessage } from '@shared/errors';
 import { JEV_MODEL, type OpenRouterKeyEntry } from '@shared/openrouter';
 import { MS_PER_S } from '@shared/units';
-import type { DecisionProvider, DecisionRequest, DecisionResult, Question } from './decisions';
+import { LIVE_WINDOW_MS } from '../arrival';
+import { DecisionError, type DecisionFailure, type DecisionProvider, type DecisionRequest, type DecisionResult, type Question } from './decisions';
 import { OPENROUTER_API } from '@shared/openrouter';
 import { OPENROUTER_APP_HEADERS, openRouterErrorText, type OpenRouterError } from './openRouterKeys';
 
@@ -25,10 +26,16 @@ const CHARS_PER_TOKEN_LOW = 2;
 /** Documented latency is 70–500 ms; this only bounds a hung request. */
 const REQUEST_TIMEOUT_MS = 15_000;
 /** TypeSafe asks clients to back off on 429 (rate limit) and 529 (overloaded). */
-const RETRY_STATUSES = new Set([429, 529]);
-/** Three tries keep a delayed live alert within a few seconds. */
+const BUSY_STATUSES = new Set([429, 529]);
+/** Rejected key and no credit. A spent budget is a 403 naming its limit; any other 403 may be a content filter. */
+const ACCOUNT_STATUSES = new Set([401, 402]);
+const REQUEST_TIMEOUT_STATUS = 408;
+const SERVER_ERROR_STATUS = 500;
+/** Three tries keep a delayed live alert within its live window, even when each times out. */
 const MAX_ATTEMPTS = 3;
 const RETRY_BASE_MS = 1000;
+/** No try starts later than this after the first: its answer would come too late to notify, and the wait holds a slot. */
+const LAST_TRY_MS = LIVE_WINDOW_MS - REQUEST_TIMEOUT_MS;
 /** Keeps 429s rare. Requests past the cap wait, and interactive ones go first. */
 export const JEV_MAX_IN_FLIGHT = 4;
 
@@ -90,6 +97,19 @@ export function typeSafeJevRoute(key: string): JevRoute {
   };
 }
 
+function failureOf(json: SystemOneResponse, status: number): DecisionFailure {
+  if (BUSY_STATUSES.has(status)) return 'busy';
+  if (status >= SERVER_ERROR_STATUS || status === REQUEST_TIMEOUT_STATUS) return 'down';
+  const limited = typeof json.error === 'object' && json.error.metadata?.limit_source !== undefined;
+  return limited || ACCOUNT_STATUSES.has(status) ? 'account' : 'content';
+}
+
+/** Retry-After in seconds, as both services send it; null when absent or a date. */
+function retryAfterMs(res: Response): number | null {
+  const seconds = Number(res.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * MS_PER_S : null;
+}
+
 const isProb = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 
 /** A probability map: a plain object whose every key passes `isKey` and every value is a probability. */
@@ -131,6 +151,8 @@ export class JevProvider {
   private readonly waiting: (() => void)[] = [];
   /** Most recent failure, for Settings; cleared by the next success. */
   lastError: { message: string; at: number } | null = null;
+  /** The last request to finish found Jev down: until one is answered, each request nobody waits for gets one try. */
+  private down = false;
 
   /** A decision provider sending every request over `route`. */
   via(route: JevRoute): DecisionProvider {
@@ -144,11 +166,15 @@ export class JevProvider {
       req.signal?.throwIfAborted();
       const { result, tokens } = await this.post(route, req);
       this.lastError = null;
+      this.down = false;
       this.spent(Object.keys(req.questions).length, result.costUsd, tokens);
       return result;
     } catch (err) {
-      // A cancel is the caller's choice, not Jev failing.
-      if (!req.signal?.aborted) this.lastError = { message: errorMessage(err), at: Date.now() };
+      // A cancel or a refusal by the read scope is not Jev failing.
+      if (err instanceof DecisionError) {
+        this.lastError = { message: errorMessage(err), at: Date.now() };
+        this.down = err.failure === 'down';
+      }
       throw err;
     } finally {
       this.release();
@@ -157,27 +183,18 @@ export class JevProvider {
 
   private async post<Q extends Record<string, Question>>(route: JevRoute, req: DecisionRequest<Q>): Promise<{ result: DecisionResult<Q>; tokens: JevTokens | null }> {
     const body = JSON.stringify({ model: route.wireModel(req.release ?? JEV_MODEL), state: req.state, questions: req.questions }, wellFormed);
+    const lastTryAt = Date.now() + LAST_TRY_MS;
     for (let attempt = 1; ; attempt++) {
       req.admit?.();
-      const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-      const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
-      const res = await fetch(route.endpoint, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...route.headers },
-        signal,
-        body,
-      });
-      if (RETRY_STATUSES.has(res.status) && attempt < MAX_ATTEMPTS) {
-        const after = Number(res.headers.get('retry-after'));
-        await sleep(Number.isFinite(after) && after > 0 ? after * MS_PER_S : RETRY_BASE_MS * 2 ** (attempt - 1));
+      let json: SystemOneResponse;
+      try {
+        json = await this.send(route, body, req.signal);
+      } catch (err) {
+        const wait = err instanceof DecisionError ? this.retryWait(err, attempt, req.interactive ?? false) : null;
+        if (wait === null || Date.now() + wait > lastTryAt) throw err;
+        await sleep(wait, req.signal);
         continue;
       }
-      // An unreadable body reads as no answers; a cancel or timeout while reading stays one.
-      const json = (await res.json().catch(() => {
-        signal.throwIfAborted();
-        return {};
-      })) as SystemOneResponse;
-      if (!res.ok || json.error) throw new Error(`Jev: ${route.errorText(json, res.status)}`);
       const answers: Record<string, unknown> = {};
       for (const [id, q] of Object.entries(req.questions)) if (isAnswerTo(q, json.answers?.[id])) answers[id] = json.answers![id];
       const u = json.usage;
@@ -186,6 +203,39 @@ export class JevProvider {
         tokens: typeof u?.input_tokens === 'number' && typeof u.output_tokens === 'number' ? { input: u.input_tokens, output: u.output_tokens } : null,
       };
     }
+  }
+
+  /** How long to wait before asking again; null when asking again can't help. */
+  private retryWait(err: DecisionError, attempt: number, interactive: boolean): number | null {
+    const mayPass = err.failure === 'busy' || (err.failure === 'down' && (interactive || !this.down));
+    if (!mayPass || attempt === MAX_ATTEMPTS) return null;
+    return err.retryAfterMs ?? RETRY_BASE_MS * 2 ** (attempt - 1);
+  }
+
+  /** Sends one request. Throws DecisionError when Jev fails it, or the cancel's own reason. */
+  private async send(route: JevRoute, body: string, cancel: AbortSignal | undefined): Promise<SystemOneResponse> {
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const signal = cancel ? AbortSignal.any([cancel, timeout]) : timeout;
+    let res: Response;
+    let json: SystemOneResponse;
+    try {
+      res = await fetch(route.endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...route.headers },
+        signal,
+        body,
+      });
+      // An unreadable body reads as no answers. One cut off (a dropped connection, a cancel, the timeout) is a failure.
+      json = (await res.json().catch((err: unknown) => {
+        if (err instanceof SyntaxError) return {};
+        throw err;
+      })) as SystemOneResponse;
+    } catch (err) {
+      cancel?.throwIfAborted();
+      throw new DecisionError(errorMessage(err), 'down', null, { cause: err });
+    }
+    if (!res.ok || json.error) throw new DecisionError(`Jev: ${route.errorText(json, res.status)}`, failureOf(json, res.status), retryAfterMs(res));
+    return json;
   }
 
   private async acquire(interactive: boolean): Promise<void> {

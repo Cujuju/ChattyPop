@@ -18,7 +18,7 @@ describe('every answered Jev request reaches the spend ledger', () => {
     const replies = [
       { ok: true, status: 200, json: { answers: {}, usage: { cost: 0.00003, input_tokens: 812, output_tokens: 9 } } },
       { ok: true, status: 200, json: { answers: {} } },
-      { ok: false, status: 500, json: { error: 'down' } },
+      { ok: false, status: 400, json: { error: 'refused' } },
     ];
     vi.stubGlobal('fetch', async () => {
       const r = replies.shift()!;
