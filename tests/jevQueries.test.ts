@@ -1,12 +1,14 @@
 // Contract tests for jev queries.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { JEV_QUERIES, jevQueryDef, validateJevQuery, type JevQueryDef, type JevQueryUse } from '@shared/jevQueries';
+import { setImmediate as yieldTurn } from 'node:timers/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { JEV_QUERIES, jevQueryDef, validateJevQuery, type JevQueryDef, type JevQueryUse, type JevRerunResult } from '@shared/jevQueries';
 import type { CustomJevQuestion } from '@shared/jevQuestion';
 import type { AppEvent } from '@shared/contract';
 import { SETTINGS_KEYS } from '@shared/settings';
 import { ruleSubject } from '@shared/rules';
 import { MS_PER_DAY } from '@shared/units';
 import type { Db } from '../src/core/db';
+import { MESSAGES_PER_REQUEST } from '../src/core/jev/messageJudge';
 import { NOTABLE_QUERY, NOTABLE_SUBJECT } from '../src/core/jev/notable';
 import { QUERY } from '../src/core/jev/questions';
 import { TAG_QUERY } from '../src/core/jev/tags';
@@ -14,8 +16,9 @@ import { jevQuery, queryMatch, queryRequest, setJevQueryOverrides } from '../src
 import { rerunMessages, rerunSubjects } from '../src/core/jev/rerun';
 import { jevQueryHandlers } from '../src/core/jevQueryHandlers';
 import { directory } from '../src/core/queries/directory';
+import { CATCH_UP_TURN_ROWS } from '../src/core/rules/catchUpRead';
 import { score } from './fakeJev';
-import { rawMessage, seedArchive, tempDb } from './helpers';
+import { rawMessage, seedArchive, settleAsync, tempDb } from './helpers';
 import { probeRule, ruleHarness, type Harness } from './ruleHarness';
 import { ARRIVAL } from '../src/core/arrival';
 
@@ -154,6 +157,104 @@ describe('run on past messages', () => {
     expect(h.jev.requests.flatMap((q) => Object.keys(q.questions)).every((k) => k.startsWith(`${ruleSubject(meaning)}_`))).toBe(true);
     expect(h.probe.runs.map((run) => run.rule.id)).toEqual([meaning, meaning]);
     expect(h.probe.runs.every((run) => run.history)).toBe(true);
+  });
+
+  /** Stores `n` past messages, every `step`th a link; returns the start of a run over them for a rule that takes only links. */
+  function storeMany(n: number, step: number): () => Promise<JevRerunResult> {
+    h.rules.remove(meaning);
+    const rule = h.rules.create(probeRule({ meaning: 'keyboards' }, { narrow: { contains: ['link'] } }));
+    const old = Date.now() - 9 * MS_PER_DAY;
+    h.archive.ingestMessages(Array.from({ length: n }, (_, i) => rawMessage('c1', old + i, i % step ? 'lunch' : 'https://example.com/keyboard')), ARRIVAL.sync);
+    h.jev.requests = [];
+    const messages = rerunMessages(db, { queryId: QUERY.meaning, channelId: 'c1', fromTs: old, toTs: Date.now() });
+    expect(messages).toHaveLength(n);
+    return () => h.matcher.rejudge(messages, new Set([ruleSubject(rule)]));
+  }
+
+  it('lets other work run between bounded turns, and still sends full requests', async () => {
+    const start = storeMany(200, 4);
+    const facts = vi.spyOn(h.engine, 'facts');
+    const run = start();
+    let largestTurn = 0;
+    let running = true;
+    void run.finally(() => (running = false));
+    while (running) {
+      largestTurn = Math.max(largestTurn, new Set(facts.mock.calls.map(([m]) => m.id)).size);
+      facts.mockClear();
+      await yieldTurn();
+    }
+    expect(await run).toMatchObject({ asked: 50, failed: 0 });
+    expect(h.jev.requests.map((q) => Object.keys(q.questions).length)).toEqual([MESSAGES_PER_REQUEST, MESSAGES_PER_REQUEST]);
+    // One turn reads its own messages, and acts on one request's answers at most.
+    expect(largestTurn).toBeLessThanOrEqual(CATCH_UP_TURN_ROWS + MESSAGES_PER_REQUEST);
+  });
+
+  /** Holds Jev's requests; `held[i]` answers the i-th one asked. */
+  function holdRequests(): (() => void)[] {
+    const held: (() => void)[] = [];
+    const decide = h.jev.decide.bind(h.jev);
+    h.jev.decide = async (req) => {
+      await new Promise<void>((answer) => held.push(answer));
+      return decide(req);
+    };
+    return held;
+  }
+
+  it('acts on messages in their order, whichever request is answered first', async () => {
+    h.jev.answer = (req) => Object.fromEntries(Object.keys(req.questions).map((k) => [k, { type: 'noul', noul: 0.99 }]));
+    const start = storeMany(2 * MESSAGES_PER_REQUEST, 1);
+    const held = holdRequests();
+    const run = start();
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    held[1]!();
+    await settleAsync();
+    expect(h.probe.runs).toHaveLength(0);
+    held[0]!();
+    await run;
+    const acted = h.probe.runs.map(({ event }) => (event as { m: { ts: number } }).m.ts);
+    expect(acted).toHaveLength(2 * MESSAGES_PER_REQUEST);
+    expect(acted).toEqual([...acted].sort((x, y) => y - x));
+  });
+
+  it('judges an edit made while its message waits for a full request', async () => {
+    const start = storeMany(201, 40); // 6 links, the newest message one: one request, sent once every message is prepared
+    const held = holdRequests();
+    const run = start();
+    const m = db.prepare("SELECT id, ts FROM messages WHERE content LIKE 'https%' ORDER BY ts DESC").get() as { id: string; ts: number };
+    expect(held).toHaveLength(0);
+    h.archive.ingestMessages([{ ...rawMessage('c1', m.ts, 'https://example.com/keyboards'), id: m.id }], ARRIVAL.gateway);
+    expect(held).toHaveLength(1);
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    held.forEach((answer) => answer());
+    await run;
+  });
+
+  it('asks about each message as it reads when its turn comes', async () => {
+    h.jev.answer = (req) => Object.fromEntries(Object.keys(req.questions).map((k) => [k, { type: 'noul', noul: 0.99 }]));
+    const run = storeMany(2 * CATCH_UP_TURN_ROWS, 1)();
+    const last = db.prepare("SELECT id, ts FROM messages WHERE content LIKE 'https%' ORDER BY ts").get() as { id: string; ts: number };
+    h.archive.ingestMessages([{ ...rawMessage('c1', last.ts, 'https://example.com/keyboards'), id: last.id }], ARRIVAL.gateway);
+    expect(await run).toMatchObject({ asked: 2 * CATCH_UP_TURN_ROWS, failed: 0 });
+    expect(db.prepare('SELECT count(*) FROM jev_judgments').pluck().get()).toBe(2 * CATCH_UP_TURN_ROWS);
+  });
+
+  it('asks nothing about a photo whose caption went away before its turn', async () => {
+    const old = Date.now() - 9 * MS_PER_DAY;
+    const photo = { ...rawMessage('c1', old, 'my keyboard'), attachments: [{ id: 'a1', filename: 'desk.png', size: 1, url: 'https://example.com/desk.png' }] };
+    h.archive.ingestMessages([photo, ...Array.from({ length: CATCH_UP_TURN_ROWS }, (_, i) => rawMessage('c1', old + 1 + i, 'keyboard'))], ARRIVAL.sync);
+    h.jev.requests = [];
+    const messages = rerunMessages(db, { queryId: QUERY.meaning, channelId: 'c1', fromTs: old, toTs: Date.now() });
+    expect(messages.at(-1)!.id).toBe(photo.id);
+    const run = h.matcher.rejudge(messages, new Set([ruleSubject(meaning)]));
+    h.archive.applyUpdate({ id: photo.id, channel_id: 'c1', content: '' });
+    expect(await run).toMatchObject({ asked: CATCH_UP_TURN_ROWS, failed: 0 });
+  });
+
+  it('asks nothing more once the matcher is disposed', async () => {
+    const run = storeMany(200, 1)();
+    h.matcher.dispose();
+    await run;
+    expect(h.jev.requests).toHaveLength(1);
   });
 
   it('refuses a query that is not per-message', () => {

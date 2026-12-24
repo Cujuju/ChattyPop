@@ -1,4 +1,5 @@
 // Runs gates/direct matches, then shared Jev questions and urgency. Matches fire rules; only live, urgent matches notify.
+import { setImmediate as yieldTurn } from 'node:timers/promises';
 import type { RawUser } from '@shared/discord';
 import type { JevRerunResult } from '@shared/jevQueries';
 import type { JevFeature } from '@shared/settings';
@@ -6,7 +7,7 @@ import { interactive, sumCosts, type DecisionProvider, type Question } from '../
 import { MATCH_KIND, type Hit } from './hit';
 import { liveAtOf, type Arrived, type LiveAt, type TextMessage } from '../arrival';
 import type { Db } from '../db';
-import { MessageJudge, pastLookback, type Answers, type BatchResult, type Fresh } from '../jev/messageJudge';
+import { MESSAGES_PER_REQUEST, MessageJudge, pastLookback, type Answers, type BatchResult, type Fresh } from '../jev/messageJudge';
 import { featuresOf, isRegistered, messageQuestions, type MessageQuestion, type QuestionContext } from '../jev/messageQuestions';
 import type { RuleQuestion } from '../jev/questions';
 import {
@@ -21,6 +22,8 @@ import {
 import { hasHistory, type RuleEngine } from './engine';
 import { questionSignature } from './ruleStore';
 import { RuleCatchUp } from './catchUp';
+import { textMessage } from '../queries/messageText';
+import { CATCH_UP_TURN_ROWS } from './catchUpRead';
 import { errorMessage } from '@shared/errors';
 
 /** How a message came to a check, and what is still open about it. */
@@ -240,26 +243,53 @@ export class RuleMatcher {
     this.engine.kinds.settle({ eventId: req.eventId, m, answers });
   }
 
-  /** Re-asks enabled subjects over past messages and processes answers as missed-message results. */
+  /** Re-asks enabled subjects over past messages, in bounded turns, and processes answers as missed-message results. */
   async rejudge(messages: TextMessage[], subjects: Set<string>): Promise<JevRerunResult> {
-    const due: { m: TextMessage; req: Request }[] = [];
-    for (const m of messages) {
-      const eventId = this.engine.nextEventId();
-      const req = this.request(
-        eventId,
-        m,
-        this.evaluate(m, PAST, () => undefined),
-        PAST,
-        null,
-      );
-      const asked = req && limited(req, (subject) => subjects.has(subject));
-      if (asked) due.push({ m, req: asked });
-      else this.engine.kinds.settle({ eventId, m, answers: null });
+    const runs: Promise<BatchResult>[] = [];
+    const send = (due: { m: TextMessage; req: Request }[]): void => {
+      const run = this.judgeAll(due, runs.at(-1));
+      run.catch(() => undefined); // Handled now: it may fail turns before the caller gets it from Promise.all.
+      runs.push(run);
+    };
+    /** Messages to ask Jev about, kept across turns so each request is full. */
+    let due: { m: TextMessage; req: Request }[] = [];
+    let asked = 0;
+    for (let at = 0; at < messages.length; at += CATCH_UP_TURN_ROWS) {
+      if (at > 0) await yieldTurn();
+      if (this.ended || !this.db.open) break;
+      for (const { id } of messages.slice(at, at + CATCH_UP_TURN_ROWS)) {
+        const m = textMessage(this.db, id); // read in its own turn: it may have been edited since the run began
+        const req = m && this.rerunRequest(m, subjects);
+        if (!req) continue;
+        this.asking(m, req);
+        if (!Object.keys(req.questions).length) {
+          send([{ m, req }]); // settled by its text: costs no request, so it doesn't count as asked
+          continue;
+        }
+        asked++;
+        due.push({ m, req });
+        if (due.length < MESSAGES_PER_REQUEST) continue;
+        send(due);
+        due = [];
+      }
     }
-    const r = await this.judgeAll(due);
-    // Settled-only messages cost no request, so they don't count as asked.
-    const asked = due.filter(({ req }) => Object.keys(req.questions).length).length;
-    return { asked, failed: r.failed.size, costUsd: sumCosts(r.costs.filter((c): c is number => c !== null)) };
+    if (!this.ended && this.db.open) send(due);
+    const done = await Promise.all(runs);
+    return {
+      asked,
+      failed: done.reduce((n, r) => n + r.failed.size, 0),
+      costUsd: sumCosts(done.flatMap((r) => r.costs).filter((c): c is number => c !== null)),
+    };
+  }
+
+  /** `m`'s request for `subjects` only; null, and settled, when none of them applies to it. */
+  private rerunRequest(m: TextMessage, subjects: Set<string>): Request | null {
+    const eventId = this.engine.nextEventId();
+    // Its text may have gone since the run picked it.
+    const all = m.content || m.linked ? this.request(eventId, m, this.evaluate(m, PAST, () => undefined), PAST, null) : null;
+    const req = all && limited(all, (subject) => subjects.has(subject));
+    if (!req) this.engine.kinds.settle({ eventId, m, answers: null });
+    return req;
   }
 
   /** Coalesces catch-up until synchronous plugin activation and settings callbacks finish. */
@@ -284,23 +314,33 @@ export class RuleMatcher {
         }
       });
       const req = m.content || m.linked ? this.request(eventId, m, ask, ctx, judged) : null;
-      if (req) due.push({ m, req });
-      else this.engine.kinds.settle({ eventId, m, answers: null });
+      if (req) {
+        this.asking(m, req);
+        due.push({ m, req });
+      } else this.engine.kinds.settle({ eventId, m, answers: null });
     }
     void this.judgeAll(due).catch((error: unknown) => {
       if (!this.ended && this.db.open) console.warn('[rules] catch-up judgment failed:', errorMessage(error));
     });
   }
 
-  /** Batches past-message judgments and processes results as missed messages. All feature questions share the first request’s provider route. */
-  private async judgeAll(due: { m: TextMessage; req: Request }[]): Promise<BatchResult> {
+  /** Batches past-message judgments and processes results as missed messages, a turn after the group `before` it: a limited rule takes messages in order. All feature questions share the first request’s provider route. */
+  private async judgeAll(due: { m: TextMessage; req: Request }[], before?: Promise<unknown>): Promise<BatchResult> {
     const jev = due[0]?.req.jev;
     if (!jev) return { answers: new Map(), failed: new Set(), costs: [] };
-    for (const { m, req } of due) this.asking(m, req);
-    const r = await this.judge.judgeMany(
-      jev,
-      due.map(({ m, req }) => ({ m, questions: req.questions, certain: req.certain, fresh: req.fresh, onDone: () => this.answered(m, req) })),
-    ).finally(() => { for (const { m, req } of due) this.answered(m, req); });
+    let r: BatchResult;
+    try {
+      r = await this.judge.judgeMany(
+        jev,
+        due.map(({ m, req }) => ({ m, questions: req.questions, certain: req.certain, fresh: req.fresh, onDone: () => this.answered(m, req) })),
+      );
+      if (before) {
+        await before.catch(() => undefined);
+        await yieldTurn();
+      }
+    } finally {
+      for (const { m, req } of due) this.answered(m, req);
+    }
     if (this.ended || !this.db.open) return r;
     for (const { m, req } of due) {
       const a = r.answers.get(m.id);
