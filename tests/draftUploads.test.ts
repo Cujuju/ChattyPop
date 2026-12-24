@@ -237,6 +237,17 @@ it('sends no piece of a file removed while that piece was read', async () => {
   expect(env.finishUpload).not.toHaveBeenCalled();
 });
 
+it('does not read on in a removed file, so one gone from disk leaves the rest of the batch going', async () => {
+  const gone = new File([new Uint8Array(2 * UPLOAD_CHUNK_BYTES)], 'gone.zip');
+  const slice = gone.slice.bind(gone);
+  vi.spyOn(gone, 'slice').mockImplementation((start, end) => (start ? { arrayBuffer: () => Promise.reject(new Error('NotReadableError')) } as unknown as Blob : slice(start, end)));
+  const files: SavedDraftFile[] = [gone, new File(['kept'], 'kept.txt')].map((file) => ({ file, description: '', spoiler: false }));
+  let wanted = true;
+  env.uploadChunk.mockImplementationOnce(async () => { wanted = false; });
+  await box.uploadFiles('any', 'owner', files, () => undefined, (i) => i !== 0 || wanted);
+  expect(env.finishUpload.mock.calls).toEqual([['t2']]);
+});
+
 it('counts progress without a file no longer wanted', async () => {
   const files: SavedDraftFile[] = ['dropped', 'kept'].map((name) => ({ file: new File([name], name), description: '', spoiler: false }));
   const progress = vi.fn();
