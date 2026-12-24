@@ -240,6 +240,39 @@ describe('timed rules', () => {
     ]);
   });
 
+  it('waits for its first due time when a message rule becomes timed, as a new rule does', async () => {
+    let now = at(12, 0, 1);
+    const h = ruleHarness(() => now);
+    const id = h.rules.create(ruleInput([command()], { match: { text: { pattern: 'x', spec: null } } }));
+    const schedule = new RuleSchedule(h.db, h.engine, h.actions, at(0), () => undefined, () => now);
+    now = at(15);
+    h.rules.update(id, ruleInput([command()], { trigger: { kind: 'daily', at: '09:00', days: [0, 1, 2, 3, 4, 5, 6] } }));
+    await schedule.tick();
+    expect(h.ranges.commands).toEqual([]);
+    now = at(9, 1, 26);
+    await schedule.tick();
+    expect(h.ranges.commands.map((c) => c.range)).toMatchObject([{ sinceTs: at(15), untilTs: now }]);
+  });
+
+  const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+  const SATURDAY = 6;
+  it.each<[string, TimedTrigger, TimedTrigger, number]>([
+    ['another kind of schedule: daily to every hour', { kind: 'daily', at: '09:00', days: [SATURDAY] }, { kind: 'every', hours: 1 }, 0],
+    ['another kind of schedule: daily to app start', { kind: 'daily', at: '20:00', days: EVERY_DAY }, { kind: 'appStart', awayHours: 1 }, 0],
+    ['another kind of schedule: app start to daily', { kind: 'appStart', awayHours: 168 }, { kind: 'daily', at: '08:00', days: EVERY_DAY }, 0],
+    ['another time of the same kind, which keeps the stretch it owes', { kind: 'daily', at: '20:00', days: EVERY_DAY }, { kind: 'daily', at: '08:00', days: EVERY_DAY }, 1],
+  ])('given %s', async (_what, from, to, runs) => {
+    let now = at(9, 0, 21);
+    const h = ruleHarness(() => now);
+    const id = h.rules.create(ruleInput([command()], { trigger: from }));
+    now = at(8, 30, 22);
+    // This session began after a night away.
+    const schedule = new RuleSchedule(h.db, h.engine, h.actions, at(10, 0, 21), () => undefined, () => now);
+    h.rules.update(id, ruleInput([command()], { trigger: to }));
+    await schedule.tick();
+    expect(h.ranges.commands).toHaveLength(runs);
+  });
+
   it("aren't held to the message runs' floor: an hourly rule runs each hour though its last run took a while", async () => {
     // The retention floor exceeds the second hourly run’s time.
     const list = BUNDLED_PLUGINS as PluginDescriptor[];
