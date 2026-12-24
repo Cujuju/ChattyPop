@@ -158,4 +158,12 @@ describe('archive views', () => {
     expect(all.all('hello')).toEqual(host.all('hello'));
     expect(db.prepare('SELECT seq FROM archive_search WHERE query MATCH ? ORDER BY seq').pluck().all('hello')).toEqual(ids('SELECT seq FROM archive_messages ORDER BY seq'));
   });
+
+  it('starts a plugin search at the text index and tests visibility per match', () => {
+    for (const mode of [false, true]) {
+      setSetting(db, 'privacyMode', mode);
+      const plan = (db.prepare('EXPLAIN QUERY PLAN SELECT seq FROM archive_search WHERE query MATCH ?').all('hello') as { detail: string }[]).map((p) => p.detail);
+      expect(plan.filter((detail) => /\bm\b/.test(detail))).toEqual([expect.stringMatching(/^SEARCH m .*USING INTEGER PRIMARY KEY/)]);
+    }
+  });
 });
