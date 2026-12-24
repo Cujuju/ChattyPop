@@ -41,14 +41,18 @@ export function tailnetName(statusJson: string): string | null {
   }
 }
 
-/** Where `tailscale serve status --json` says HTTPS port `httpsPort` proxies its root to (any of this PC's names). */
-export function rootProxies(serveStatusJson: string, httpsPort: number): string[] {
+/** A root that serves neither a proxy nor a folder, such as fixed text. */
+const OTHER_CONTENT = 'other content';
+
+/** What `tailscale serve status --json` says HTTPS port `httpsPort` serves at its root, on `name` or by default any name this PC has had: a proxy's target, a folder's path or OTHER_CONTENT. */
+export function rootTargets(serveStatusJson: string, httpsPort: number, name?: string): string[] {
   // Printed empty when nothing is served.
   if (!serveStatusJson.trim()) return [];
-  const s = JSON.parse(serveStatusJson) as { Web?: Record<string, { Handlers?: Record<string, { Proxy?: string }> }> };
+  const s = JSON.parse(serveStatusJson) as { Web?: Record<string, { Handlers?: Record<string, { Proxy?: string; Path?: string }> }> };
   return Object.entries(s.Web ?? {}).flatMap(([hostPort, web]) => {
-    const proxy = web.Handlers?.[ROOT_PATH]?.Proxy;
-    return hostPort.endsWith(`:${httpsPort}`) && proxy ? [proxy] : [];
+    const root = web.Handlers?.[ROOT_PATH];
+    const asked = name === undefined ? hostPort.endsWith(`:${httpsPort}`) : hostPort === `${name}:${httpsPort}`;
+    return asked && root ? [root.Proxy || root.Path || OTHER_CONTENT] : [];
   });
 }
 
@@ -107,7 +111,7 @@ const isPublication = (v: unknown): v is Publication => {
   return typeof p?.pluginId === 'string' && Number.isInteger(p.httpsPort) && typeof p.target === 'string';
 };
 
-/** Records Serve configuration before setting it. Removes only ports still targeting the recorded service, preserving owner edits. Serializes calls. */
+/** Records Serve configuration before setting it, never over a root this profile didn't set. Removes only ports still targeting the recorded service, preserving owner edits. Serializes calls. */
 export class TailnetServe {
   private chain: Promise<unknown> = Promise.resolve();
 
@@ -119,18 +123,29 @@ export class TailnetServe {
     private readonly unrecorded: readonly Publication[] = [],
   ) {}
 
-  /** Proxies `httpsPort` on this PC's tailnet name to loopback `localPort`; resolves with the HTTPS URL. */
+  /** Proxies `httpsPort` on this PC's tailnet name to loopback `localPort`; resolves with the HTTPS URL. Rejects while something else serves the port's root. */
   publish(pluginId: string, httpsPort: number, localPort: number): Promise<string> {
     return this.serial(async () => {
       const name = tailnetName(await this.cli(['status', '--json']).catch(() => ''));
       if (!name) throw new TailnetError('Tailscale isn’t connected on this computer.');
       const target = `http://127.0.0.1:${localPort}`;
+      await this.refuseTaken(name, httpsPort, target);
       // Recorded first: a command that times out may still take effect.
       this.save([...this.read().filter((p) => !(p.pluginId === pluginId && p.httpsPort === httpsPort)), { pluginId, httpsPort, target }]);
       // --bg keeps the config in Tailscale (it survives restarts); --yes skips its prompts.
       await this.cli(['serve', '--bg', '--yes', `--https=${httpsPort}`, `--set-path=${ROOT_PATH}`, target]);
       return `https://${name}:${httpsPort}/`;
     });
+  }
+
+  /** Throws while the port's root on `name` serves what this profile neither recorded nor is about to set: publishing would replace it. */
+  private async refuseTaken(name: string, httpsPort: number, target: string): Promise<void> {
+    const own = new Set([target, ...this.read().filter((p) => p.httpsPort === httpsPort).map((p) => p.target)]);
+    const other = rootTargets(await this.cli(['serve', 'status', '--json']), httpsPort, name).find((served) => !own.has(served));
+    if (other === undefined) return;
+    throw new TailnetError(
+      `Tailscale already serves ${other} on HTTPS port ${httpsPort}. To free the port, run "tailscale serve --https=${httpsPort} --set-path=${ROOT_PATH} off", then try again.`,
+    );
   }
 
   /** Removes the plugin's Serve config on `httpsPort`, if it set one. */
@@ -151,7 +166,7 @@ export class TailnetServe {
 
   /** Turns the port off only while it still proxies to the recorded target; then forgets the record. */
   private async remove(p: Publication): Promise<void> {
-    const served = rootProxies(await this.cli(['serve', 'status', '--json']), p.httpsPort);
+    const served = rootTargets(await this.cli(['serve', 'status', '--json']), p.httpsPort);
     if (served.includes(p.target)) await this.cli(['serve', `--https=${p.httpsPort}`, `--set-path=${ROOT_PATH}`, 'off']);
     else if (served.length) this.diag('tailnet-config-replaced', { pluginId: p.pluginId, httpsPort: p.httpsPort });
     this.save(this.read().filter((r) => !(r.pluginId === p.pluginId && r.httpsPort === p.httpsPort)));
