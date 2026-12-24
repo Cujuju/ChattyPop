@@ -160,12 +160,11 @@ export function checkOwnerMessage(v: unknown): OwnerMessage {
   return { channelId, text: m.text, replyTo, files: m.files, uploads, stickerId, gif: g ? { id: g.id, query: g.query } : null, ...(poll ? { poll } : {}), nonce, ...(w === undefined ? {} : { postWithinMs: w }), ...(a === undefined ? {} : { answerWithinMs: a }) };
 }
 
-/** Posts what the owner wrote in the Archive composer: uploads its small files, then the message with those and its finished uploads. */
-export async function sendOwnerMessage(api: DiscordWriter, v: unknown, held?: Uploads): Promise<PostedOwnerMessage> {
+/** Posts what the owner wrote in the Archive composer: uploads its small files, then the message with those and its finished uploads. Its time limits count from `receivedAt`, on this clock: the sender's own may differ. */
+export async function sendOwnerMessage(api: DiscordWriter, v: unknown, held?: Uploads, receivedAt = Date.now()): Promise<PostedOwnerMessage> {
   const m = checkOwnerMessage(v);
-  // On this clock from now: the sender's own clock may differ.
-  const deadline = m.postWithinMs === undefined ? null : Date.now() + m.postWithinMs;
-  const answerBy = m.answerWithinMs === undefined ? {} : { answerBy: Date.now() + m.answerWithinMs - ANSWER_MARGIN_MS };
+  const deadline = m.postWithinMs === undefined ? null : receivedAt + m.postWithinMs;
+  const answerBy = m.answerWithinMs === undefined ? {} : { answerBy: receivedAt + m.answerWithinMs - ANSWER_MARGIN_MS };
   const guard = (): void => {
     if (deadline !== null && Date.now() >= deadline) throw new Error(POST_WINDOW_PASSED);
   };

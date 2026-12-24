@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MAIN_INVOKE } from '@shared/contract';
 import { PHONE_DISCORD_METHODS } from '@shared/phone';
 import type { PluginInfo } from '@shared/plugins';
+import { MS_PER_S } from '@shared/units';
 import { POSTING_CALLS, PostingLocked, isPostingCall, isPostingLocked, keepPostingLocked } from '@shared/posting';
 import type { DiscordClient, RequestOptions } from '../src/main/discord/client';
 import { gatewayOwner } from './helpers';
@@ -29,6 +30,7 @@ const { ReadStates } = await import('../src/main/discord/readStates');
 
 const CHANNEL = '100000000000000001';
 const MESSAGE = '200000000000000002';
+const ACCOUNT = '900000000000000001';
 const ref = { channelId: CHANNEL, messageId: MESSAGE };
 const REACTION = `channels/${CHANNEL}/messages/${MESSAGE}/reactions/%F0%9F%91%8D/@me`;
 const ACK = `channels/${CHANNEL}/messages/${MESSAGE}/ack`;
@@ -53,32 +55,33 @@ function owner(queued: () => void = () => undefined): DiscordClient & { sent: st
   return { sent, get: async <T>() => [] as T, post: record('post') as never, postOnce: record('postOnce') as never, put: record('put'), putJson: record('putJson') as never, patch: record('patch') as never, delete: record('delete'), upload: record('upload') as never };
 }
 
-/** The real registrations over fakes; `state.list` is core's plugin list as the gate reads it, changeable mid-test. */
+/** The real registrations over fakes; `state.list` is core's plugin list as the gate reads it (once `state.read` settles), changeable mid-test. */
 function setup(queued?: (state: { list: PluginInfo[] }) => void) {
   env.handlers.clear();
-  const state = { list: LOCKED };
+  const state: { list: PluginInfo[]; read?: Promise<void> } = { list: LOCKED };
   const api = owner(() => queued?.(state));
   const core = { on: () => undefined, call: vi.fn(async (_method: string, ...args: unknown[]) => args[0]) };
   const tap = new EventEmitter();
+  const { owner: session, dispatch } = gatewayOwner();
   const calls = registerDiscordHandlers({
     win: {} as never,
     core: core as never,
     sync: {} as never,
     owner: api,
     capture: { onInvalidated: () => () => undefined, onCaptured: () => () => undefined } as never,
-    session: gatewayOwner().owner,
+    session,
     emit: () => undefined,
     discordSession: {} as never,
     discord: { tap, webContents: { debugger: {} }, shownChannel: null } as never,
     emojiIndex: {} as never,
     readStates: { settingsChanged: () => undefined },
-    posting: postingGate(async () => state.list),
+    posting: postingGate(async () => { await state.read; return state.list; }),
     chatSettings: { write: async () => undefined },
     directory: { guildList: () => [], channelsOf: () => [], guildOf: () => null },
   });
   const hub = new PhoneHub({ core: core as never, discord: () => calls, main: async () => undefined, media: async () => new Response(), active: () => true });
   const invoke = (name: keyof typeof MAIN_INVOKE.discord, ...args: unknown[]) => env.handlers.get(MAIN_INVOKE.discord[name])!({}, ...args);
-  return { state, api, core, invoke, tap, phone: hub.gateway };
+  return { state, api, core, invoke, tap, dispatch, phone: hub.gateway };
 }
 
 describe('the host posting calls', () => {
@@ -131,6 +134,25 @@ describe('the host posting calls', () => {
     state.list = UNLOCKED;
     await expect(invoke('edit', { ...ref, text: 'fixed' })).rejects.toBeInstanceOf(PostingLocked);
     expect(api.sent).toEqual([]);
+  });
+
+  it('counts a send’s time to answer from its arrival, its wait for the lock included', async () => {
+    vi.useFakeTimers();
+    try {
+      const { state, api, invoke, dispatch } = setup();
+      dispatch('READY', { user: { id: ACCOUNT } });
+      state.list = UNLOCKED;
+      state.read = new Promise((resolve) => setTimeout(resolve, 10 * MS_PER_S));
+      const post = vi.spyOn(api, 'post');
+      const answerWithinMs = 30 * MS_PER_S;
+      const by = Date.now() + answerWithinMs;
+      const sent = invoke('send', { channelId: CHANNEL, text: 'hi', replyTo: null, files: [], stickerId: null, gif: null, nonce: MESSAGE, accountId: ACCOUNT, answerWithinMs });
+      await vi.advanceTimersByTimeAsync(10 * MS_PER_S);
+      await sent;
+      expect(post.mock.calls[0]![2]!.answerBy).toBeLessThanOrEqual(by);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('caches the unlocked check when given an invalidator and re-reads immediately after invalidation', async () => {
