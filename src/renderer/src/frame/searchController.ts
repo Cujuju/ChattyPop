@@ -1,10 +1,10 @@
 // One archive search's builder state, shared by its field and its list: the phone's dropdown or the Search panel.
-import { createEffect, createMemo, createResource, on } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, on } from 'solid-js';
 import type { SearchHit } from '@shared/contract';
 import { searchTokens } from '@/plugins/slots';
 import { parseSearchQuery } from '@shared/searchQuery';
 import { openArchive } from '@/state/archive';
-import { choicesRevision, querySearch, savedSearches, searchFocusPending, searchFocusTaken, searchHits, searchOpen, searchText, setSearchOpen } from '@/state/search';
+import { choicesRevision, querySearch, savedSearches, searchFocusPending, searchFocusTaken, searchHits, searchOpen, searchPending, searchText, setSearchOpen } from '@/state/search';
 import { showSearch } from '@/state/searchPanel';
 import { createListNav } from '@/ui/listNav';
 import { namedChoiceSources, rememberChoice, chipChoice } from './searchChoices';
@@ -109,15 +109,25 @@ export function createSearchController(surface: SearchSurface) {
     if (mode() === 'value') return choices().length;
     return searchHits().length;
   };
+  /** The query Enter was pressed for before its search settled. */
+  const [enteredQuery, setEnteredQuery] = createSignal<string | null>(null);
   const { active, setActive, onKey } = createListNav(rowCount, {
     onEnter: (i) => {
-      if (mode() === 'results') open(searchHits()[i]);
+      if (mode() === 'results' && searchPending()) setEnteredQuery(searchText());
+      else if (mode() === 'results') open(searchHits()[i]);
       else if (mode() === 'value') pick(choices()[i]);
       else if (i < filters().length) edit(withFilter(searchText(), filters()[i]!.key));
       else if (savedSearches()[i - filters().length]) openSaved(savedSearches()[i - filters().length]!);
     },
     onEscape: () => (surface === 'panel' ? input?.blur() : close()),
     activeEl: () => document.getElementById(`search-row-${active()}`),
+  });
+  // An early Enter opens its row once the search settles, unless the query changed or the field lost focus.
+  createEffect(() => {
+    const entered = enteredQuery();
+    if (entered === null || (entered === searchText() && searchPending())) return;
+    setEnteredQuery(null);
+    if (entered === searchText() && document.activeElement === input) open(searchHits()[active()]);
   });
   // A new chip may overflow the field: keep the draft in view.
   createEffect(on(chips, () => query && (query.scrollLeft = query.scrollWidth), { defer: true }));
