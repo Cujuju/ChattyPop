@@ -14,6 +14,8 @@ import { BATCH_STATE, batchKey } from './messageBatch';
 
 /** Judges messages from the last day onward. Older backfill is read history; edited topics retain yesterday’s matches. */
 export const MEANING_LOOKBACK_MS = MS_PER_DAY;
+/** Older than MEANING_LOOKBACK_MS: nothing new is asked about it unless the owner does. */
+export const pastLookback = (m: TextMessage): boolean => m.ts < Date.now() - MEANING_LOOKBACK_MS;
 /** Preceding messages sent as context, so a short reply ("same", "it's out") can be understood without diluting the state. */
 const CONTEXT_BEFORE = 2;
 /** jev_judgments.model of an answer the message's text settled on its own (MessageQuestion.certain), not Jev's. */
@@ -25,7 +27,7 @@ const LINKED_MARK = 'linked post:';
 const UNASKED = { answers: {}, costUsd: null } as const;
 
 /** Caps batch size at 25. October 2026 measurements matched single-message label jitter at half cost; batches one message may have failed retry individually. */
-const MESSAGES_PER_REQUEST = 25;
+export const MESSAGES_PER_REQUEST = 25;
 /** Jev's answers for one message, keyed by subject; a missing subject means no usable answer. */
 export type Answers = Record<string, Answer>;
 /** Checks question freshness when answers arrive. Edited, replaced or disposed questions produce no stored or returned answers. */
@@ -45,6 +47,8 @@ export interface BatchItem {
   certain: Answers;
   /** Default: always fresh. */
   fresh?: Fresh;
+  /** Told as soon as this message's own request is done, answered or failed: others in the batch may take much longer. */
+  onDone?: () => void;
 }
 
 /** A batched judgment's outcome: answers by message id, the messages whose request failed, and each request's cost. */
@@ -60,7 +64,7 @@ export class MessageJudge {
 
   /** Fire-and-forget judgment with text-certain answers. Returns false if nothing settles; otherwise invokes exactly one fresh-answer or failure callback. */
   judge(jev: DecisionProvider, m: TextMessage, questions: Record<string, Question>, onAnswers: (a: Answers) => void, onFailed: () => void, certain: Answers = {}, fresh: Fresh = ALWAYS_FRESH): boolean {
-    if ((!m.content && !m.linked) || m.ts < Date.now() - MEANING_LOOKBACK_MS) return false;
+    if (!m.content && !m.linked) return false;
     // Every message-level Jev call passes here: a local-AI-only channel's text never goes to Jev (OpenRouter).
     const asked = isLocalOnly(this.db, m.channelId) ? {} : questions;
     if (!Object.keys(asked).length && !Object.keys(certain).length) return false;
@@ -119,10 +123,18 @@ export class MessageJudge {
     type Batch = { members: { item: BatchItem; keys: Record<string, string> }[]; questions: Record<string, Question>; chars: number };
     const batches: Batch[] = [];
     const alone: BatchItem[] = [];
+    const answered = (item: BatchItem, answers: Answers): void => {
+      result.answers.set(item.m.id, answers);
+      item.onDone?.();
+    };
+    const failed = (item: BatchItem): void => {
+      result.failed.add(item.m.id);
+      item.onDone?.();
+    };
     for (const item of items) {
       const asked = isLocalOnly(this.db, item.m.channelId) ? {} : item.questions;
       if (!Object.keys(asked).length) {
-        result.answers.set(item.m.id, this.keep(jev, item.m, {}, {}, item.certain, item.fresh ?? ALWAYS_FRESH));
+        answered(item, this.keep(jev, item.m, {}, {}, item.certain, item.fresh ?? ALWAYS_FRESH));
         continue;
       }
       const state = this.stateFor(item.m);
@@ -145,10 +157,10 @@ export class MessageJudge {
       try {
         const r = await this.ask(jev, item.m, item.questions, item.certain, item.fresh ?? ALWAYS_FRESH);
         result.costs.push(r.costUsd);
-        result.answers.set(item.m.id, r.answers);
+        answered(item, r.answers);
       } catch (err: unknown) {
         console.warn('[jev] message judgment failed:', errorMessage(err));
-        result.failed.add(item.m.id);
+        failed(item);
       }
     };
     await Promise.all([
@@ -162,7 +174,7 @@ export class MessageJudge {
           result.costs.push(r.costUsd);
           for (const { item, keys } of b.members) {
             const answers = Object.fromEntries(Object.entries(keys).flatMap(([k, s]) => (r.answers[k] ? [[s, r.answers[k] as Answer]] : [])));
-            result.answers.set(item.m.id, this.keep(jev, item.m, item.questions, answers, item.certain, item.fresh ?? ALWAYS_FRESH));
+            answered(item, this.keep(jev, item.m, item.questions, answers, item.certain, item.fresh ?? ALWAYS_FRESH));
           }
         } catch (err: unknown) {
           console.warn('[jev] batched judgment failed:', errorMessage(err));
@@ -176,7 +188,7 @@ export class MessageJudge {
             await one(first);
             if (result.answers.has(first.m.id)) return void (await Promise.all(items.map(one)));
           }
-          for (const item of items) result.failed.add(item.m.id);
+          items.forEach(failed);
         }
       }),
     ]);
