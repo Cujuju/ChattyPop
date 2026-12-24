@@ -9,7 +9,7 @@ import { CONTENT_SQL, rawJsonSql } from './messageContent';
 import { mentionsFrom } from './messageExtras';
 import { displayNameSql } from './names';
 import { visibleMessageSql } from './privacy';
-import { ftsTerm, searchIndexUnion } from './searchIndexes';
+import { SEARCH_INDEXES, ftsTerm, searchIndexUnion } from './searchIndexes';
 import { SETS, denseTerms, measuredTerms, mentionDensitySql, mentionsSql, namedLikeSql, type MentionReads } from './searchMentions';
 
 /**
@@ -166,16 +166,21 @@ export function searchStatement(text: string, limit: number, sort: SearchSort, s
   if (!q) {
     return { sql: `${select}, m.content AS snippet FROM messages m ${joins} WHERE 1${filters} ORDER BY m.ts ${TIME_ORDER[sort]} LIMIT ?`, params: [...f.params, limit], hits: toHits };
   }
-  const hits = (fts: string): string => `${select}, highlight(${fts}, 0, '${SEARCH_MATCH_START}', '${SEARCH_MATCH_END}') AS snippet, bm25(${fts}) AS score`;
-  // Deduplicates content, derived-text and link-text hits by best match. Applies requested ordering before limiting results.
-  const union = searchIndexUnion(q, hits, joins, filters, f.params, {
+  // A common word matches much of the archive: rank bare ids first, then read names, mentions and highlights for the shown few.
+  const union = searchIndexUnion(q, (fts, hit) => `SELECT m.id, m.ts, '${fts}' AS source, ${hit} AS hit, bm25(${fts}) AS score`, joins, filters, f.params, {
     sql: `EXISTS (SELECT 1 FROM messages m ${joins} WHERE m.id = s.id${filters})`, params: f.params,
   });
+  const order = (alias: string): string => (sort === 'relevance' ? `${alias}score` : `${alias}ts ${TIME_ORDER[sort]}`);
+  // One pass per index marks every shown hit: a match run per row would expand the last word's prefix again each time.
+  const marked = SEARCH_INDEXES.map((fts) => `SELECT '${fts}' AS source, rowid AS hit, highlight(${fts}, 0, '${SEARCH_MATCH_START}', '${SEARCH_MATCH_END}') AS snippet
+            FROM ${fts} WHERE ${fts} MATCH ? AND +rowid IN (SELECT hit FROM shown WHERE source = '${fts}')`);
+  // A message found in several indexes shows its best match (the bare columns beside MIN).
   return {
-    sql: `SELECT messageId, channelId, channelName, authorId, authorName, authorAvatar, ts, mentionsJson, prunedAt, snippet, MIN(score) AS score FROM (
-            ${union.sql}
-          ) GROUP BY messageId ORDER BY ${sort === 'relevance' ? 'score' : `ts ${TIME_ORDER[sort]}`} LIMIT ?`,
-    params: [...union.params, limit],
+    sql: `WITH shown AS MATERIALIZED (SELECT id, ts, source, hit, MIN(score) AS score FROM (${union.sql}) GROUP BY id ORDER BY ${order('')} LIMIT ?),
+          marked AS MATERIALIZED (${marked.join(' UNION ALL ')})
+          ${select}, (SELECT k.snippet FROM marked k WHERE k.source = shown.source AND k.hit = shown.hit) AS snippet, shown.score
+          FROM shown CROSS JOIN messages m ON m.id = shown.id ${joins} ORDER BY ${order('shown.')}`,
+    params: [...union.params, limit, ...marked.map(() => q)],
     hits: toHits,
   };
 }

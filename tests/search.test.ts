@@ -6,7 +6,8 @@ import type { Archive } from '../src/core/archive';
 import type { Db } from '../src/core/db';
 import { storeLinkText } from '../src/core/derivedText';
 import { refreshLinkSearch } from '../src/core/linkSearch';
-import { parseSearch, searchMessages } from '../src/core/queries/search';
+import { parseSearch, searchMessages, searchStatement } from '../src/core/queries/search';
+import { SEARCH_INDEXES } from '../src/core/queries/searchIndexes';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 import { ARRIVAL } from '../src/core/arrival';
 
@@ -163,6 +164,34 @@ describe('search operators against the archive', () => {
     const [long] = hits('jasper');
     expect(long).toContain(`${link} jasper`);
     expect(long!.startsWith('…') && long!.endsWith('…')).toBe(true);
+  });
+
+  it('reads names, mentions and highlights only for the rows it shows', () => {
+    for (const sort of ['newest', 'oldest', 'relevance'] as const) {
+      const s = searchStatement('alpha', 2, sort, null, [])!;
+      const plan = db.prepare(`EXPLAIN QUERY PLAN ${s.sql}`).all(...s.params) as { id: number; parent: number; detail: string }[];
+      const under = (id: number): string[] => plan.filter((p) => p.parent === id).flatMap((p) => [p.detail, ...under(p.id)]);
+      const ranking = under(plan.find((p) => p.detail === 'MATERIALIZE shown')!.id);
+      expect(ranking.some((detail) => detail.includes('f VIRTUAL TABLE'))).toBe(true);
+      expect(ranking.filter((detail) => /\bmem\b/.test(detail)), sort).toEqual([]);
+      // Highlights run each index's match once, not once per shown row.
+      const marking = under(plan.find((p) => p.detail === 'MATERIALIZE marked')!.id).filter((detail) => detail.includes('VIRTUAL TABLE'));
+      expect(marking, sort).toHaveLength(SEARCH_INDEXES.length);
+      expect(marking.filter((detail) => !detail.endsWith('INDEX 0:M1')), 'a match alone, no row looked up in it').toEqual([]);
+    }
+  });
+
+  it('shows a message found in two indexes once, highlighted', () => {
+    const url = 'https://example.com/zircon';
+    archive.ingestMessages([
+      rawMessage('c1', sept(4), `${'filler '.repeat(20)}zircon ${url}`, { embeds: [{ url, title: 'zircon zircon' }] }),
+      rawMessage('c1', sept(5), 'zircon alone'),
+    ], ARRIVAL.gateway);
+    for (const sort of ['newest', 'oldest', 'relevance'] as const) {
+      const found = searchMessages(db, 'zircon', 50, sort).map((h) => h.snippet.replaceAll(SEARCH_MATCH_START, '[').replaceAll(SEARCH_MATCH_END, ']'));
+      expect(found, sort).toHaveLength(2);
+      expect(found).toEqual(expect.arrayContaining(['[zircon] alone', expect.stringContaining('[zircon] https://example.com/[zircon]')]));
+    }
   });
 
   it('negates an operator even when the author has no display name', () => {
