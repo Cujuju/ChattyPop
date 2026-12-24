@@ -112,7 +112,7 @@ export class RuleMatcher {
     const settle = () => { this.answered(m, req); this.engine.kinds.settle({ eventId, m, answers: null }); };
     const asked =
       req !== null &&
-      this.judge.judge(req.jev, m, req.questions, (a) => { this.answered(m, req); this.apply(m, a, req, liveAt); }, settle, req.certain, req.fresh);
+      this.judge.judge(liveAt === null ? req.jev : interactive(req.jev), m, req.questions, (a) => { this.answered(m, req); this.apply(m, a, req, liveAt); }, settle, req.certain, req.fresh);
     if (!asked) settle();
   }
 

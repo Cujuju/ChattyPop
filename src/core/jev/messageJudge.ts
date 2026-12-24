@@ -26,7 +26,7 @@ const LINKED_MARK = 'linked post:';
 /** No Jev request was sent: no questions, or the read policy refused it. */
 const UNASKED = { answers: {}, costUsd: null } as const;
 
-/** Caps batch size at 25. October 2026 measurements matched single-message label jitter at half cost; failed batches retry individually. */
+/** Caps batch size at 25. October 2026 measurements matched single-message label jitter at half cost; batches one message may have failed retry individually. */
 export const MESSAGES_PER_REQUEST = 25;
 /** Jev's answers for one message, keyed by subject; a missing subject means no usable answer. */
 export type Answers = Record<string, Answer>;
@@ -188,7 +188,7 @@ export class MessageJudge {
             await one(first);
             if (result.answers.has(first.m.id)) return void (await Promise.all(items.map(one)));
           }
-          for (const item of items) result.failed.add(item.m.id);
+          items.forEach(failed);
         }
       }),
     ]);
