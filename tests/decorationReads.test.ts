@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CORE_SYNC_READ_ROWS_MAX } from '../src/core/plugins/syncReadBudget';
 import { pluginDb } from '../src/core/plugins/pluginDb';
 import { pluginCalls } from '../src/core/plugins/callContext';
 import { decorationReads } from '../src/core/plugins/decorationReads';
-import { CORE_SYNC_READ_ROWS_MAX } from '../src/core/plugins/syncReadBudget';
 import { tempDb } from './helpers';
 
 /** A restored archive window can exceed a single decoration batch, with several notes per message. */
