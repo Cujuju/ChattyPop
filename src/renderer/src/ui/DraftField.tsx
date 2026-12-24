@@ -70,8 +70,10 @@ export function EmojiTextField(props: FieldProps & TextSource) {
   let beforeEdit: FieldSelection = caret;
   let history = new DraftFieldHistory(props.text());
   let currentKey = props.textKey;
+  /** The text's length before the composition under way: its first letter replaces the selection, and the rest must still fit. */
+  let composedFrom: number | null = null;
   /** The longest text an edit may leave: text already past the field's limit (sent with Nitro's) can shrink, never grow. */
-  const limit = (): number => Math.max(props.maxLength ?? DISCORD_TEXT_MAX, props.text().length);
+  const limit = (): number => Math.max(props.maxLength ?? DISCORD_TEXT_MAX, composedFrom ?? props.text().length);
   /** Characters that can replace `start`..`end`. */
   const roomFor = (start: number, end: number): number => limit() - (handle.value.length - (end - start));
   const remember = (): void => {
@@ -209,8 +211,8 @@ export function EmojiTextField(props: FieldProps & TextSource) {
       if (!event.isComposing) beforeEdit = { ...caret };
       publish(event.inputType === 'insertText', event.isComposing, editsWord(event.inputType));
     }}
-    onCompositionStart={() => { remember(); beforeEdit = { ...caret }; }}
-    onCompositionEnd={() => publish()}
+    onCompositionStart={() => { remember(); beforeEdit = { ...caret }; composedFrom = props.text().length; }}
+    onCompositionEnd={() => { publish(); composedFrom = null; }}
     onBeforeInput={(event) => {
       if (event.isComposing) return;
       props.onBeforeInput?.(event);

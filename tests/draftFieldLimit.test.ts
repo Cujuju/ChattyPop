@@ -32,7 +32,7 @@ interface View {
   handle: { value: string; setSelectionRange(start: number, end: number): void; replaceText(text: string): void };
   dispose(): void;
   text(): string;
-  on: Record<'onInput' | 'onBeforeInput' | 'onPaste' | 'onDrop', Listener>;
+  on: Record<'onInput' | 'onBeforeInput' | 'onPaste' | 'onDrop' | 'onCompositionStart' | 'onCompositionEnd', Listener>;
 }
 /** The page's one field: its text, and the selection as offsets in it. */
 interface Field { draft: string }
@@ -53,6 +53,19 @@ function edit(view: View, inputType: string, data: string | null, start = select
 }
 const backspace = (view: View): void => edit(view, 'deleteContentBackward', null, selection.start === selection.end ? selection.start - 1 : selection.start);
 const type = (view: View, text: string): void => edit(view, 'insertText', text);
+/** An input method's composition over the selection: each step replaces the one before, in the DOM only. */
+function compose(view: View, steps: string[]): void {
+  const field = selection.field!;
+  const start = selection.start;
+  view.on.onCompositionStart({});
+  for (const step of steps) {
+    field.draft = field.draft.slice(0, start) + step + field.draft.slice(selection.end);
+    selection.start = selection.end = start + step.length;
+    view.on.onInput({ inputType: 'insertCompositionText', data: step, isComposing: true });
+  }
+  view.on.onCompositionEnd({});
+}
+const undo = (view: View): void => view.on.onBeforeInput({ inputType: 'historyUndo', data: null, isComposing: false, defaultPrevented: false, preventDefault() {} });
 const paste = (view: View, text: string): void => view.on.onPaste({ defaultPrevented: false, preventDefault() {}, clipboardData: { getData: () => text } });
 const drop = (view: View, text: string): void => view.on.onDrop({ defaultPrevented: false, preventDefault() {}, dataTransfer: { getData: () => text } });
 
@@ -133,6 +146,19 @@ it('lets a text over the limit shrink, and never grow', () => {
   view.handle.setSelectionRange(0, 5);
   type(view, 'b');
   expect(view.text()).toBe(`b${OVER.slice(27)}`);
+});
+
+it('lets composed text replace a selection in a text over the limit, as one undo step', () => {
+  const view = open(OVER);
+  view.handle.setSelectionRange(0, 10);
+  compose(view, ['n', 'ni', 'nih', '\u65e5\u672c']);
+  expect(view.text()).toBe(`\u65e5\u672c${OVER.slice(10)}`);
+  undo(view);
+  expect(view.text()).toBe(OVER);
+  // Composed at the end, it would make the text longer.
+  view.handle.setSelectionRange(OVER.length, OVER.length);
+  compose(view, ['n', 'ni']);
+  expect(view.text()).toBe(OVER);
 });
 
 it.each([['paste', paste], ['drop', drop]])('takes as much of a %s as fits', (_name, insert) => {
