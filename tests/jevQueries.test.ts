@@ -1,12 +1,14 @@
 // Contract tests for jev queries.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { JEV_QUERIES, jevQueryDef, validateJevQuery, type JevQueryDef, type JevQueryUse } from '@shared/jevQueries';
+import { setImmediate as yieldTurn } from 'node:timers/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { JEV_QUERIES, jevQueryDef, validateJevQuery, type JevQueryDef, type JevQueryUse, type JevRerunResult } from '@shared/jevQueries';
 import type { CustomJevQuestion } from '@shared/jevQuestion';
 import type { AppEvent } from '@shared/contract';
 import { SETTINGS_KEYS } from '@shared/settings';
 import { ruleSubject } from '@shared/rules';
 import { MS_PER_DAY } from '@shared/units';
 import type { Db } from '../src/core/db';
+import { MESSAGES_PER_REQUEST } from '../src/core/jev/messageJudge';
 import { NOTABLE_QUERY, NOTABLE_SUBJECT } from '../src/core/jev/notable';
 import { QUERY } from '../src/core/jev/questions';
 import { TAG_QUERY } from '../src/core/jev/tags';
@@ -14,6 +16,7 @@ import { jevQuery, queryMatch, queryRequest, setJevQueryOverrides } from '../src
 import { rerunMessages, rerunSubjects } from '../src/core/jev/rerun';
 import { jevQueryHandlers } from '../src/core/jevQueryHandlers';
 import { directory } from '../src/core/queries/directory';
+import { CATCH_UP_TURN_ROWS } from '../src/core/rules/catchUpRead';
 import { score } from './fakeJev';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 import { probeRule, ruleHarness, type Harness } from './ruleHarness';
@@ -154,6 +157,43 @@ describe('run on past messages', () => {
     expect(h.jev.requests.flatMap((q) => Object.keys(q.questions)).every((k) => k.startsWith(`${ruleSubject(meaning)}_`))).toBe(true);
     expect(h.probe.runs.map((run) => run.rule.id)).toEqual([meaning, meaning]);
     expect(h.probe.runs.every((run) => run.history)).toBe(true);
+  });
+
+  /** Stores `n` past messages, every `step`th a link; returns the start of a run over them for a rule that takes only links. */
+  function storeMany(n: number, step: number): () => Promise<JevRerunResult> {
+    h.rules.remove(meaning);
+    const rule = h.rules.create(probeRule({ meaning: 'keyboards' }, { narrow: { contains: ['link'] } }));
+    const old = Date.now() - 9 * MS_PER_DAY;
+    h.archive.ingestMessages(Array.from({ length: n }, (_, i) => rawMessage('c1', old + i, i % step ? 'lunch' : 'https://example.com/keyboard')), ARRIVAL.sync);
+    h.jev.requests = [];
+    const messages = rerunMessages(db, { queryId: QUERY.meaning, channelId: 'c1', fromTs: old, toTs: Date.now() });
+    expect(messages).toHaveLength(n);
+    return () => h.matcher.rejudge(messages, new Set([ruleSubject(rule)]));
+  }
+
+  it('lets other work run between bounded turns, and still sends full requests', async () => {
+    const start = storeMany(200, 4);
+    const facts = vi.spyOn(h.engine, 'facts');
+    const run = start();
+    let largestTurn = 0;
+    let running = true;
+    void run.finally(() => (running = false));
+    while (running) {
+      largestTurn = Math.max(largestTurn, new Set(facts.mock.calls.map(([m]) => m.id)).size);
+      facts.mockClear();
+      await yieldTurn();
+    }
+    expect(await run).toMatchObject({ asked: 50, failed: 0 });
+    expect(h.jev.requests.map((q) => Object.keys(q.questions).length)).toEqual([MESSAGES_PER_REQUEST, MESSAGES_PER_REQUEST]);
+    // One turn reads its own messages, and acts on one request's answers at most.
+    expect(largestTurn).toBeLessThanOrEqual(CATCH_UP_TURN_ROWS + MESSAGES_PER_REQUEST);
+  });
+
+  it('asks nothing more once the matcher is disposed', async () => {
+    const run = storeMany(200, 1)();
+    h.matcher.dispose();
+    await run;
+    expect(h.jev.requests).toHaveLength(1);
   });
 
   it('refuses a query that is not per-message', () => {
