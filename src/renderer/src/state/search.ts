@@ -3,7 +3,9 @@ import { createSignal } from 'solid-js';
 import type { PersonMatch, SearchHit } from '@shared/contract';
 import { DEFAULT_SEARCH_SORT, normalizeSavedSearches, normalizeSearchSort, type SearchSort } from '@shared/searchQuery';
 import { SETTINGS_KEYS } from '@shared/settings';
+import { errorText } from '@/ui/format';
 import { onAppEvent } from './events';
+import { batchWrites } from '@plugin-sdk/renderer/containment';
 import { createSetting } from '@plugin-sdk/renderer/settings';
 
 /** Results shown in the Search panel (the phone's dropdown). */
@@ -30,7 +32,13 @@ export const findSearchAuthors = (name: string, query: string, shownChannelId: s
 export const searchPersonById = (id: string): Promise<PersonMatch[]> => api.core.peopleByIds([id]);
 
 export const [searchText, setSearchText] = createSignal('');
+/** The last search's results; an earlier query's stay listed while searchPending. */
 export const [searchHits, setSearchHits] = createSignal<SearchHit[]>([]);
+/** The search for what is typed has not settled. Every search announces itself, also one replacing another still running. */
+const [searchPending, setSearchPending] = createSignal(false, { equals: false });
+/** Why the last search failed; null when it answered. */
+const [searchFailure, setSearchFailure] = createSignal<string | null>(null);
+export { searchFailure, searchPending };
 /** The dropdown is open (it covers the chat area, so the native Discord view must hide). */
 export const [searchOpen, setSearchOpen] = createSignal(false);
 /** The results' order; Relevance alone lets plugins' search rankers reorder them. */
@@ -57,21 +65,30 @@ let rankTimer: ReturnType<typeof setTimeout> | undefined;
 /** The latest query's ticket: an answer to any earlier one, cleared ones included, is dropped. */
 let latest = 0;
 
+/** Ends the latest search with its results, or none and why it failed. */
+const settleSearch = (hits: SearchHit[], failure: string | null = null): void => batchWrites(() => {
+  setSearchHits(hits);
+  setSearchFailure(failure);
+  setSearchPending(false);
+});
+
 /** Debounces full-text results, then relevance rankers. Drops superseded query answers; ranker failures preserve order. */
 export function querySearch(text: string): void {
-  setSearchText(text);
   clearTimeout(timer);
   clearTimeout(rankTimer);
   const ticket = ++latest;
-  if (!text.trim()) {
-    setSearchHits([]);
-    return;
-  }
+  const empty = !text.trim();
+  batchWrites(() => {
+    setSearchText(text);
+    if (empty) settleSearch([]);
+    else setSearchPending(true);
+  });
+  if (empty) return;
   const sort = searchSort();
   timer = setTimeout(() => {
     void api.core.searchMessages(text, RESULT_LIMIT, sort, SEARCH_CALLER).then((hits) => {
       if (ticket !== latest) return;
-      setSearchHits(hits);
+      settleSearch(hits);
       if (sort !== 'relevance' || hits.length < 2) return; // a time order stands; one hit has nothing to reorder
       rankTimer = setTimeout(() => {
         void api.core.rankSearch(text, hits).then(
@@ -79,7 +96,10 @@ export function querySearch(text: string): void {
           () => undefined, // keep the full-text order
         );
       }, RANK_PAUSE_MS);
-    }, () => undefined); // cancelled by a newer search, or by a privacy change, which searches again
+    }, (err: unknown) => {
+      // An older ticket was cancelled by a newer search, or by a privacy change, which searches again.
+      if (ticket === latest) settleSearch([], errorText(err));
+    });
   }, QUERY_DEBOUNCE_MS);
 }
 
@@ -104,8 +124,9 @@ export function toggleSavedSearch(query: string): void {
 const [choicesRevision, setChoicesRevision] = createSignal(0);
 export { choicesRevision };
 
-// Privacy mode changed: results may be hidden or back.
+// Privacy mode changed: results may be hidden or back, so none stay listed while the search runs again.
 onAppEvent('privacy-changed', () => {
   setChoicesRevision((n) => n + 1);
+  setSearchHits([]);
   if (searchText().trim()) querySearch(searchText());
 });

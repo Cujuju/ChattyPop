@@ -2,7 +2,7 @@
 import { For, Match, Show, Switch } from 'solid-js';
 import { SegButton, SegGroup } from '@cujuju/solidjs-seg-buttons';
 import { SEARCH_SORTS, type SearchSort } from '@shared/searchQuery';
-import { savedSearches, searchHits, searchSort, searchText, setSearchSort, toggleSavedSearch } from '@/state/search';
+import { savedSearches, searchFailure, searchHits, searchPending, searchSort, searchText, setSearchSort, toggleSavedSearch } from '@/state/search';
 import { withFilter } from './searchFilters';
 import { AddFilterStrip, FilterList, ValuePicker } from './SearchBuilder';
 import { SearchHits } from './SearchResults';
@@ -19,6 +19,13 @@ export function SearchSortPicker() {
     </SegGroup>
   );
 }
+
+/** Why the results are empty. */
+const noResults = (): string => {
+  if (searchPending()) return 'Searching…';
+  const failure = searchFailure();
+  return failure === null ? 'No matches' : `Couldn't search: ${failure}`;
+};
 
 /** The listbox `archive-search-results`, which the field's combobox controls. Callers give it its place (dropdown or panel body). */
 export function SearchBody(props: { search: SearchController; class?: string }) {
@@ -58,7 +65,7 @@ export function SearchBody(props: { search: SearchController; class?: string }) 
               Top results ordered by Jev
             </li>
           </Show>
-          <Show when={searchHits().length} fallback={<li class={styles.empty}>No matches</li>}>
+          <Show when={searchHits().length} fallback={<li class={styles.empty}>{noResults()}</li>}>
             <SearchHits {...nav} hits={searchHits()} onOpen={s.open} />
           </Show>
         </Match>
