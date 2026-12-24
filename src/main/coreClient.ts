@@ -48,8 +48,11 @@ export class CoreClient extends IsolatedEmitter<{ event: [AppEvent]; 'init-step'
     });
     this.proc.on('exit', (code) => {
       // Stopped: dispose ended it first.
-      this.report('core-exited', { code, stopped: this.ended !== null });
+      const stopped = this.ended !== null;
+      this.report('core-exited', { code, stopped });
       this.end(new Error(`core exited with code ${code}`));
+      // Core can't say it is gone: windows read its status again, and that call's failure is what they show.
+      if (!stopped) this.emit('event', { type: 'status-changed' });
     });
     this.proc.postMessage({ kind: 'init', ...init } satisfies CoreInit);
   }

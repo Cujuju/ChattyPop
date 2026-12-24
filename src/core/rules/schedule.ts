@@ -5,6 +5,7 @@ import { ruleKind } from '@shared/ruleKinds';
 import { MS_PER_MIN } from '@shared/units';
 import type { RuleAction } from '@shared/rules';
 import { TIMED_ATTEMPTS_MAX, TIMED_MAX_LOOKBACK_MS, TIMED_RUN_ACTION_MARK } from '@shared/ruleTime';
+import { coreTask } from '../coreTask';
 import { getSetting, setSetting, type Db } from '../db';
 import { inPlacesSql } from '../queries/channelScope';
 import type { ActionResult, RuleActions } from './actions';
@@ -60,8 +61,9 @@ export class RuleSchedule {
   archiveCurrent(): void {
     if (this.started) return;
     this.started = true;
-    void this.tick();
-    setInterval(() => void this.tick(), TICK_MS);
+    const tick = coreTask('timed rules', () => this.tick());
+    tick();
+    setInterval(tick, TICK_MS);
   }
 
   /**

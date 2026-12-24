@@ -1,10 +1,14 @@
 // Jev spend ledger: every Jev request's reported cost, per local day, for the status bar and cost projections.
 import { localDay, recentFromDay, type JevSpend } from '@shared/jevSpend';
+import { MS_PER_MIN } from '@shared/units';
 import type { JevTokens } from './ai/jev';
+import { coreTask } from './coreTask';
 import type { Db } from './db';
 
 /** Writes are batched: Jev runs up to four requests at once, often hundreds in a burst. */
 const FLUSH_MS = 1000;
+/** A failed write is tried again this much later: each try on a locked archive holds core for SQLite's busy timeout. */
+const FAILED_FLUSH_RETRY_MS = MS_PER_MIN;
 
 interface Tally {
   requests: number;
@@ -44,7 +48,11 @@ export class JevSpendLedger {
       t.outputTokens += tokens.output;
     }
     this.pending.set(day, t);
-    this.timer ??= setTimeout(() => this.flush(), FLUSH_MS);
+    this.flushIn(FLUSH_MS);
+  }
+
+  private flushIn(ms: number): void {
+    this.timer ??= setTimeout(coreTask('Jev spend', () => this.flush()), ms);
   }
 
   flush(): void {
@@ -52,9 +60,10 @@ export class JevSpendLedger {
     const db = this.db();
     if (!this.pending.size) return;
     if (!db?.open) {
-      this.timer = setTimeout(() => this.flush(), FLUSH_MS);
+      this.flushIn(FLUSH_MS);
       return;
     }
+    this.flushIn(FAILED_FLUSH_RETRY_MS); // stopped below; a write that throws leaves it, and the totals, for later
     const upsert = db.prepare(
       `INSERT INTO jev_spend (day, requests, priced_questions, usd, unpriced_requests, input_tokens, output_tokens, tokenless_requests)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -66,6 +75,8 @@ export class JevSpendLedger {
     db.transaction(() => {
       for (const [day, t] of this.pending) upsert.run(day, t.requests, t.pricedQuestions, t.usd, t.unpriced, t.inputTokens, t.outputTokens, t.tokenless);
     })();
+    clearTimeout(this.timer);
+    this.timer = undefined;
     this.pending.clear();
     this.changed(this.spend(db));
   }

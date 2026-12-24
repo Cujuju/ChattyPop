@@ -82,7 +82,7 @@ export function archiveHandlers(o: {
   /** End of the previous app session. */
   lastSeenAt: () => number;
   /** Re-applies text retention (a channel's tier changed). */
-  applyTextTier: () => Promise<void>;
+  applyTextTier: () => void;
   /** When auto-archiving DMs was turned on (ms); null while off. */
   autoArchiveSinceMs: () => number | null;
 }): Handlers {
@@ -160,7 +160,7 @@ export function archiveHandlers(o: {
     setChannelPolicy: (channelId, policy) => {
       archive().setChannelPolicy(channelId, policy);
       o.emit({ type: 'opt-in-changed' }); // the channel list shows the policy
-      if (policy.textTier !== undefined) void o.applyTextTier();
+      if (policy.textTier !== undefined) o.applyTextTier();
       if (policy.hideInPrivacy !== undefined) o.emit({ type: 'privacy-changed' });
     },
     setGuildHideInPrivacy: (guildId, on) => {

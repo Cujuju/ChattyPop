@@ -78,6 +78,22 @@ describe('CoreClient once core has ended', () => {
     expect(proc.postMessage).not.toHaveBeenCalled();
   });
 
+  it('tells the windows to read its status again when it ended by itself, and stays silent when it was stopped', async () => {
+    for (const [stop, told] of [[false, [{ type: 'status-changed' }]], [true, []]] as const) {
+      const core = freshCore();
+      const events: unknown[] = [];
+      let refused: Promise<unknown> | undefined;
+      core.on('event', (e) => {
+        events.push(e);
+        refused = core.call('status').catch(String); // as a window does on this event
+      });
+      if (stop) core.dispose();
+      proc.emit('exit', EXIT_CODE);
+      expect(events).toEqual(told);
+      if (!stop) expect(await refused).toContain(`core exited with code ${EXIT_CODE}`);
+    }
+  });
+
   it('rejects pending and later calls after dispose, and keeps that reason when the exit follows', async () => {
     const core = freshCore();
     const pending = core.call('selfId');
