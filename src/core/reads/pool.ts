@@ -173,7 +173,7 @@ export class ArchiveReadPool {
   }
 
   private limitAbandoned(slot: Slot): void {
-    slot.graceTimer = setTimeout(() => this.stop(slot), ARCHIVE_READ_ABANDON_GRACE_MS);
+    slot.graceTimer = setTimeout(coreTask('read helper stop', () => this.stop(slot)), ARCHIVE_READ_ABANDON_GRACE_MS);
     slot.graceTimer.unref();
   }
 
