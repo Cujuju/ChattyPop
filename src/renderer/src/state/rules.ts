@@ -79,12 +79,14 @@ const openStoredRule = (): number | null => {
 /** The open rule's runs; none of another rule's while they load or after they failed. */
 export const ruleRuns = keyedResource(openStoredRule, (id): Promise<RuleRun[]> => core.ruleRuns(id, RUN_PAGE_SIZE));
 
-const refetchAll = (): void => {
+onAppEvent('rules-changed', () => {
   void rules.refetch();
   void ruleRuns.refetch();
-};
-onAppEvent('rules-changed', refetchAll);
-onAppEvent('privacy-changed', refetchAll);
+});
+onAppEvent('privacy-changed', () => {
+  void rules.refetch();
+  void ruleRuns.invalidate(); // a run may quote a message now hidden
+});
 
 /** Edits typed into a new rule's draft while it was added, by the added rule's id, for its editor to open with. */
 const addedEdits = new Map<number, RuleInput>();

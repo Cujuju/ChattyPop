@@ -24,8 +24,8 @@ const STATE = '../src/renderer/src/state';
 const PHONE_API = '../src/plugin-sdk/renderer/shell/phoneApi';
 const KEPT_READ = '../src/plugin-sdk/renderer/keptRead';
 type PhoneApi = { createPhoneRendererApi(transport: { call(call: PhoneCall): Promise<unknown>; listen(deliver: (e: AppEvent) => void): void }): Record<string, unknown> };
-type Shown = { (): unknown; failure: string | null };
-type Rules = { rules: Shown; ruleRuns: Shown; setOpenRuleId(id: number | null): Promise<boolean> };
+type Shown<T = unknown> = { (): T; failure: string | null };
+type Rules = { rules: Shown; ruleRuns: Shown<{ id: number }[] | undefined>; setOpenRuleId(id: number | null): Promise<boolean> };
 type Plugins = { plugins: Shown; pluginsLoaded(): boolean; pluginActive(id: string): boolean };
 
 const UNREACHABLE = new DesktopUnreachableError().message;
@@ -40,9 +40,10 @@ async function phone(lost: string[]) {
   let deliver: (e: AppEvent) => void = () => undefined;
   const answer = async (method: string, params: readonly unknown[]): Promise<unknown> => {
     state.reads.push(method);
+    const found = structuredClone(answers[method] ?? null);
     await settled();
     if (state.lost.has(method)) throw new DesktopUnreachableError();
-    return method === PHONE_SETTINGS_READ ? params.map(() => ({ value: undefined })) : structuredClone(answers[method] ?? null);
+    return method === PHONE_SETTINGS_READ ? params.map(() => ({ value: undefined })) : found;
   };
   const { createPhoneRendererApi } = (await import(PHONE_API)) as PhoneApi;
   const chattypop = createPhoneRendererApi({ listen: (l) => void (deliver = l), call: ({ method, params }) => answer(method, params) });
@@ -138,6 +139,35 @@ it("shows no runs, and why, when the open rule's runs are lost, and reads them a
   p.state.lost.clear();
   await p.reconnect();
   expect(ruleRuns()).toEqual([{ id: 7 }]);
+});
+
+it("shows none of the open rule's runs read before privacy changed", async () => {
+  const p = await phone([]);
+  const { ruleRuns, setOpenRuleId } = (await import(`${STATE}/rules`)) as Rules;
+  await answered();
+  await setOpenRuleId(1);
+  await vi.waitUntil(() => p.state.reads.includes('ruleRuns'));
+  p.answers['ruleRuns'] = [{ id: 8 }];
+  const changed = p.push({ type: 'privacy-changed' } as AppEvent);
+  const seen: unknown[] = [];
+  const { createEffect, createRoot } = await import('solid-js');
+  const stop = createRoot((dispose) => (createEffect(() => seen.push(ruleRuns()?.map((r) => r.id))), dispose));
+  await changed;
+  stop();
+  expect(seen).not.toContainEqual([7]);
+  expect(ruleRuns()).toEqual([{ id: 8 }]);
+});
+
+it("doesn't call a saved question's old wording saved when reading it back fails", async () => {
+  const p = await phone([]);
+  const { jevQueryOverrides, saveJevQuery } = (await import(`${STATE}/jevQueries`)) as { jevQueryOverrides: Shown; saveJevQuery(id: string, q: null): Promise<void> };
+  await answered();
+  p.state.lost.add('jevQueryOverrides');
+  await expect(saveJevQuery('spam', null)).rejects.toThrow(`Saved, but couldn't read it back: ${UNREACHABLE}`);
+  p.answers['jevQueryOverrides'] = {};
+  p.state.lost.clear();
+  await p.reconnect();
+  expect(jevQueryOverrides()).toEqual({});
 });
 
 it('reports a read core failed, but not one lost with the connection', async () => {

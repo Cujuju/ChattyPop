@@ -93,6 +93,8 @@ function RulesWorkspace() {
 
   return (
     <div class={styles.body} data-section="rules">
+      {/* Above the layout: a narrow page hides the rail. */}
+      <ErrorNote error={rules.failure && `Couldn't load the rules: ${rules.failure}`} />
       <div class={styles.layout}>
         <nav class={styles.rail} aria-label="Rules">
           <input
@@ -131,7 +133,6 @@ function RulesWorkspace() {
             </For>
             {group('Built in', () => shown(true))}
           </ul>
-          <ErrorNote error={rules.failure && `Couldn't load the rules: ${rules.failure}`} />
           <Show when={toggling.error()}>
             <p class={`cp-note cp-note-error ${styles.listError}`} role="alert">
               {toggling.error()}

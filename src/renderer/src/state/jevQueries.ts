@@ -14,10 +14,11 @@ onAppEvent('setting-changed', (e) => {
   if (e.key === SETTINGS_KEYS.jevQueries) void jevQueryOverrides.refetch();
 });
 
-/** Saves an edit (null = back to the default); throws with the reason when the app can't use it. */
+/** Saves an edit (null = back to the default); throws with the reason when the app can't use it, or can't read it back: the list then shows the old one. */
 export async function saveJevQuery(id: string, q: CustomJevQuestion | null): Promise<void> {
   await core.setJevQuery(id, q);
   await jevQueryOverrides.refetch();
+  if (jevQueryOverrides.failure) throw new Error(`Saved, but couldn't read it back: ${jevQueryOverrides.failure}`);
 }
 
 export const jevRerunCount = (req: JevRerunRequest): Promise<number> => core.jevRerunCount(req);
