@@ -23,6 +23,12 @@ import { questionSignature } from './ruleStore';
 import { RuleCatchUp } from './catchUp';
 import { errorMessage } from '@shared/errors';
 
+/** How a message came to a check, and what is still open about it. */
+interface CheckContext extends QuestionContext {
+  /** Rules whose question about the text this edit replaced has no answer yet. */
+  undecided?: ReadonlySet<number>;
+}
+
 /** One message's Jev request: its questions, and who acts on each answer. */
 interface Request {
   eventId: number;
@@ -36,11 +42,11 @@ interface Request {
   /** A subject is fresh while any of its askers still asks it unchanged. */
   fresh: Fresh;
   /** How the message arrived: a rule's gates are checked against it again when the answers come. */
-  ctx: QuestionContext;
+  ctx: CheckContext;
 }
 
 /** How catch-up and re-asks judge a message: as a missed one. */
-const PAST: QuestionContext = { live: false, edit: false, mayAct: () => false };
+const PAST: CheckContext = { live: false, edit: false, mayAct: () => false };
 
 export class RuleMatcher {
   private readonly catchUp: RuleCatchUp;
@@ -48,6 +54,8 @@ export class RuleMatcher {
   private readonly judge: MessageJudge;
   /** The signed-in Discord user; unknown until main reports it. */
   private self: RawUser | null = null;
+  /** Each message whose latest check Jev hasn't answered, and the rules without an answer about it. */
+  private readonly unanswered = new Map<string, { req: Request; rules: ReadonlySet<number> }>();
 
   constructor(
     private readonly db: Db,
@@ -78,7 +86,10 @@ export class RuleMatcher {
     this.engine.kinds.message(m);
     const liveAt = liveAtOf(m, arrived);
     const fired = new Set<string>();
-    const ctx = { live: liveAt !== null, edit: arrived.edit, mayAct: (type: string) => fired.has(type) };
+    const ctx: CheckContext = {
+      live: liveAt !== null, edit: arrived.edit, mayAct: (type) => fired.has(type),
+      undecided: this.unanswered.get(m.id)?.rules,
+    };
     const ask = this.evaluate(m, ctx, (r, hit) => {
       if (this.hit(r, m, hit, liveAt, eventId)) {
         for (const a of r.spec.actions) fired.add(a.type);
@@ -86,15 +97,25 @@ export class RuleMatcher {
     });
     // Jev judges text; a message without any is matched directly or not at all.
     const req = m.content || m.linked ? this.request(eventId, m, askJev ? ask : [], ctx, null, askJev) : null;
-    const settle = () => this.engine.kinds.settle({ eventId, m, answers: null });
+    if (req) this.asking(m, req);
+    const settle = () => { this.answered(m, req); this.engine.kinds.settle({ eventId, m, answers: null }); };
     const asked =
       req !== null &&
-      this.judge.judge(liveAt === null ? req.jev : interactive(req.jev), m, req.questions, (a) => this.apply(m, a, req, liveAt), settle, req.certain, req.fresh);
+      this.judge.judge(req.jev, m, req.questions, (a) => { this.answered(m, req); this.apply(m, a, req, liveAt); }, settle, req.certain, req.fresh);
     if (!asked) settle();
   }
 
+  /** `req` asks about `m`'s current text, in place of any older request; the rules that one left undecided still are. */
+  private asking(m: TextMessage, req: Request): void {
+    if (req.rules.length) this.unanswered.set(m.id, { req, rules: new Set([...(req.ctx.undecided ?? []), ...req.rules.map(({ r }) => r.id)]) });
+  }
+
+  private answered(m: TextMessage, req: Request | null): void {
+    if (this.unanswered.get(m.id)?.req === req) this.unanswered.delete(m.id);
+  }
+
   /** Fires every rule `m` matches directly (via `onHit`); returns the rules still to ask Jev about. */
-  private evaluate(m: TextMessage, ctx: QuestionContext, onHit: (r: CompiledRule, hit: Hit) => void): CompiledRule[] {
+  private evaluate(m: TextMessage, ctx: CheckContext, onHit: (r: CompiledRule, hit: Hit) => void): CompiledRule[] {
     const f = this.engine.facts(m);
     const ask: CompiledRule[] = [];
     for (const r of this.engine.messageRules()) {
@@ -110,9 +131,10 @@ export class RuleMatcher {
    * A message older than the rule is history: an Alert rule takes it on where and who (the alert lands read). Newer: the
    * gates.
    */
-  private eligible(r: CompiledRule, f: MessageFacts, ctx: QuestionContext): boolean {
+  private eligible(r: CompiledRule, f: MessageFacts, ctx: CheckContext): boolean {
     if (f.m.ts < r.armedAt) return hasHistory(r) && scopePasses(r, f);
-    return gatesPass(r, f, ctx);
+    // An edit made while Jev was asked replaces the text the rule never got an answer about.
+    return gatesPass(r, f, ctx.undecided?.has(r.id) ? { ...ctx, edit: false } : ctx);
   }
 
   /** A match: fires the rule, or for a message older than it, records history. */
@@ -127,7 +149,7 @@ export class RuleMatcher {
     eventId: number,
     m: TextMessage,
     ask: CompiledRule[],
-    ctx: QuestionContext,
+    ctx: CheckContext,
     judged: Set<string> | null,
     askJev = true,
   ): Request | null {
@@ -148,7 +170,8 @@ export class RuleMatcher {
       rules.push({ r, q, signature: questionSignature(r.spec) });
     }
     const context: QuestionContext = {
-      ...ctx,
+      live: ctx.live,
+      edit: ctx.edit,
       mayAct: (type) => ctx.mayAct(type) || rules.some(({ r }) => r.spec.actions.some((a) => a.type === type)),
     };
     const extras: MessageQuestion[] = [];
@@ -275,10 +298,11 @@ export class RuleMatcher {
   private async judgeAll(due: { m: TextMessage; req: Request }[]): Promise<BatchResult> {
     const jev = due[0]?.req.jev;
     if (!jev) return { answers: new Map(), failed: new Set(), costs: [] };
+    for (const { m, req } of due) this.asking(m, req);
     const r = await this.judge.judgeMany(
       jev,
       due.map(({ m, req }) => ({ m, questions: req.questions, certain: req.certain, fresh: req.fresh })),
-    );
+    ).finally(() => { for (const { m, req } of due) this.answered(m, req); });
     if (this.ended || !this.db.open) return r;
     for (const { m, req } of due) {
       const a = r.answers.get(m.id);

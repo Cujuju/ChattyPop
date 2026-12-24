@@ -97,6 +97,94 @@ describe('an answer about text the message no longer has', () => {
   }
 });
 
+describe('a rule that skips edited messages', () => {
+  const setup = () => {
+    const h = ruleHarness();
+    h.jev.on.topicMeaning = true;
+    h.jev.answer = yesUnlessRetracted;
+    return { h, id: h.rules.create(probeRule({ meaning: 'group buys' }, { gates: { edits: false } })), hold: holdEach(h.jev) };
+  };
+  const edit = (h: Harness, m: RawMessage, content: string) => h.archive.ingestMessages([{ ...m, content }], ARRIVAL.gateway);
+
+  it('judges the newer text when edits come before its answer, and acts once', async () => {
+    const { h, id, hold } = setup();
+    const m = h.say('GB opens firday');
+    edit(h, m, 'GB opens friday');
+    edit(h, m, 'GB opens friday!');
+    expect(hold.held).toHaveLength(3);
+    for (const i of [0, 1, 2]) await hold.release(i);
+    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
+    expect(judgments(h.db, m.id)).toEqual([{ subject: `rule:${id}`, value: 0.99 }]);
+  });
+
+  it('judges an edit made while catch-up asks about the message', async () => {
+    const { h, id, hold } = setup();
+    h.jev.on.topicMeaning = false; // sent while Jev was off, so only catch-up asks
+    const m = h.say('GB opens firday');
+    h.jev.on.topicMeaning = true;
+    await h.matcher.catchUpJudgments();
+    expect(hold.held).toHaveLength(1);
+    edit(h, m, 'GB opens friday');
+    expect(hold.held).toHaveLength(2);
+    await hold.release(0);
+    await hold.release(1);
+    expect(runsOf(h, id)).toEqual([[m.id, true, ['done']]]);
+    edit(h, m, 'GB opens friday!');
+    expect(hold.held).toHaveLength(2);
+  });
+
+  it('asks nothing about an edit made after catch-up got its answer', async () => {
+    const { h, hold } = setup();
+    h.jev.on.topicMeaning = false;
+    const m = h.say(RETRACTION);
+    h.jev.on.topicMeaning = true;
+    await h.matcher.catchUpJudgments();
+    await hold.release(0);
+    edit(h, m, 'GB opens friday');
+    expect(hold.held).toHaveLength(1);
+  });
+
+  it('judges the newest text for a rule only, and still, while an answer for that rule is due', async () => {
+    const { h, id, hold } = setup();
+    const polls = h.rules.create(probeRule({ meaning: 'group buys' }, { gates: { edits: false }, narrow: { contains: ['poll'] } }));
+    const poll = { question: { text: 'Join?' }, answers: [] };
+    const change = (m: RawMessage, content: string, withPoll: boolean) => h.archive.ingestMessages([{ ...m, content, poll: withPoll ? poll : undefined } as RawMessage], ARRIVAL.gateway);
+    const both = h.say('GB opens firday', { extra: { poll } as Partial<RawMessage> });
+    change(both, 'GB opens', false);
+    await hold.release(0); // an old text's answer leaves the newer question open
+    change(both, 'GB opens friday', true);
+    expect(hold.held).toHaveLength(3);
+    for (const i of [1, 2]) await hold.release(i);
+    expect(runsOf(h, polls)).toEqual([[both.id, true, ['done']]]);
+
+    const plain = h.say('GB opens firday'); // never reached the poll rule, so an edit doesn't either
+    change(plain, 'GB opens friday', true);
+    for (const i of [3, 4]) await hold.release(i);
+    expect(runsOf(h, id).map(([message]) => message)).toEqual(expect.arrayContaining([both.id, plain.id]));
+    expect(runsOf(h, polls)).toHaveLength(1);
+  });
+
+  it('asks nothing about an edit made after its answer', async () => {
+    const { h, id, hold } = setup();
+    const m = h.say(RETRACTION);
+    await hold.release(0);
+    edit(h, m, 'GB opens friday');
+    expect(hold.held).toHaveLength(1);
+    expect(runsOf(h, id)).toEqual([]);
+  });
+
+  it('asks nothing about an edit made after its question failed', async () => {
+    const { h, id } = setup();
+    h.jev.decide = () => Promise.reject(new Error('provider down'));
+    const m = h.say('GB opens firday');
+    await settleAsync();
+    const hold = holdEach(h.jev);
+    edit(h, m, 'GB opens friday');
+    expect(hold.held).toHaveLength(0);
+    expect(runsOf(h, id)).toEqual([]);
+  });
+});
+
 describe('a rule whose gates changed while Jev was asked', () => {
   const AUTHOR = '900000000000000001';
   const cases: [string, Arrival, Parameters<typeof probeRule>[1]][] = [
