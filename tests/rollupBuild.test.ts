@@ -3,6 +3,7 @@ import { defineChannels, definePlugin, MS_PER_DAY, MS_PER_S } from '@plugin-sdk/
 import { defineCorePlugin, type Rollup } from '@plugin-sdk/core';
 import { testPlugin } from '@plugin-sdk/core/testing';
 import * as readers from '../src/core/reads/archiveReads';
+import { acknowledgeBuildPart, nextRollupPart } from '../src/core/rollups/build';
 import { installRollupStore } from '../src/core/rollups/store';
 import { tempDb } from './helpers';
 
@@ -100,4 +101,22 @@ it('adopts remaining round-two work without re-enumeration and clears an idle ac
   installRollupStore(db); installRollupStore(db);
   expect(db.prepare('SELECT * FROM rollup_build_parts').all()).toEqual([{ rollup: 'old.counts', channel_id: 'c', day: '2026-01-01' }]);
   expect(db.prepare('SELECT full_build FROM rollup_meta ORDER BY rollup').pluck().all()).toEqual([1, 0]);
+});
+
+it('picks the next build part from an index, never by sorting what remains', () => {
+  const db = tempDb(); installRollupStore(db);
+  const add = db.prepare("INSERT INTO rollup_build_parts (rollup, channel_id, day) VALUES ('r', ?, ?)");
+  const dirty = db.prepare("INSERT INTO rollup_dirty (rollup, channel_id, day) VALUES ('r', ?, ?)");
+  for (const [channel, day] of [['b', '2026-01-02'], ['a', '2026-01-02'], ['a', '2026-01-01'], ['a', '']]) { add.run(channel, day); dirty.run(channel, day); }
+  const statements = vi.spyOn(db, 'prepare');
+  const picked = Array.from({ length: 3 }, () => {
+    const part = nextRollupPart(db, 'r', false)!;
+    acknowledgeBuildPart(db, 'r', part.channel_id, part.day);
+    return `${part.channel_id} ${part.day}`;
+  });
+  const pick = statements.mock.calls.map(([sql]) => sql).find((sql) => sql.includes('rollup_build_parts b'))!;
+  statements.mockRestore();
+  expect(picked).toEqual(['a 2026-01-02', 'b 2026-01-02', 'a 2026-01-01']);
+  const plan = (db.prepare(`EXPLAIN QUERY PLAN ${pick}`).all('r') as { detail: string }[]).map((p) => p.detail);
+  expect(plan.filter((detail) => detail.includes('TEMP B-TREE'))).toEqual([]);
 });
