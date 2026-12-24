@@ -22,6 +22,7 @@ import {
 import { hasHistory, type RuleEngine } from './engine';
 import { questionSignature } from './ruleStore';
 import { RuleCatchUp } from './catchUp';
+import { textMessage } from '../queries/messageText';
 import { CATCH_UP_TURN_ROWS } from './catchUpRead';
 import { errorMessage } from '@shared/errors';
 
@@ -256,8 +257,9 @@ export class RuleMatcher {
     for (let at = 0; at < messages.length; at += CATCH_UP_TURN_ROWS) {
       if (at > 0) await yieldTurn();
       if (this.ended || !this.db.open) break;
-      for (const m of messages.slice(at, at + CATCH_UP_TURN_ROWS)) {
-        const req = this.rerunRequest(m, subjects);
+      for (const { id } of messages.slice(at, at + CATCH_UP_TURN_ROWS)) {
+        const m = textMessage(this.db, id); // read in its own turn: it may have been edited since the run began
+        const req = m && this.rerunRequest(m, subjects);
         if (!req) continue;
         this.asking(m, req);
         if (!Object.keys(req.questions).length) {

@@ -229,6 +229,15 @@ describe('run on past messages', () => {
     await run;
   });
 
+  it('asks about each message as it reads when its turn comes', async () => {
+    h.jev.answer = (req) => Object.fromEntries(Object.keys(req.questions).map((k) => [k, { type: 'noul', noul: 0.99 }]));
+    const run = storeMany(2 * CATCH_UP_TURN_ROWS, 1)();
+    const last = db.prepare("SELECT id, ts FROM messages WHERE content LIKE 'https%' ORDER BY ts").get() as { id: string; ts: number };
+    h.archive.ingestMessages([{ ...rawMessage('c1', last.ts, 'https://example.com/keyboards'), id: last.id }], ARRIVAL.gateway);
+    expect(await run).toMatchObject({ asked: 2 * CATCH_UP_TURN_ROWS, failed: 0 });
+    expect(db.prepare('SELECT count(*) FROM jev_judgments').pluck().get()).toBe(2 * CATCH_UP_TURN_ROWS);
+  });
+
   it('asks nothing more once the matcher is disposed', async () => {
     const run = storeMany(200, 1)();
     h.matcher.dispose();
