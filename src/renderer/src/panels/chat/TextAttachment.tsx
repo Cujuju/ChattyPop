@@ -4,11 +4,11 @@ import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
 import type { ArchiveAttachment } from '@shared/contract';
 import { fileKind, fileTypeLabel } from '@shared/fileKinds';
 import { attachmentUrl } from '@shared/media';
-import { TEXT_COLLAPSED_LINES, TEXT_EXPANDED_LINES, TEXT_PREVIEW_BYTES, isMarkdownFile, textExtension } from '@shared/textFiles';
+import { TEXT_COLLAPSED_LINES, TEXT_EXPANDED_LINES, TEXT_PREVIEW_BYTES, isMarkdownFile, textExtension, textPreview } from '@shared/textFiles';
 import { kilobytesText } from '@/ui/format';
 import { ModalDialog } from '@/ui/ModalDialog';
 import { Select } from '@/ui/Select';
-import { LANGUAGES, highlightLines, languageFor, type CodeLine } from '@/ui/highlight';
+import { LANGUAGES, highlightLines, languageFor } from '@/ui/highlight';
 import { MarkdownDocument } from '@/ui/mdDocument';
 import { MARKDOWN_CUT_NOTICE, parseDocument } from '@/ui/mdDocumentParse';
 import { FileIcon } from './FileIcon';
@@ -38,20 +38,26 @@ async function readPreview(url: string): Promise<Preview> {
   return { text: cut ? text.replace(CUT_CHARACTER, '') : text, cut };
 }
 
-function Code(props: { lines: CodeLine[] }) {
+const lineCount = (text: string): number => text.split('\n').length;
+
+/** The text as code. Only the text given is highlighted: a grammar reads line by line, so the first lines color as they do in the whole file. */
+function Code(props: { text: string; language: string }) {
+  const [lines] = createResource(() => [props.text, props.language] as const, ([text, language]) => highlightLines(text, language));
   return (
-    <pre class={styles.code}>
-      <code>
-        <For each={props.lines}>
-          {(line) => (
-            <span class={styles.line}>
-              <For each={line}>{(t) => <span style={t.color ? { color: t.color } : undefined}>{t.content}</span>}</For>
-              {'\n'}
-            </span>
-          )}
-        </For>
-      </code>
-    </pre>
+    <Show when={lines()} fallback={<div class={styles.loading} aria-busy="true" />}>
+      <pre class={styles.code}>
+        <code>
+          <For each={lines()}>
+            {(line) => (
+              <span class={styles.line}>
+                <For each={line}>{(t) => <span style={t.color ? { color: t.color } : undefined}>{t.content}</span>}</For>
+                {'\n'}
+              </span>
+            )}
+          </For>
+        </code>
+      </pre>
+    </Show>
   );
 }
 
@@ -84,12 +90,12 @@ export function TextAttachment(props: { attachment: ArchiveAttachment; onUnreada
       }
     },
   );
-  const [lines] = createResource(
-    () => !formatted() && preview() && ([preview()!.text, language()] as const),
-    ([text, lang]) => highlightLines(text, lang),
-  );
-  const shown = () => lines()?.slice(0, expanded() ? TEXT_EXPANDED_LINES : TEXT_COLLAPSED_LINES) ?? [];
-  const lineCount = createMemo(() => preview()?.text.split('\n').length ?? 0);
+  const text = () => preview()?.text ?? '';
+  const collapsedText = createMemo(() => textPreview(text(), TEXT_COLLAPSED_LINES));
+  const expandedText = createMemo(() => textPreview(text(), TEXT_EXPANDED_LINES));
+  const isCut = (shown: string): boolean => shown.length < text().length;
+  /** A file of few lines was cut inside one: a line count says nothing about it. */
+  const expandLabel = (): string => formatted() || lineCount(text()) <= TEXT_COLLAPSED_LINES ? 'Expand' : `Expand (${lineCount(expandedText())} of ${lineCount(text())} lines)`;
   const document = createMemo(() => formatted() && preview() ? parseDocument(preview()!.text) : undefined);
   const modePicker = () => <Select class={styles.language} label="View" value={mode()} options={MODE_OPTIONS} onChange={setMode} />;
   return (
@@ -106,19 +112,19 @@ export function TextAttachment(props: { attachment: ArchiveAttachment; onUnreada
         </div>
       </header>
       <Show when={preview()} fallback={<div class={styles.loading} aria-busy="true" />}>
-        <Show when={formatted()} fallback={<Show when={lines()} fallback={<div class={styles.loading} aria-busy="true" />}><Code lines={shown()} /></Show>}>
+        <Show when={formatted()} fallback={<Code text={expanded() ? expandedText() : collapsedText()} language={language()} />}>
           <div class={styles.formatted} data-collapsed={!expanded()} style={{ '--collapsed-lines': TEXT_COLLAPSED_LINES }}>
             <MarkdownDocument nodes={document()?.nodes ?? []} />
           </div>
         </Show>
       </Show>
       <footer class={styles.footer}>
-        <Show when={preview() && (formatted() || lineCount() > TEXT_COLLAPSED_LINES)}>
+        <Show when={preview() && (formatted() || isCut(collapsedText()))}>
           <button type="button" class={styles.toggle} aria-expanded={expanded()} onClick={() => setExpanded(!expanded())}>
-            {expanded() ? 'Collapse' : formatted() ? 'Expand' : `Expand (${Math.min(lineCount(), TEXT_EXPANDED_LINES)} of ${lineCount()} lines)`}
+            {expanded() ? 'Collapse' : expandLabel()}
           </button>
         </Show>
-        <Show when={preview() && (formatted() || lineCount() > TEXT_EXPANDED_LINES)}>
+        <Show when={preview() && (formatted() || isCut(expandedText()))}>
           <button type="button" class={styles.viewAll} onClick={() => setWindowOpen(true)}>
             View whole file
           </button>
@@ -133,7 +139,7 @@ export function TextAttachment(props: { attachment: ArchiveAttachment; onUnreada
         <ModalDialog id={`text-attachment-${a().id}`} open title={a().filename} size="wide" onClose={() => setWindowOpen(false)}>
           <div class={styles.window} onKeyDown={selectCode} tabIndex={-1}>
             <Show when={markdown()}><div class={styles.header}>{modePicker()}</div></Show>
-            <Show when={formatted()} fallback={<Code lines={lines() ?? []} />}>
+            <Show when={formatted()} fallback={<Code text={text()} language={language()} />}>
               <MarkdownDocument nodes={document()?.nodes ?? []} />
               <Show when={document()?.cut}><span class={styles.notice}>{MARKDOWN_CUT_NOTICE}</span></Show>
             </Show>
