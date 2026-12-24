@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ArchiveAttachment } from '@shared/contract';
-import { TEXT_COLLAPSED_LINES, TEXT_EXPANDED_LINES, TEXT_PREVIEW_COLUMNS } from '@shared/textFiles';
+import { TEXT_COLLAPSED_LINES, TEXT_EXPANDED_LINES, TEXT_PREVIEW_COLUMNS, textPreviewLength } from '@shared/textFiles';
 import { NO_PLUGIN_SOURCE, bundledPlugins } from '../bundledPlugins';
 import { tempDir } from './helpers';
 import type { TestNode } from './sectionSplitHarness';
@@ -86,13 +86,13 @@ afterAll(() => vi.unstubAllGlobals());
 it('draws no more of a one-line file than the preview has room for, and offers the rest', async () => {
   const content = JSON.stringify(Array.from({ length: 1_000 }, (_, id) => ({ id, name: `item ${id}` })));
   const view = await open(content);
-  expect(codes(view)).toEqual([content.slice(0, TEXT_COLLAPSED_LINES * TEXT_PREVIEW_COLUMNS)]);
+  expect(codes(view)).toEqual([content.slice(0, textPreviewLength(TEXT_COLLAPSED_LINES))]);
   expect(text(button(view, 'Expand')!)).toBe('Expand');
   press(view, 'Expand');
-  await expect.poll(() => codes(view)).toEqual([content.slice(0, TEXT_EXPANDED_LINES * TEXT_PREVIEW_COLUMNS)]);
+  await expect.poll(() => codes(view)).toEqual([content.slice(0, textPreviewLength(TEXT_EXPANDED_LINES))]);
   press(view, 'View whole file');
   await expect.poll(() => codes(view)[1]).toBe(content);
-  expect(codes(view)[0]).toHaveLength(TEXT_EXPANDED_LINES * TEXT_PREVIEW_COLUMNS);
+  expect(codes(view)[0]).toHaveLength(textPreviewLength(TEXT_EXPANDED_LINES));
 });
 
 it('colors only the lines it draws, as the whole file colors them', async () => {
@@ -104,6 +104,12 @@ it('colors only the lines it draws, as the whole file colors them', async () => 
   const runs = nodes(drawn).filter((node) => node.tag === 'span' && node.children.every((child) => child.tag === '#text')).map((node) => [text(node), (node.props.style as { color?: string } | undefined)?.color]);
   expect(runs).toEqual((await highlightLines(content, 'typescript')).slice(0, TEXT_COLLAPSED_LINES).flat().map((run) => [run.content, run.color]));
   expect(text(button(view, 'Expand')!)).toBe(`Expand (${TEXT_EXPANDED_LINES} of 300 lines)`);
+});
+
+it('shows lines a little wider than the card whole', async () => {
+  const lines = Array.from({ length: TEXT_COLLAPSED_LINES }, (_, i) => `${i}`.padEnd(TEXT_PREVIEW_COLUMNS + 20, '.'));
+  const view = await open([...lines, 'the next line'].join('\n'), 'notes.txt');
+  expect(codes(view)).toEqual([lines.join('\n')]);
 });
 
 it('shows a short file whole, with no controls', async () => {
