@@ -1,5 +1,5 @@
 // Each page persists its outbox in IndexedDB. On unlock, adopts queues from departed pages, including pre-reload owners.
-import { containedRoot } from '@plugin-sdk/renderer/containment';
+import { batchWrites, containedRoot } from '@plugin-sdk/renderer/containment';
 import { createEffect } from 'solid-js';
 import { api } from '@/api';
 import { MAX_CONCURRENT_UPLOADS, POST_WINDOW_PASSED, UPLOAD_CHUNK_BYTES, UPLOAD_GONE, mapConcurrent } from '@shared/compose';
@@ -194,6 +194,8 @@ const box = createOutbox<SavedDraft>({
   locked: isPostingLocked,
 });
 export const outgoing = (channelId: string) => box.outgoing(channelId).filter((m) => !sentRows.hasArchived(m.nonce));
+// A failed message hidden above would hold the channel's queue with no row to retry or discard.
+containedRoot(() => createEffect(() => box.dropPosted(sentRows.hasArchived)));
 export const { sendingDismissed, dismissSending, enqueue, retrySend, editSend, discardSend } = box;
 
 type SavedQueue = [key: string, records: OutboxRecord<SavedDraft>[]];
@@ -201,7 +203,9 @@ type SavedQueue = [key: string, records: OutboxRecord<SavedDraft>[]];
 /** Sends `queues` from this page; its own save lands before theirs are removed, so a reload between loses none. */
 async function adopt(queues: SavedQueue[]): Promise<void> {
   if (!queues.length) return;
-  box.load(await withFiles(queues.flatMap(([, records]) => records)));
+  const records = await withFiles(queues.flatMap(([, r]) => r));
+  // Dropping a posted one saves the queue: only once all are in, or the files of those still to load would go.
+  batchWrites(() => box.load(records));
   for (const [key] of queues) idbSet(key, undefined);
 }
 

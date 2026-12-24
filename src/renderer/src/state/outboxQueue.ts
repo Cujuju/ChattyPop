@@ -3,7 +3,7 @@
 // Saved on every change and loaded after a reload. A send that couldn't reach the desktop retries by itself while
 // Discord still dedupes its nonce. DOM-free (the app is injected), so it is tested directly; state/outbox.ts wires it.
 import { batchWrites, createStore } from '@plugin-sdk/renderer/containment';
-import { createSignal } from 'solid-js';
+import { createSignal, untrack } from 'solid-js';
 import { produce } from 'solid-js/store';
 import type { OwnerSend, PostedOwnerMessage } from '@shared/compose';
 import { MS_PER_MIN, MS_PER_S } from '@shared/units';
@@ -387,6 +387,14 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
     void pump(channelId);
   }
 
+  /** Drops each failed head the archive holds: it was posted, only its answer was lost. The ones behind it go on. */
+  function dropPosted(archived: (nonce: string) => boolean): void {
+    for (const [channelId, list] of Object.entries(outbox)) {
+      const head = list[0];
+      if (head?.status === 'failed' && archived(head.nonce)) untrack(() => discardSend(channelId, head.id));
+    }
+  }
+
   /** Posting locked: the automatic retry stops; pumps stop before their next send. */
   function suspend(): void {
     clearTimeout(retryTimer);
@@ -398,5 +406,5 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
     retryUnreachable();
   }
 
-  return { outgoing, sendingDismissed, dismissSending, enqueue, load, retryUnreachable, retrySend, editSend, discardSend, suspend, resume };
+  return { outgoing, sendingDismissed, dismissSending, enqueue, load, retryUnreachable, retrySend, editSend, discardSend, dropPosted, suspend, resume };
 }
