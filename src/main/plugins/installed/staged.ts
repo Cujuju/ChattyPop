@@ -15,13 +15,14 @@ function idsIn(root: string, name: string, onError: (id: string, err: unknown) =
   }
 }
 
-/** A free path in `trash` for plugin `id`'s folder: a crash, or a file held open, may have left an earlier one. */
-function trashPath(trash: string, id: string): string {
-  for (let n = 0; ; n++) {
-    const path = join(trash, n === 0 ? id : `${id}.${n}`);
-    if (!existsSync(path)) return path;
-  }
+/** The number of plugin `id`'s newest folder in `trash`, where failed starts may leave several: `<id>` is 0, `<id>.<n>` is n. -1 without any. */
+function newestIn(trash: string, id: string): number {
+  if (!existsSync(trash)) return -1;
+  const numbers = readdirSync(trash).map((name) => (name === id ? 0 : name.startsWith(`${id}.`) ? Number(name.slice(id.length + 1)) : NaN));
+  return Math.max(-1, ...numbers.filter(Number.isInteger));
 }
+
+const trashPath = (trash: string, id: string, n: number): string => join(trash, n === 0 ? id : `${id}.${n}`);
 
 /** Moves plugin `id`'s folder into the trash, when it is installed. */
 function discard(root: string, id: string): void {
@@ -29,7 +30,21 @@ function discard(root: string, id: string): void {
   if (!existsSync(dir)) return;
   const trash = join(root, TRASH_DIR);
   mkdirSync(trash, { recursive: true });
-  renameSync(dir, trashPath(trash, id));
+  renameSync(dir, trashPath(trash, id, newestIn(trash, id) + 1));
+}
+
+/** Puts plugin `id`'s staged copy in place of the installed one. When that fails, the copy last taken out goes back, also one a crash left in the trash. */
+function promote(root: string, id: string): void {
+  const dir = join(root, id);
+  discard(root, id);
+  try {
+    renameSync(join(root, STAGED_DIR, id), dir);
+  } catch (err) {
+    const trash = join(root, TRASH_DIR);
+    const newest = newestIn(trash, id);
+    if (newest >= 0) renameSync(trashPath(trash, id, newest), dir);
+    throw err;
+  }
 }
 
 /** Settles held staged copies: discard when replacement exists, otherwise restore to staged. Returns ids still held after failures; null when unlistable. */
@@ -54,10 +69,15 @@ function settleHeld(root: string, onError: (id: string, err: unknown) => void): 
 }
 
 /**
- * Settles held copies, applies removal markers then staged installs, and empties trash. Reports failures and defers that
- * plugin’s later steps until next startup. An unlistable held or removal folder defers every staged install, since any may be blocked.
+ * Settles held copies, applies removal markers then staged installs, and empties trash unless a step failed. Reports failures and defers
+ * that plugin’s later steps until next startup. An unlistable held or removal folder defers every staged install, since any may be blocked.
  */
-export function applyStaged(root: string, onError: (id: string, err: unknown) => void): void {
+export function applyStaged(root: string, report: (id: string, err: unknown) => void): void {
+  let failed = false;
+  const onError = (id: string, err: unknown): void => {
+    failed = true;
+    report(id, err);
+  };
   const blocked = settleHeld(root, onError);
   const removed = blocked && idsIn(root, REMOVED_DIR, onError);
   if (blocked && removed) {
@@ -74,13 +94,14 @@ export function applyStaged(root: string, onError: (id: string, err: unknown) =>
     for (const id of idsIn(root, STAGED_DIR, onError) ?? []) {
       if (blocked.has(id)) continue;
       try {
-        discard(root, id);
-        renameSync(join(root, STAGED_DIR, id), join(root, id));
+        promote(root, id);
       } catch (err) {
         onError(id, err);
       }
     }
   }
+  // A swap left undone may have its only working copy in the trash.
+  if (failed) return;
   try {
     rmSync(join(root, TRASH_DIR), { recursive: true, force: true });
   } catch (err) {

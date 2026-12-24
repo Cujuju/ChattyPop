@@ -1,5 +1,5 @@
 // Tests crash-safe staged changes, installed-plugin acceptance, host-module publication, and boot isolation from registries.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as sharedSdk from '@plugin-sdk/shared';
@@ -14,6 +14,16 @@ import { applyStaged } from '../src/main/plugins/installed/staged';
 import { host, installedRoot, sharedModule, writePlugin } from './installedFixtures';
 import { ROOT, closure, importsOf } from './rendererGraph';
 
+/** Folders whose rename fails, as one an antivirus holds open does on Windows. */
+const held = vi.hoisted(() => new Set<string>());
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  const renameSync: typeof fs.renameSync = (from, to) => {
+    if (held.has(String(from))) throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+    fs.renameSync(from, to);
+  };
+  return { ...fs, renameSync };
+});
 // @plugin-sdk/main's modules reach Electron when they load; these tests only read its export names.
 vi.mock('electron', () => ({ app: { getPath: () => '' }, dialog: {}, ipcMain: { handle: () => undefined } }));
 
@@ -94,6 +104,63 @@ describe('staged changes', () => {
     staged(root, 'swapped', '2.0.0');
     applyStaged(root, noErrors);
     expect(state(root)).toEqual({ lost: '1.0.0', swapped: '2.0.0' });
+  });
+
+  describe('when the staged copy cannot be moved into place', () => {
+    /** A start during which `app`'s staged copy is held open; the ids it reports. */
+    const heldStart = (root: string, also: string[] = []): string[] => {
+      const failed: string[] = [];
+      for (const path of [join(STAGED_DIR, 'app'), ...also]) held.add(join(root, path));
+      try { applyStaged(root, (id) => void failed.push(id)); } finally { held.clear(); }
+      return failed;
+    };
+
+    it('keeps the installed version for this start and updates on the next', () => {
+      const root = installedRoot();
+      writePlugin(root, 'app', { manifest: { version: '1.0.0' } });
+      staged(root, 'app', '2.0.0');
+      expect(heldStart(root)).toEqual(['app']);
+      expect(state(root)).toEqual({ app: '1.0.0', [STAGED_DIR]: 'app' });
+      applyStaged(root, noErrors);
+      expect(state(root)).toEqual({ app: '2.0.0' });
+    });
+
+    it('puts back the newest version a crash left in the trash', () => {
+      const root = installedRoot();
+      writePlugin(join(root, TRASH_DIR), 'app', { manifest: { version: '0.9.0' } });
+      writePlugin(root, 'app', { manifest: { version: '1.0.0' } });
+      renameSync(join(root, 'app'), join(root, TRASH_DIR, 'app.1'));
+      staged(root, 'app', '2.0.0');
+      expect(heldStart(root)).toEqual(['app']);
+      expect(state(root)).toEqual({ app: '1.0.0', [STAGED_DIR]: 'app', [TRASH_DIR]: 'app' });
+    });
+
+    it('puts back the version it took out, though an older one kept a higher number in the trash', () => {
+      const root = installedRoot();
+      writePlugin(join(root, TRASH_DIR), 'app.1', { manifest: { version: '0.9.0' } });
+      writePlugin(root, 'app', { manifest: { version: '1.0.0' } });
+      staged(root, 'app', '2.0.0');
+      expect(heldStart(root)).toEqual(['app']);
+      expect(state(root)).toMatchObject({ app: '1.0.0', [STAGED_DIR]: 'app' });
+    });
+
+    it('keeps the trash when it cannot read what is staged', () => {
+      const root = installedRoot();
+      writePlugin(join(root, TRASH_DIR), 'app', { manifest: { version: '1.0.0' } });
+      writeFileSync(join(root, STAGED_DIR), ''); // a file, so listing it fails
+      applyStaged(root, () => undefined);
+      expect(existsSync(join(root, TRASH_DIR, 'app'))).toBe(true);
+    });
+
+    it('keeps the trash while it holds the only working version', () => {
+      const root = installedRoot();
+      writePlugin(root, 'app', { manifest: { version: '1.0.0' } });
+      staged(root, 'app', '2.0.0');
+      expect(heldStart(root, [join(TRASH_DIR, 'app')])).toEqual(['app']);
+      expect(state(root)).toEqual({ [STAGED_DIR]: 'app', [TRASH_DIR]: 'app' });
+      expect(heldStart(root)).toEqual(['app']);
+      expect(state(root)).toEqual({ app: '1.0.0', [STAGED_DIR]: 'app' });
+    });
   });
 
   it("holds back a plugin's staged install while its removal marker can't be deleted, so the marker can't remove it later", () => {
