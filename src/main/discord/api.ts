@@ -1,5 +1,6 @@
 import { sleep } from '@shared/async';
 import { DiscordHttpError } from '@shared/discord';
+import { errorMessage } from '@shared/errors';
 import type { PaceTiming } from '@shared/settings';
 import { MS_PER_S } from '@shared/units';
 import { diag, redactIds } from '../diagnostics';
@@ -19,6 +20,9 @@ const MIN_REQUEST_INTERVAL_MS = 1000;
 const MAX_ATTEMPTS = 5;
 
 export class DiscordAuthError extends Error {}
+
+/** The page's fetch failed (offline, a dropped connection): Discord gave no answer, so the request says nothing about what it asked for. */
+export class DiscordNoAnswerError extends Error {}
 
 /** An Invalid Form Body's field errors (`{ attachments: { 0: { description: { _errors: [{ message }] } } } }`) as `path: message`. */
 function fieldErrors(errors: unknown, path: readonly string[] = []): string[] {
@@ -343,7 +347,9 @@ export class DiscordApi implements DiscordClient {
       if (attempt === 1) this.shapes.check(routeTemplate(method, url), carried(url, body && 'text' in body ? body.text : null));
       // Ours, not the client's: header capture must not take it for the client's latest.
       const release = this.capture.own(method, url.href);
-      const answer = await pageFetch(page, url.href, { method, headers: sent, body, credentials: 'include' }).finally(release);
+      const answer = await pageFetch(page, url.href, { method, headers: sent, body, credentials: 'include' })
+        .catch((err: unknown) => { throw new DiscordNoAnswerError(errorMessage(err), { cause: err }); })
+        .finally(release);
       this.limits.note(route, answer);
       return answer;
     };
