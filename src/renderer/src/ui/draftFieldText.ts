@@ -1,4 +1,5 @@
 import type { CustomEmoji } from '@shared/emoji';
+import { cutText } from '@shared/text';
 
 export type DraftFieldPart = { text: string; emoji?: CustomEmoji };
 
@@ -27,6 +28,10 @@ export function draftFieldBoundary(parts: readonly DraftFieldPart[], offset: num
   }
   return Math.max(0, Math.min(offset, start));
 }
+
+/** The start of `text` that fits in `room` characters, ending before an emoji or character that doesn't fit whole. */
+export const cutToRoom = (text: string, room: number, picked: ReadonlyMap<string, CustomEmoji>): string =>
+  cutText(text, draftFieldBoundary(draftFieldParts(text, picked), room));
 
 /** Typing or deleting inside a word: spelling leaves that word unmarked until the caret leaves it. */
 export const editsWord = (inputType: string): boolean => inputType === 'insertText' || inputType.startsWith('delete');

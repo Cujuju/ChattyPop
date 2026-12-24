@@ -5,7 +5,7 @@ import { DISCORD_TEXT_MAX } from '@shared/discord';
 import { expandEmojiTokens } from '@shared/compose';
 import { emojiUrl, type CustomEmoji } from '@shared/emoji';
 import { customEmojiEntries, draftText, setDraftText } from '@/state/drafts';
-import { draftFieldBoundary, draftFieldParts, editsWord } from './draftFieldText';
+import { cutToRoom, draftFieldBoundary, draftFieldParts, editsWord } from './draftFieldText';
 import { draftFieldOffset, readDraftField, selectDraftField } from './draftFieldDom';
 import { DraftFieldHistory, type FieldSelection } from './draftFieldHistory';
 import { draftFieldSpelling } from './draftFieldSpelling';
@@ -70,7 +70,10 @@ export function EmojiTextField(props: FieldProps & TextSource) {
   let beforeEdit: FieldSelection = caret;
   let history = new DraftFieldHistory(props.text());
   let currentKey = props.textKey;
-  const max = (): number => props.maxLength ?? DISCORD_TEXT_MAX;
+  /** The longest text an edit may leave: text already past the field's limit (sent with Nitro's) can shrink, never grow. */
+  const limit = (): number => Math.max(props.maxLength ?? DISCORD_TEXT_MAX, props.text().length);
+  /** Characters that can replace `start`..`end`. */
+  const roomFor = (start: number, end: number): number => limit() - (handle.value.length - (end - start));
   const remember = (): void => {
     const selection = window.getSelection();
     if (!selection?.rangeCount || !field.contains(selection.anchorNode) || !field.contains(selection.focusNode)) return;
@@ -127,7 +130,7 @@ export function EmojiTextField(props: FieldProps & TextSource) {
     remember();
     const text = readDraftField(field);
     // Composition/autocorrect can edit without a cancellable beforeinput. Keep the textarea's original limit.
-    if (text.length > max()) { if (!composing) show(props.text(), beforeEdit); return; }
+    if (text.length > limit()) { if (!composing) show(props.text(), beforeEdit); return; }
     if (inWord || composing) spelling.typed(caret.start);
     if (composing) { commit(text); spelling.update(); return; }
     history.record(text, beforeEdit, caret, typing);
@@ -150,8 +153,7 @@ export function EmojiTextField(props: FieldProps & TextSource) {
       const selected = start !== end;
       start = draftFieldBoundary(parts, start);
       end = draftFieldBoundary(parts, end, selected);
-      const room = max() - (handle.value.length - (end - start));
-      if (text.length > room) return;
+      if (text.length > roomFor(start, end)) return;
       const focused = document.activeElement === field;
       // A phone pick kept open returns focus to its picker afterwards.
       const previous = document.activeElement as HTMLElement | null;
@@ -179,6 +181,11 @@ export function EmojiTextField(props: FieldProps & TextSource) {
     if (document.activeElement === field) select(Math.min(caret.start, text.length), Math.min(caret.end, text.length));
     spelling.update();
   });
+  /** Pasted or dropped text goes in as far as it fits, as in a textarea; a picked emoji or a correction goes in whole or not at all. */
+  const insertPlain = (data: DataTransfer | null): void => {
+    const text = cutToRoom(data?.getData('text/plain') ?? '', roomFor(handle.selectionStart, handle.selectionEnd), props.picked());
+    if (text) handle.replaceText(text);
+  };
   const clipboard = (event: ClipboardEvent, cut: boolean): void => {
     remember();
     if (caret.start === caret.end) return;
@@ -212,7 +219,7 @@ export function EmojiTextField(props: FieldProps & TextSource) {
       if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') { event.preventDefault(); travel(event.inputType === 'historyRedo'); return; }
       if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') { event.preventDefault(); if (!props.singleLine) handle.replaceText('\n'); return; }
       if (event.inputType.startsWith('format')) event.preventDefault();
-      if (event.inputType === 'insertText' && event.data && handle.value.length - (handle.selectionEnd - handle.selectionStart) + event.data.length > max()) event.preventDefault();
+      if (event.inputType === 'insertText' && event.data && event.data.length > roomFor(handle.selectionStart, handle.selectionEnd)) event.preventDefault();
     }}
     onKeyDown={(event) => {
       if (!event.isComposing && (event.ctrlKey || event.metaKey) && !event.altKey && (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y')) {
@@ -226,12 +233,12 @@ export function EmojiTextField(props: FieldProps & TextSource) {
       props.onPaste?.(event);
       if (event.defaultPrevented) return;
       event.preventDefault();
-      handle.replaceText(event.clipboardData?.getData('text/plain') ?? '');
+      insertPlain(event.clipboardData);
     }}
     onDrop={(event) => {
       props.onDrop?.(event);
       if (event.defaultPrevented) return;
       event.preventDefault();
-      handle.replaceText(event.dataTransfer?.getData('text/plain') ?? '');
+      insertPlain(event.dataTransfer);
     }} />;
 }
