@@ -19,6 +19,8 @@ import { unreadCounts } from './unreadCounts';
 type Patch = (guilds: DirectoryGuild[]) => DirectoryGuild[];
 /** Patches since the newest directory read began: its answer may predate them, so they apply to it again. */
 let sinceRead: Patch[] | null = null;
+/** Privacy changed after the directory shown was read: it may name hidden servers, so a failed read can't keep it. */
+let beforePrivacy = false;
 
 let connection = 0;
 let retryDirectory = false;
@@ -40,7 +42,10 @@ async function readDirectory(): Promise<DirectoryGuild[]> {
   try {
     const guilds = await api.core.directory();
     const result = patches.reduce((g, patch) => patch(g), guilds);
-    setArchiveDirectory(result);
+    if (sinceRead === patches) {
+      setArchiveDirectory(result);
+      beforePrivacy = false;
+    }
     return result;
   } catch (error) {
     // A failed read must not throw from directory() into every view; the next invalidation reads again.
@@ -51,7 +56,9 @@ async function readDirectory(): Promise<DirectoryGuild[]> {
     reportFailure(error);
     // A bridge may throw synchronously during createResource's first fetch, before directoryResult is assigned.
     await Promise.resolve();
-    return untrack(() => directoryResult.latest) ?? [];
+    if (!beforePrivacy) return untrack(() => directoryResult.latest) ?? [];
+    if (sinceRead === patches) setArchiveDirectory([]);
+    return [];
   } finally {
     if (sinceRead === patches) sinceRead = null;
   }
@@ -285,7 +292,10 @@ function scopeChanged(): void {
   void refetchDirectory();
 }
 onAppEvent('opt-in-changed', scopeChanged);
-onAppEvent('privacy-changed', scopeChanged);
+onAppEvent('privacy-changed', () => {
+  beforePrivacy = true;
+  scopeChanged();
+});
 // A closed DM's avatar comes from its messages, which needs the owner known: read before READY named them, it had none.
 onAppEvent('self-changed', scopeChanged);
 

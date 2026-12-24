@@ -65,7 +65,7 @@ export const closePerson = (): void => {
   setTarget(null);
 };
 
-// Privacy mode changed: hidden servers and channels leave or rejoin the profile.
+// Privacy mode changed: hidden servers and channels leave or rejoin the profile (cachedThenLive does so for Discord's).
 onAppEvent('privacy-changed', () => {
   void person.invalidate();
 });

@@ -33,14 +33,18 @@ export function storeProfile(db: Db, f: FetchedProfile): DiscordProfile {
   return cachedProfile(db, f.userId, f.guildId)!;
 }
 
-/** The last profile Discord sent for this person in this server; null before the first. */
+const hiddenByPrivacy = (db: Db, guildId: string): boolean => db.prepare('SELECT 1 FROM hidden_ids WHERE id = ?').get(guildId) !== undefined;
+
+/** The last profile Discord sent for this person in this server, without its member profile while privacy mode hides the server; null before the first. */
 export function cachedProfile(db: Db, userId: string, guildId: string | null): DiscordProfile | null {
   const row = db
     .prepare('SELECT profile_json AS json, note, friends_since AS friendsSince, fetched_at AS fetchedAt FROM discord_profiles WHERE user_id = ? AND guild_id = ?')
     .get(userId, guildId ?? NO_GUILD) as { json: string; note: string | null; friendsSince: number | null; fetchedAt: number } | undefined;
   if (!row) return null;
   const raw = JSON.parse(row.json) as RawProfile;
-  const mem = raw.guild_member;
+  const hidden = guildId !== null && hiddenByPrivacy(db, guildId);
+  const mem = hidden ? undefined : raw.guild_member;
+  const memberProfile = hidden ? undefined : raw.guild_member_profile;
   const roleIds = JSON.stringify(mem?.roles ?? []);
   const roles = db
     .prepare(
@@ -57,8 +61,8 @@ export function cachedProfile(db: Db, userId: string, guildId: string | null): D
     guildId,
     banner: raw.user_profile?.banner ?? raw.user.banner ?? null,
     accentColor: raw.user_profile?.accent_color ?? raw.user.accent_color ?? null,
-    bio: mem?.bio || raw.guild_member_profile?.bio || raw.user_profile?.bio || raw.user.bio || '',
-    pronouns: raw.guild_member_profile?.pronouns || raw.user_profile?.pronouns || '',
+    bio: mem?.bio || memberProfile?.bio || raw.user_profile?.bio || raw.user.bio || '',
+    pronouns: memberProfile?.pronouns || raw.user_profile?.pronouns || '',
     badges: (raw.badges ?? []).map((b) => ({ id: b.id, description: b.description, icon: b.icon, link: b.link ?? null })),
     joinedAt: mem?.joined_at ? Date.parse(mem.joined_at) : null,
     roles,

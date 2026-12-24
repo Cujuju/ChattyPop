@@ -2,10 +2,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RawRole } from '@shared/discord';
 import type { FetchedProfile } from '@shared/types/discordProfile';
-import type { Db } from '../src/core/db';
+import { setSetting, type Db } from '../src/core/db';
 import type { Archive } from '../src/core/archive';
 import { cachedMutualFriends, cachedProfile, cachedReactors, storeMutualFriends, storeProfile, storeReactors } from '../src/core/discordProfiles';
 import { messagePage } from '../src/core/queries/messages';
+import { SETTINGS_KEYS } from '@shared/settings';
 import { rawMessage, seedArchive, tempDb } from './helpers';
 import { ARRIVAL } from '../src/core/arrival';
 
@@ -50,6 +51,16 @@ describe("Discord's profile cache", () => {
     expect(db.prepare('SELECT nick, roles FROM members WHERE guild_id = ? AND user_id = ?').get(GUILD, alice.id)).toEqual({ nick: 'Ally', roles: '[]' });
     storeProfile(db, { ...fetched({ guild_member: { nick: null } }), fetchedAt: T0 + 2 });
     expect(db.prepare('SELECT nick, roles FROM members WHERE guild_id = ? AND user_id = ?').get(GUILD, alice.id)).toEqual({ nick: null, roles: '[]' });
+  });
+
+  it("leaves out a hidden server's member profile, roles and mutual entry while privacy mode is on", () => {
+    storeProfile(db, fetched({ guild_member: { joined_at: '2025-09-17T16:35:09.015000+00:00', nick: 'Ally', roles: [MOD.id], bio: 'member bio' }, guild_member_profile: { bio: 'member bio', pronouns: 'member pronouns' } }));
+    archive.setGuildHideInPrivacy(GUILD, true);
+    expect(cachedProfile(db, alice.id, GUILD)).toMatchObject({ bio: 'member bio', pronouns: 'member pronouns', roles: [{ id: MOD.id }] });
+    setSetting(db, SETTINGS_KEYS.privacyMode, true);
+    expect(cachedProfile(db, alice.id, GUILD)).toMatchObject({ bio: 'user bio', pronouns: 'she/her', roles: [], joinedAt: null, mutualGuilds: [{ id: OTHER_GUILD }] });
+    setSetting(db, SETTINGS_KEYS.privacyMode, false);
+    expect(cachedProfile(db, alice.id, GUILD)).toMatchObject({ bio: 'member bio', roles: [{ id: MOD.id }] });
   });
 
   it('reads back as the profile window shows it: roles highest first, known mutual servers, member fields', () => {
