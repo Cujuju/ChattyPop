@@ -168,8 +168,11 @@ export function createPagedList<T extends { id: string | number }>(
       const page = await shownRead(activeSignal, () => fetchOlder(oldest, activeSignal));
       if (mine !== generation) return 0;
       activeSignal.throwIfAborted();
-      setState({ items: atStart ? [...state.items, ...page] : [...page, ...state.items], reachedStart: page.length < pageSize });
-      return page.length;
+      // An in-place refresh may have reached back past the row this page was asked from.
+      const have = new Set(state.items.map((i) => i.id));
+      const additions = page.filter((i) => !have.has(i.id));
+      setState({ items: atStart ? [...state.items, ...additions] : [...additions, ...state.items], reachedStart: page.length < pageSize });
+      return additions.length;
     } catch (error) {
       if (!activeSignal.aborted) throw error;
       return 0;
