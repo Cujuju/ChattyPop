@@ -28,7 +28,7 @@ import { BackfillControl, historyText } from './BackfillControl';
 import { ChannelHistoryControls, channelHistoryMeta } from './ChannelHistoryControls';
 import { ReverifyControls } from './ReverifyControls';
 import { StorageLocation } from './StorageLocation';
-import { Card, Note, NumberField, Row, SectionsPage, Stat, Stats, choiceOptions, settingsControl as c, type ChoiceText } from './SettingsLayout';
+import { Card, ErrorNote, Note, NumberField, Row, SectionsPage, Stat, Stats, choiceOptions, settingsControl as c, type ChoiceText } from './SettingsLayout';
 
 /** Suggested cap when turning the limit on: generous for a few busy channels. */
 const DEFAULT_ATTACHMENT_CAP_GB = 10;
@@ -142,6 +142,7 @@ function StorageBody() {
   const s = archiveSettings;
   return (
     <>
+      <ErrorNote error={coreStatus.failure && `Couldn't read the archive's size: ${coreStatus.failure}`} />
       <Show when={coreStatus()}>
         {(st) => (
           <Stats>

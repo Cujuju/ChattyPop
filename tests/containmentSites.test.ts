@@ -39,6 +39,14 @@ it('22: no direct Solid computation runs at module initialization', () => {
   expect(inventory.flatMap(({ file, initial }) => initial.map((site) => `${file}:${site.line}: ${site.name}`))).toEqual([]);
 });
 
+it('23: no module exports a resource that throws from its readers after a failed read (use keptRead or keyedResource)', () => {
+  // The emoji and reaction reads go through expressions.ts `loaded`; pluginPanels' loader never rejects.
+  const guarded = ['expressionCatalog', 'frequentEmoji', 'unicodeEmoji', 'ownReactions', 'pluginPanels'];
+  const exported = files(join(ROOT, 'src')).flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(/^export const \[(\w+)[^=]*\] = [^;]*?\bcreateResource\b/gm)].map((m) => m[1]!));
+  expect(exported.filter((name) => !guarded.includes(name))).toEqual([]);
+});
+
 it('only the containment leaf may escape direct Solid calls', () => {
   expect(inventory.filter(({ file }) => file !== LEAF).flatMap(({ file, escapes }) => escapes.map((site) => `${file}:${site.line}: ${site.message}`))).toEqual([]);
 });

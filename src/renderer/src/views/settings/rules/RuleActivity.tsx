@@ -56,9 +56,9 @@ export function RuleActivity(props: { rule: Rule }) {
     <Step collapsed title="Recent runs" note={summary()}>
       <div class={styles.card}>
         <Show
-          when={ruleRuns().length}
+          when={ruleRuns()?.length}
           fallback={
-            <p class={styles.empty}>No runs yet.</p>
+            <p class={styles.empty}>{ruleRuns.failure ? `Couldn't load the runs: ${ruleRuns.failure}` : ruleRuns() ? 'No runs yet.' : 'Loading…'}</p>
           }
         >
           <table class={styles.runs}>

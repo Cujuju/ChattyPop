@@ -10,7 +10,7 @@ import { createAction } from '@/ui/action';
 import { countText } from '@/ui/format';
 import { Select } from '@/ui/Select';
 import { RailAddFoot, railAddText, type RailAdd } from '../RailAdd';
-import { Page, SettingsButton } from '../SettingsLayout';
+import { ErrorNote, Page, SettingsButton } from '../SettingsLayout';
 import { RuleSwitch } from './fields';
 import { NewRule } from './NewRule';
 import { RuleEditor } from './RuleEditor';
@@ -93,6 +93,8 @@ function RulesWorkspace() {
 
   return (
     <div class={styles.body} data-section="rules">
+      {/* Above the layout: a narrow page hides the rail. */}
+      <ErrorNote error={rules.failure && `Couldn't load the rules: ${rules.failure}`} />
       <div class={styles.layout}>
         <nav class={styles.rail} aria-label="Rules">
           <input
@@ -153,7 +155,7 @@ function RulesWorkspace() {
         </div>
         {/* Keyed on the rule: refreshed run counts must not remount the page and drop unsaved edits. */}
         <Branch fallback={<p class={styles.empty}>Pick a rule to edit it, or add one.</p>}>
-          <Match when={current() === NEW || (!rules().length && !current())}>
+          <Match when={current() === NEW || (rules.loaded && !rules().length && !current())}>
             <NewRule />
           </Match>
           <Match when={current() === DRAFT}>

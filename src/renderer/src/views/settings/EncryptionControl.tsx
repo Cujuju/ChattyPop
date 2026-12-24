@@ -1,7 +1,7 @@
 // Settings and provider presentation composed from active feature wording.
 import { api } from '@/api';
 import { encryptionText } from '@/plugins/presentation';
-import { coreStatus, refetchCoreStatus } from '@/state/core';
+import { coreStatus } from '@/state/core';
 import { createAction } from '@/ui/action';
 import { Switch } from '@/ui/Switch';
 import { Card, ErrorNote, Row } from './SettingsLayout';
@@ -13,7 +13,7 @@ export function EncryptionControl() {
   const toggle = (on: boolean): void => {
     void action.run(async () => {
       await api.storage.setEncrypted(on);
-      await refetchCoreStatus();
+      await coreStatus.refetch();
     });
   };
   return (

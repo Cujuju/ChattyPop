@@ -8,9 +8,6 @@ import { newRuleInput } from '@shared/ruleSpec';
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
 
 const host = vi.hoisted(() => ({ nextId: 1, finish: [] as (() => void)[] }));
-vi.mock('@plugin-sdk/renderer/containment', () => ({
-  containedRoot: <T>(fn: () => T): T => (createRequire(import.meta.url)('solid-js/dist/solid.cjs') as typeof import('solid-js')).createRoot(fn),
-}));
 vi.mock('@plugin-sdk/renderer/settings', () => {
   const { createSignal } = createRequire(import.meta.url)('solid-js/dist/solid.cjs') as typeof import('solid-js');
   return { createSetting: <T>(_key: string, initial: T) => createSignal(initial) };

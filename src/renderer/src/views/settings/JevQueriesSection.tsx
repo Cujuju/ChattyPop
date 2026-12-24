@@ -9,7 +9,7 @@ import { Icon } from '@/ui/icons';
 export { showJevQuery, jevView } from '@/state/jevNavigation';
 import { Select } from '@/ui/Select';
 import { JevQueryEditor } from './JevQueryEditor';
-import { PageHead } from './SettingsLayout';
+import { ErrorNote, PageHead } from './SettingsLayout';
 import styles from './JevQueriesSection.module.css';
 
 const TYPE_TAG = { noul: 'Y/N', choice: 'Pick', score: 'Score' } as const;
@@ -107,8 +107,11 @@ export function JevQueriesSection() {
           <Select value={selected()?.id ?? ''} options={queries().map((d) => ({ value: d.id, label: `${d.group} · ${d.label}` }))} label="Query" onChange={setSelected} />
         </div>
         {/* Keyed: switching queries remounts the editor with that query's saved version. */}
-        <Show when={selected()} keyed>
-          {(def) => <JevQueryEditor def={def} />}
+        {/* Without the stored edits the editor would show defaults, and saving would replace an edit nobody has seen. */}
+        <Show when={jevQueryOverrides.loaded} fallback={<ErrorNote error={jevQueryOverrides.failure && `Couldn't load your edits: ${jevQueryOverrides.failure}`} />}>
+          <Show when={selected()} keyed>
+            {(def) => <JevQueryEditor def={def} />}
+          </Show>
         </Show>
       </div>
     </section>

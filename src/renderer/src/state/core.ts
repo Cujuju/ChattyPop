@@ -1,10 +1,9 @@
-import { containedRoot } from '@plugin-sdk/renderer/containment';
+import { keptRead } from '@plugin-sdk/renderer/keptRead';
 import { api } from '@/api';
-import { createResource } from 'solid-js';
 import { onAppEvent, onArchiveChange } from './events';
 
 /** Storage health from the core process; refreshed whenever the archive changes (events are coalesced in core). */
-export const [coreStatus, { refetch: refetchCoreStatus }] = containedRoot(() => createResource(() => api.core.status()));
+export const coreStatus = keptRead(() => api.core.status());
 
-onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'attachments', 'disk', 'channels'] }, () => refetchCoreStatus());
-onAppEvent('status-changed', () => void refetchCoreStatus());
+onArchiveChange({ kinds: ['messages', 'edits', 'deletes', 'attachments', 'disk', 'channels'] }, () => coreStatus.refetch());
+onAppEvent('status-changed', () => void coreStatus.refetch());

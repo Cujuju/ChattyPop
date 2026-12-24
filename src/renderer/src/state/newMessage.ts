@@ -1,6 +1,7 @@
 // Starting conversations (docs/dms.md §4.3, §3.6): the New message window, who it offers, and opening what was started.
 // The same window adds friends to a conversation (§4.4).
 import { containedRoot } from '@plugin-sdk/renderer/containment';
+import { settled } from '@plugin-sdk/renderer/settled';
 import { api } from '@/api';
 import { createResource, createSignal } from 'solid-js';
 import { DM_CHANNEL_TYPE, DM_GUILD_ID } from '@shared/discord';
@@ -66,6 +67,8 @@ export const makesGroup = (c: DmChannel): boolean => c.kind === DM_CHANNEL_TYPE;
 const [friends, { mutate: setFriends, refetch: refetchFriends }] = containedRoot(() => createResource(() => open() || undefined, () => api.discord.friends(), {
   initialValue: [],
 }));
+/** The friends read so far; none after a failed read, which the next opening repeats. */
+const knownFriends = (): Friend[] => settled(friends) ?? [];
 // Another account's friends never show: dropped at once, then read again if the window is open.
 onAppEvent('self-changed', () => {
   setFriends([]);
@@ -93,7 +96,7 @@ const friendDetail = (f: Friend): string => (f.since ? `${f.username} · friend 
  * name; each once, and none in `exclude`.
  */
 export function candidates(query: string, exclude: ReadonlySet<string> = new Set()): Candidate[] {
-  const byId = new Map(friends().map((f) => [f.id, f]));
+  const byId = new Map(knownFriends().map((f) => [f.id, f]));
   const seen = new Set(exclude);
   const out: Candidate[] = [];
   for (const c of openOneToOnes()) {
@@ -103,7 +106,7 @@ export function candidates(query: string, exclude: ReadonlySet<string> = new Set
     const f = byId.get(p.id);
     out.push({ id: p.id, name: f?.name ?? p.name, avatar: f?.avatar ?? p.avatar, detail: f ? friendDetail(f) : 'Direct message', friend: !!f, dmId: c.id, section: 'dms' });
   }
-  for (const f of friends()) {
+  for (const f of knownFriends()) {
     if (seen.has(f.id)) continue;
     out.push({ id: f.id, name: f.name, avatar: f.avatar, detail: friendDetail(f), friend: true, dmId: null, section: 'friends' });
   }

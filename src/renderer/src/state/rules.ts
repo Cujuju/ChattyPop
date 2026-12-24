@@ -1,7 +1,8 @@
 // Rule editing, run history and managed switches supplied by active plugins.
-import { containedRoot, onCleanup } from '@plugin-sdk/renderer/containment';
+import { onCleanup } from '@plugin-sdk/renderer/containment';
+import { keptRead } from '@plugin-sdk/renderer/keptRead';
 import { api } from '@/api';
-import { createResource, createSignal } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import type { PersonMatch } from '@shared/contract';
 import type { Rule, RuleInput, RulePreview, RuleRun, RuleSpec } from '@shared/rules';
@@ -9,6 +10,7 @@ import type { RuleFileFormat } from '@shared/ruleKinds/host';
 import { newRuleInput } from '@shared/ruleSpec';
 import { confirmDialog } from './dialogs';
 import { onAppEvent } from './events';
+import { keyedResource } from './keyedResource';
 import { managedControl } from './managedControls';
 import { keyedById } from './paged';
 import { openRules } from './ui';
@@ -24,10 +26,7 @@ export const [rulesFilter, setRulesFilter] = createSetting<string>(SETTINGS_KEYS
 const RUN_PAGE_SIZE = 50;
 const core = api.core;
 
-export const [rules, { refetch: refetchRules }] = containedRoot(() => createResource<Rule[]>(() => core.rules(), {
-  initialValue: [],
-  storage: keyedById,
-}));
+export const rules = keptRead<Rule[]>(() => core.rules(), [], keyedById);
 
 /** The Rules page's open page: a rule id, 'new' (picking what a new rule starts as), 'draft' (editing it), or null for none. */
 export type RulePage = number | 'new' | 'draft' | null;
@@ -72,21 +71,22 @@ export async function setOpenRuleId(page: RulePage): Promise<boolean> {
 /** What a new rule starts as (the template picked). */
 export const [newRuleDraft, setNewRuleDraft] = createSignal<RuleInput>(newRuleInput());
 
-export const [ruleRuns, { refetch: refetchRuns }] = containedRoot(() => createResource(
-  () => {
-    const id = openRuleId();
-    return typeof id === 'number' ? id : null;
-  },
-  (id): Promise<RuleRun[]> => core.ruleRuns(id, RUN_PAGE_SIZE),
-  { initialValue: [] },
-));
-
-const refetchAll = (): void => {
-  void refetchRules();
-  if (typeof openRuleId() === 'number') void refetchRuns();
+/** The stored rule whose page is open; null for a new one or none. */
+const openStoredRule = (): number | null => {
+  const id = openRuleId();
+  return typeof id === 'number' ? id : null;
 };
-onAppEvent('rules-changed', refetchAll);
-onAppEvent('privacy-changed', refetchAll);
+/** The open rule's runs; none of another rule's while they load or after they failed. */
+export const ruleRuns = keyedResource(openStoredRule, (id): Promise<RuleRun[]> => core.ruleRuns(id, RUN_PAGE_SIZE));
+
+onAppEvent('rules-changed', () => {
+  void rules.refetch();
+  void ruleRuns.refetch();
+});
+onAppEvent('privacy-changed', () => {
+  void rules.refetch();
+  void ruleRuns.invalidate(); // a run may quote a message now hidden
+});
 
 /** Edits typed into a new rule's draft while it was added, by the added rule's id, for its editor to open with. */
 const addedEdits = new Map<number, RuleInput>();
@@ -97,7 +97,7 @@ const addedEdits = new Map<number, RuleInput>();
  */
 export async function createRule(input: RuleInput, edited: () => RuleInput | null): Promise<void> {
   const id = await core.createRule(input);
-  await refetchRules();
+  await rules.refetch();
   const draft = edited();
   if (draft) addedEdits.set(id, draft);
   setOpenPage(id);
@@ -112,13 +112,13 @@ export function editsWhileAdded(id: number): RuleInput | null {
 
 export async function saveRule(id: number, input: RuleInput): Promise<void> {
   await core.updateRule(id, input);
-  await refetchRules();
+  await rules.refetch();
 }
 
 export async function deleteRule(id: number): Promise<void> {
   await core.deleteRule(id);
   if (openRuleId() === id) setOpenPage(null);
-  await refetchRules();
+  await rules.refetch();
 }
 
 /** Asks, then deletes; false when the owner cancels. */
@@ -135,14 +135,14 @@ export async function duplicateRule(r: Rule): Promise<void> {
   input.spec.actions = input.spec.actions.map((a) => ({ ...a, id: crypto.randomUUID() }));
   const id = await core.createRule(input);
   if (r.group) await core.setRuleGroup([id], r.group);
-  await refetchRules();
+  await rules.refetch();
   setOpenPage(id);
 }
 
 /** Lists `ids` under the named group; null = ungrouped. */
 export async function setRuleGroup(ids: number[], group: string | null): Promise<void> {
   await core.setRuleGroup(ids, group);
-  await refetchRules();
+  await rules.refetch();
 }
 
 /** A rule's editable fields as a plain copy, detached from the rules store. */
