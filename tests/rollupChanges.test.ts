@@ -1,8 +1,11 @@
 import { expect, it, onTestFinished } from 'vitest';
-import { tempDb } from './helpers';
+import { rawMessage, seedArchive, tempDb } from './helpers';
 import { installRollupStore } from '../src/core/rollups/store';
 import { installRollupTriggers } from '../src/core/rollups/triggers';
 import { expandRollupChanges } from '../src/core/rollups/changes';
+import { ARRIVAL } from '../src/core/arrival';
+import { compressRawJson } from '../src/core/db';
+import { applyPollVoteEvent } from '../src/core/pollVotes';
 import { MS_PER_DAY } from '@shared/units';
 
 const START = Date.UTC(2026, 0, 1);
@@ -57,4 +60,31 @@ it('waits for a nullable attachment timestamp before recording its partition', (
   expect(db.prepare('SELECT * FROM rollup_changes').all()).toEqual([]);
   db.prepare("UPDATE attachments SET ts = ? WHERE id = 'file'").run(START);
   expect(db.prepare('SELECT * FROM rollup_changes').all()).toEqual([{ channel_id: 'channel', day: '2026-01-01', kind: 'attachments' }]);
+});
+
+it('leaves a day settled when only reactions, poll votes or storage change', () => {
+  const db = tempDb(); onTestFinished(() => { db.close(); });
+  installRollupStore(db); installRollupTriggers(db);
+  const archive = seedArchive(db, [{ id: 'channel' }]);
+  const poll = { question: { text: 'Which?' }, answers: [{ answer_id: 1, poll_media: { text: 'This' } }] };
+  const message = rawMessage('channel', START, 'text', { poll } as never);
+  archive.ingestMessages([message], ARRIVAL.gateway);
+  const marks = () => db.prepare('SELECT DISTINCT kind FROM rollup_changes ORDER BY kind').pluck().all();
+  const payload = () => db.prepare('SELECT raw_json FROM messages').pluck().get() as string;
+  const store = db.prepare('UPDATE messages SET raw_json = ?');
+  const target = { channel_id: 'channel', message_id: message.id, user_id: 'other' };
+  db.exec('DELETE FROM rollup_changes');
+
+  expect(archive.applyReaction('MESSAGE_REACTION_ADD', { ...target, emoji: { id: null, name: '👍' } }, 'me')).toBe(true);
+  expect(applyPollVoteEvent(db, 'MESSAGE_POLL_VOTE_ADD', { ...target, answer_id: 1 }, 'me')).toBe(true);
+  const text = payload();
+  store.run(compressRawJson(text));
+  expect(marks()).toEqual([]);
+
+  // Payload changes that are edits still count, damaged payloads included.
+  store.run(text); db.exec('DELETE FROM rollup_changes');
+  store.run(JSON.stringify({ ...JSON.parse(text), embeds: [{ title: 'Preview' }] }));
+  expect(marks()).toEqual(['deletes', 'edits']);
+  db.exec('DELETE FROM rollup_changes'); store.run('{damaged');
+  expect(marks()).toEqual(['deletes', 'edits']);
 });
