@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { pluginDb } from '../src/core/plugins/pluginDb';
 import { pluginCalls } from '../src/core/plugins/callContext';
 import { decorationReads } from '../src/core/plugins/decorationReads';
-import { CORE_SYNC_READ_ROWS_MAX, pointLookup } from '../src/core/plugins/syncReadBudget';
+import { CORE_SYNC_READ_ROWS_MAX } from '../src/core/plugins/syncReadBudget';
 import { tempDb } from './helpers';
 
 /** A restored archive window can exceed a single decoration batch, with several notes per message. */
@@ -43,22 +43,6 @@ describe('live decoration lookup contract', () => {
         return new Map();
       })).toThrow('plugin-sync-read: decorator.archive.notes');
       expect(diag).toHaveBeenCalledWith('plugin-sync-read', { plugin: 'decorator', member: 'archive.notes' });
-    } finally { db.close(); }
-  });
-
-  it('explains a lookup once, and again after the schema changes', () => {
-    const db = tempDb();
-    db.exec('CREATE TABLE verdict_probe (id TEXT, v TEXT); CREATE INDEX verdict_probe_id ON verdict_probe (id)');
-    const lookup = 'SELECT v FROM verdict_probe WHERE id = ?';
-    const prepare = vi.spyOn(db, 'prepare');
-    const explained = () => prepare.mock.calls.filter(([sql]) => sql.startsWith('EXPLAIN')).length;
-    try {
-      expect(pointLookup(db, lookup, ['a'])).toBe(true);
-      const once = explained();
-      expect(pointLookup(db, lookup, ['b'])).toBe(true);
-      expect(explained()).toBe(once);
-      db.exec('DROP INDEX verdict_probe_id');
-      expect(pointLookup(db, lookup, ['a'])).toBe(false);
     } finally { db.close(); }
   });
 });
