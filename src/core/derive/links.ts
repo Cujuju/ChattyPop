@@ -51,8 +51,8 @@ const KEPT_PARAMS: Partial<Record<Platform, readonly string[]>> = {
 const ITEM_PATH: Partial<Record<Platform, RegExp>> = {
   youtube: /^\/(watch|playlist|shorts|live|embed)(\/|$)/, tiktok: /\/(video|photo)\/\d/, instagram: /\/(p|reel|reels|tv)\/[\w-]/,
 };
-/** Beside an item's path nothing else chooses the page: TikTok's `q` there is only the search that found it. */
-const ITEM_PARAMS: readonly string[] = ['v', 'list'];
+/** Beside an item's path only YouTube's own ids choose the page: TikTok's `q` there is only the search that found it. */
+const ITEM_PARAMS: Partial<Record<Platform, readonly string[]>> = { youtube: ['v', 'list'] };
 const X_HOST = 'x.com';
 const X_POST_PATH = '/i/status/';
 /** A canonical X post link up to its id (normalizeUrl's form); fetched posts join to links on it. */
@@ -106,7 +106,7 @@ function canonicalUrl(url: string): URL | null {
     if (host) {
       u.protocol = 'https:';
       u.hostname = host;
-      const kept = item ? ITEM_PARAMS : KEPT_PARAMS[platform] ?? [];
+      const kept = (item ? ITEM_PARAMS : KEPT_PARAMS)[platform] ?? [];
       for (const k of [...u.searchParams.keys()]) if (!kept.includes(k)) u.searchParams.delete(k);
       if (rule && post) u.pathname = rule.path(post[1]!);
     } else {

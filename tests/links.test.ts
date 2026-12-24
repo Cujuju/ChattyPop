@@ -44,6 +44,7 @@ describe('link canonicalization', () => {
   it('groups one post or video however it was found, and one page across the language hosts', () => {
     expect(normalizeUrl('https://www.tiktok.com/@someone/video/123?q=cats&t=1700000000000')).toBe('https://www.tiktok.com/@someone/video/123');
     expect(normalizeUrl('https://x.com/someone/status/123?q=cats')).toBe('https://x.com/i/status/123');
+    expect(normalizeUrl('https://x.com/someone/status/123?v=1')).toBe('https://x.com/i/status/123');
     expect(normalizeUrl('https://www.reddit.com/r/cats/comments/abc12/slug/?q=cats')).toBe('https://www.reddit.com/comments/abc12');
     expect(normalizeUrl('https://music.youtube.com/watch?v=abc&feature=share')).toBe('https://www.youtube.com/watch?v=abc');
     for (const host of ['de', 'amp', 'i', 'old', 'np']) expect(normalizeUrl(`https://${host}.reddit.com/r/cats/`)).toBe('https://www.reddit.com/r/cats');
