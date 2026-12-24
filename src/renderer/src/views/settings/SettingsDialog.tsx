@@ -18,6 +18,8 @@ export function SettingsDialog() {
   /** The chosen tab (restored on start), or the first while it is gone or its plugin is off. */
   const active = createMemo<Tab>(() => tabs().find((tab) => tab.id === settingsTab()) ?? tabs()[0]!);
   const buttons = new Map<string, HTMLButtonElement>();
+  /** The first open builds the page, so startup doesn't pay for it. It then stays: closing must not drop what was typed. */
+  const opened = createMemo((was: boolean) => was || settingsOpen(), false);
   const close = (): void => void setSettingsOpen(false);
   // Each section starts at its top, not at the previous section's scroll offset.
   createEffect(on(active, () => panel.scrollTo({ top: 0 }), { defer: true }));
@@ -77,7 +79,7 @@ export function SettingsDialog() {
           </div>
         </nav>
         <div ref={panel} id="settings-panel" class={chrome.body} role="tabpanel" aria-labelledby={`settings-tab-${active().id}`}>
-          <Dynamic component={active().body} />
+          <Show when={opened()}><Dynamic component={active().body} /></Show>
         </div>
       </div>
     </FloatingWindow>
