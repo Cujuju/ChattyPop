@@ -116,12 +116,14 @@ async function compressOldest(db: Db, before: number, scope: Scope, rules: Rules
   if (scope === NO_CHANNELS || !more()) return 0;
   const eligible = `typeof(raw_json) = 'text' AND ts < @before AND ${IN_SCOPE} AND ${rules.keep}`;
   const params = { before, scope, ...rules.params };
-  const queue = db.prepare(`SELECT seq FROM messages m WHERE ${eligible} ORDER BY ${rules.order}`).pluck().all(params) as number[];
+  const ordered = db.prepare(`SELECT seq FROM messages m WHERE ${eligible} ORDER BY ${rules.order}`).pluck();
+  let queue = ordered.all(params) as number[];
   // Checked again: a message may have changed while earlier batches yielded.
   const pick = db.prepare(`SELECT seq, raw_json AS raw FROM messages m WHERE seq IN (SELECT value FROM json_each(@batch)) AND ${eligible}`);
   const write = db.prepare('UPDATE messages SET raw_json = ? WHERE seq = ?');
   let n = 0;
-  for (let at = 0; at < queue.length && more(); at += BATCH_ROWS) {
+  let at = 0;
+  while (at < queue.length && more()) {
     const rows = pick.all({ ...params, batch: JSON.stringify(queue.slice(at, at + BATCH_ROWS)) }) as { seq: number; raw: string }[];
     db.transaction(() =>
       rows.forEach((r) => {
@@ -132,6 +134,9 @@ async function compressOldest(db: Db, before: number, scope: Scope, rules: Rules
     )();
     n += rows.length;
     await yieldToQueue();
+    at += BATCH_ROWS;
+    // Messages that came meanwhile go too, before a caller removes any text to free as much.
+    if (at >= queue.length && more()) [queue, at] = [ordered.all(params) as number[], 0];
   }
   return n;
 }

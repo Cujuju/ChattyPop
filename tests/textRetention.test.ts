@@ -105,7 +105,7 @@ describe('text retention', () => {
         return Object.assign(statement, { all: (...params: unknown[]) => { ordered++; return all(...params); } });
       }) as typeof db.prepare);
       expect((await applyTextRetention(db, settings({ textTier: 'compressed' }), NOW)).compressed).toBe(BACKLOG + 2);
-      expect(ordered).toBe(1);
+      expect(ordered).toBe(2); // the backlog, then what came meanwhile
     });
 
     it.each(['compressed', 'summary-only'] as const)('over the cap, goes no further than it needs: %s', async (tier) => {
@@ -114,6 +114,18 @@ describe('text retention', () => {
       const live = db.prepare('SELECT SUM(pgsize - unused) FROM dbstat').pluck().get() as number;
       const r = await applyTextRetention(db, settings({ textTier: tier, textTierAfterDays: 36_500, textCapGb: (live - 1) / BYTES_PER_GB }), NOW);
       expect(tier === 'compressed' ? r.compressed : r.pruned).toBe(BATCH);
+    });
+
+    it('compresses what came meanwhile before it removes any text for the cap', async () => {
+      await applyTextRetention(db, settings({ textTier: 'compressed', textTierAfterDays: 0 }), NOW);
+      const long = (n: number) => rawMessage(CH, OLD - 2 * MS_PER_DAY + n, 'a very long message '.repeat(100));
+      const archive = seedArchive(db, [{ id: CH }]);
+      archive.ingestMessages([long(0)], ARRIVAL.gateway);
+      const live = db.prepare('SELECT SUM(pgsize - unused) FROM dbstat').pluck().get() as number;
+      // Compressing the first alone isn't enough; the second arrives while that batch yields.
+      setImmediate(() => archive.ingestMessages([long(1)], ARRIVAL.gateway));
+      const r = await applyTextRetention(db, settings({ textTier: 'summary-only', textTierAfterDays: 36_500, textCapGb: (live - 2500) / BYTES_PER_GB }), NOW);
+      expect(r).toMatchObject({ compressed: 2, pruned: 0 });
     });
 
     it('stops removing text once its owner drops the coverage', async () => {
