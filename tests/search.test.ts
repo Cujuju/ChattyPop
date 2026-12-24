@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { SEARCH_MATCH_END, SEARCH_MATCH_START } from '@shared/contract';
 import { mentionsMeInQuery, normalizeSavedSearches, normalizeSearchSort, parsePeriod, parseSearchQuery, searchQuerySpans, type SearchSort } from '@shared/searchQuery';
 import type { Archive } from '../src/core/archive';
-import type { Db } from '../src/core/db';
+import { setSetting, type Db } from '../src/core/db';
 import { storeLinkText } from '../src/core/derivedText';
 import { refreshLinkSearch } from '../src/core/linkSearch';
 import { parseSearch, searchMessages, searchStatement } from '../src/core/queries/search';
@@ -107,6 +107,37 @@ describe('search operators against the archive', () => {
   it('matches from: on a server nickname and on an exact user id', () => {
     expect(hits('alpha from:theo')).toEqual(['alpha two']);
     expect(hits('from:<@u2>')).toEqual(['alpha two']);
+  });
+
+  it('reads who a name means once for the whole search, and keeps from: in time order', () => {
+    const DENSE = [true];
+    for (const [query, dense] of [['from:theo', []], ['mentions:theo', []], ['mentions:theo', DENSE], ['-mentions:theo', []], ['alpha from:theo', []], ['-from:theo', []]] as const) {
+      const s = searchStatement(query, 30, 'newest', null, dense)!;
+      const plan = db.prepare(`EXPLAIN QUERY PLAN ${s.sql}`).all(...s.params) as { id: number; parent: number; detail: string }[];
+      const within = (row: (typeof plan)[number]): string => {
+        const parent = plan.find((p) => p.id === row.parent);
+        return !parent || parent.detail.includes('SUBQUERY') ? parent?.detail ?? '' : within(parent);
+      };
+      const perRow = plan.filter((row) => /^SCAN (mb|members)\b/.test(row.detail) && within(row).startsWith('CORRELATED'));
+      expect(perRow, query).toEqual([]);
+      // A walk reads each message's own mentions, however many people the name matches.
+      const probes = plan.filter((row) => /^SEARCH mm .*\(message_id=/.test(row.detail)).map((row) => row.detail);
+      expect(probes, query).toHaveLength(query === '-mentions:theo' || dense === DENSE ? 1 : 0);
+      expect(probes.filter((detail) => !detail.endsWith('(message_id=?)')), query).toEqual([]);
+    }
+    const walk = searchStatement('from:theo', 30, 'newest', null, [])!;
+    const details = (db.prepare(`EXPLAIN QUERY PLAN ${walk.sql}`).all(...walk.params) as { detail: string }[]).map((p) => p.detail);
+    expect(details).toContain('SCAN m USING INDEX messages_ts');
+  });
+
+  it('takes a typed name literally and leaves out a hidden server\'s nicknames', () => {
+    expect(hits('from:b_b')).toEqual([]);
+    archive.ingestMessages([rawMessage('c2', sept(4), 'alpha five', { author: { id: 'u2', username: 'bob', global_name: null } })], ARRIVAL.gateway);
+    expect(hits('from:theo')).toEqual(['alpha five', 'alpha two']);
+    db.exec("UPDATE guilds SET hide_in_privacy = 1 WHERE id = 'g1'");
+    setSetting(db, 'privacyMode', true);
+    expect(hits('from:theo')).toEqual([]);
+    expect(hits('from:bob')).toEqual(['alpha five']);
   });
 
   it('matches mentions: by name, by exact id, and me (pinged, or @everyone) for the owner only', () => {

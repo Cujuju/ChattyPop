@@ -4,28 +4,18 @@ import type { PersonMatch } from '@shared/contract';
 import type { Db } from '../db';
 import { inListSql, listParam } from './idList';
 import { membersWhoSee } from './mentions';
-import { plainNameSql } from './names';
+import { LIKE_ESCAPE, likeLiteral, namedUserIdsSql, plainNameSql } from './names';
 import { visibleChannelSql, visiblePersonSql } from './privacy';
 import { placeSql } from './search';
 
 const COLUMNS = `u.id, ${plainNameSql('u.id')} AS name, u.username, u.avatar`;
-/** The LIKE escape character; a typed name's wildcards and this character itself are matched literally. */
-const LIKE_ESCAPE = '!';
-const LIKE_SPECIAL = /[!%_]/g;
-const MATCHES = `LIKE @like ESCAPE '${LIKE_ESCAPE}'`;
 const STARTS = `LIKE @prefix ESCAPE '${LIKE_ESCAPE}'`;
-
-/**
- * Ids of people whose username, display name or a nickname outside hidden servers contains @like. One pass over users and
- * one over nicknames: members has no user_id index, so a per-user nickname lookup scans it per user.
- */
-const NAMED_IDS = `SELECT id FROM users WHERE username ${MATCHES} OR global_name ${MATCHES}
-  UNION SELECT user_id FROM members WHERE nick ${MATCHES} AND guild_id NOT IN (SELECT id FROM hidden_ids)`;
+const NAMED_IDS = namedUserIdsSql('@like');
 /** A name or username starting with the typed name, ranked first. */
 const PREFIX_FIRST = `(name ${STARTS} OR u.username ${STARTS}) DESC`;
 
 const likeParams = (name: string) => {
-  const escaped = name.replace(LIKE_SPECIAL, (c) => `${LIKE_ESCAPE}${c}`);
+  const escaped = likeLiteral(name);
   return { like: `%${escaped}%`, prefix: `${escaped}%` };
 };
 
