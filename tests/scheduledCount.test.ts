@@ -81,6 +81,29 @@ it('notices sends that passed while the computer slept', async () => {
   expect(counted()).toEqual([]);
 });
 
+it('asks again within a minute or so when the first read after waking fails', async () => {
+  env.listed = [scheduled('overnight', -8 * MS_PER_HOUR), scheduled('morning', -6 * MS_PER_HOUR)];
+  await store.removeScheduledMessage('later'); // Nothing of the old list is due.
+  await store.removeScheduledMessage('soon');
+  env.emit({ type: 'self-changed', userId: 'V' } satisfies AppEvent);
+  env.read.mockImplementationOnce(async () => env.listed).mockRejectedValueOnce(new Error('offline'));
+  await store.loadScheduledAvailability(CHANNEL);
+  await pass(0);
+  expect(counted()).toEqual(['overnight', 'morning']);
+  env.listed = [];
+  await pass(3 * MS_PER_MIN);
+  expect(counted()).toEqual([]);
+});
+
+it('never asks for a message whose send time cannot be read', async () => {
+  env.listed = [{ ...scheduled('odd', 0), send_at_timestamp: undefined }];
+  env.emit({ type: 'self-changed', userId: 'V' } satisfies AppEvent);
+  await store.loadScheduledAvailability(CHANNEL);
+  await pass(MS_PER_HOUR);
+  expect(counted()).toEqual(['odd']);
+  expect(env.read).toHaveBeenCalledTimes(2);
+});
+
 it('keeps a message Discord failed to send in the count, and stops asking about it', async () => {
   const SEND_FAILED = 5;
   env.listed = [{ ...(env.listed[0] as ScheduledMessage), state: SEND_FAILED }];

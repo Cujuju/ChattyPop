@@ -78,17 +78,20 @@ export function setScheduledTime(channelId: string, timestamp: string | undefine
 const STILL_SCHEDULED = 0;
 /** How long Discord gets to send a due message before the list is read for it. */
 const SENT_CHECK_DELAY_MS = 30_000;
-/** A message still listed after its send time is checked again once it is this many times as late. */
-const LATE_CHECK_FACTOR = 2;
+/** Reads in a row that failed or still listed a message past its time: each doubles the wait for the next. */
+let lateReads = 0;
 /** When the list is next read for messages that should have gone; Infinity with none ahead. */
 const [sentCheckAt, setSentCheckAt] = createSignal(Infinity);
 
-function planSentCheck(): void {
-  const checks = items().filter((m) => m.state === STILL_SCHEDULED).map((m) => {
-    const due = Date.parse(m.send_at_timestamp);
-    return due + Math.max(SENT_CHECK_DELAY_MS, LATE_CHECK_FACTOR * (Date.now() - due));
-  });
-  setSentCheckAt(Math.min(...checks));
+function planSentCheck(afterRead = false): void {
+  const at = Date.now();
+  // A time that can't be read is never due.
+  const checks = items().filter((m) => m.state === STILL_SCHEDULED).map((m) => Date.parse(m.send_at_timestamp) + SENT_CHECK_DELAY_MS).filter(Number.isFinite);
+  const ahead = checks.filter((check) => check > at);
+  const late = ahead.length < checks.length;
+  if (late) ahead.push(at + SENT_CHECK_DELAY_MS * 2 ** lateReads);
+  if (afterRead) lateReads = late ? lateReads + 1 : 0;
+  setSentCheckAt(Math.min(...ahead));
 }
 // The clock, not a timer for the send time: a timer stands still while the computer sleeps.
 containedRoot(() => createEffect(() => {
@@ -110,7 +113,7 @@ export async function refreshScheduledMessages(): Promise<void> {
   } finally {
     if (epoch === generation && read === listRead) {
       setLoading(false);
-      planSentCheck();
+      planSentCheck(true);
     }
   }
 }
