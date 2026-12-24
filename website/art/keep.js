@@ -14,6 +14,12 @@ export const keep = {
     return rect(0, 0, w, h, c('deep')) + strata;
   },
 
+  /** On air. */
+  live([w, h]) {
+    return rect(0, 0, w, h, c('rose')) + bubble(120, 62, 330, 221, c('deep'))
+      + [92, 66].map((r, i) => circle(285, 172, r, 'none', `stroke="${c(i ? 'yellow' : 'orchid')}" stroke-width="10"`)).join('') + circle(285, 172, 38, c('rose'));
+  },
+
   edits([w, h]) {
     return `<clipPath id="art-edits"><path d="${bubblePath(118, 138, 236, 158)}"/></clipPath>` + rect(0, 0, w, h, c('apricot'))
       + bubble(44, 62, 236, 158, c('deep'))

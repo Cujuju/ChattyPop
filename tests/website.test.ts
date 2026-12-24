@@ -55,6 +55,12 @@ describe('website', () => {
     expect(picture('a-feature-to-come', 'square')).toMatch(/^<svg .*<path /s);
   });
 
+  it('gives a wide work its own row, wherever it is in the room', () => {
+    const work = (id: string, shape = 'square'): { id: string; shape: string } => ({ id, shape });
+    const rows = hangRows([work('new'), work('main', 'wide'), work('a'), work('b')]);
+    expect(rows.map((row) => row.map((w) => w.id))).toEqual([['new'], ['main'], ['a', 'b']]);
+  });
+
   it('keeps works in order, with none left alone on the last row', () => {
     for (let n = 2; n <= 12; n++) {
       const works = Array.from({ length: n }, (_, i) => ({ id: String(i), shape: ['square', 'landscape', 'portrait'][i % 3]! }));

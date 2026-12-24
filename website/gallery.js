@@ -29,11 +29,8 @@ function workHtml(work) {
   </article>`;
 }
 
-/** The first work fills the wall; the rest hang in rows below it. */
-function wallHtml([first, ...rest]) {
-  const rows = hangRows(rest.map((work) => ({ ...work, shape: work.shape ?? DEFAULT_SHAPE })));
-  return workHtml({ ...first, shape: 'wide' }) + rows.map((row) => `<div class="row">${row.map(workHtml).join('')}</div>`).join('');
-}
+const wallHtml = (works) => hangRows(works.map((work) => ({ ...work, shape: work.shape ?? DEFAULT_SHAPE })))
+  .map((row) => `<div class="row">${row.map(workHtml).join('')}</div>`).join('');
 
 const roomHtml = (room) => `<section class="room" id="${room.id}" data-room-theme="${room.theme}">
   <header><h2>${room.name}</h2><p>${room.intro}</p></header>

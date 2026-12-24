@@ -5,7 +5,7 @@ ChattyPop's brochure: a gallery with a room per theme of features, and one pictu
 View it: `python3 -m http.server --directory website` (modules need a server, not a `file:` URL).
 
 ## Add a feature
-Add one entry to a room's `works` in `content/rooms.js`. The floor plan, the rows and the layout follow. Without a picture of its own it gets a generated one; to draw one, add a function named by the work's `id` to the room's file in `art/`.
+Add one entry to a room's `works` in `content/rooms.js`. The floor plan and the rows follow. `shape: 'wide'` gives a room's main feature a row to itself. Without a picture of its own it gets a generated one; to draw one, add a function named by the work's `id` to the room's file in `art/`.
 
 ## Add a room
 Add an entry to `ROOMS` with a `theme` from `content/themes.js`. For its pictures, add a file to `art/` and list it in `art/index.js`.
