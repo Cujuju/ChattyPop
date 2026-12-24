@@ -181,9 +181,9 @@ export class RuleSchedule {
         if (d) this.keepOwed(considered, d.sinceTs, r.armedAt);
         return [];
       }
-      if (once) {
+      if (once && !d) {
         this.appStartDone.add(considered);
-        if (!d && owed[considered]) this.forgetOwed((k) => k === considered);
+        if (owed[considered]) this.forgetOwed((k) => k === considered);
       }
       return d ? [{ a, d }] : [];
     });
@@ -222,6 +222,8 @@ export class RuleSchedule {
   ): Promise<boolean> {
     // The claim and each action's debt persist before any action begins.
     const runId = claimTimedRun(this.db, r.id, key, now, actions[0]!.d, actions.map(({ a, d }) => ({ actionId: a.id, sinceTs: d.sinceTs })));
+    // After the claim: one that can't be stored leaves the window due.
+    if (once) for (const { a } of actions) this.appStartDone.add(`${r.id}:${a.id}`);
     if (runId === null) return false;
     // The claim covers what these actions' plugins sat out; a paid debt covers its own window only.
     this.forgetOwed((k) => actions.some(({ a }) => k === `${r.id}:${a.id}`));
