@@ -18,7 +18,7 @@ import { jevQueryHandlers } from '../src/core/jevQueryHandlers';
 import { directory } from '../src/core/queries/directory';
 import { CATCH_UP_TURN_ROWS } from '../src/core/rules/catchUpRead';
 import { score } from './fakeJev';
-import { rawMessage, seedArchive, tempDb } from './helpers';
+import { rawMessage, seedArchive, settleAsync, tempDb } from './helpers';
 import { probeRule, ruleHarness, type Harness } from './ruleHarness';
 import { ARRIVAL } from '../src/core/arrival';
 
@@ -187,6 +187,46 @@ describe('run on past messages', () => {
     expect(h.jev.requests.map((q) => Object.keys(q.questions).length)).toEqual([MESSAGES_PER_REQUEST, MESSAGES_PER_REQUEST]);
     // One turn reads its own messages, and acts on one request's answers at most.
     expect(largestTurn).toBeLessThanOrEqual(CATCH_UP_TURN_ROWS + MESSAGES_PER_REQUEST);
+  });
+
+  /** Holds Jev's requests; `held[i]` answers the i-th one asked. */
+  function holdRequests(): (() => void)[] {
+    const held: (() => void)[] = [];
+    const decide = h.jev.decide.bind(h.jev);
+    h.jev.decide = async (req) => {
+      await new Promise<void>((answer) => held.push(answer));
+      return decide(req);
+    };
+    return held;
+  }
+
+  it('acts on messages in their order, whichever request is answered first', async () => {
+    h.jev.answer = (req) => Object.fromEntries(Object.keys(req.questions).map((k) => [k, { type: 'noul', noul: 0.99 }]));
+    const start = storeMany(2 * MESSAGES_PER_REQUEST, 1);
+    const held = holdRequests();
+    const run = start();
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    held[1]!();
+    await settleAsync();
+    expect(h.probe.runs).toHaveLength(0);
+    held[0]!();
+    await run;
+    const acted = h.probe.runs.map(({ event }) => (event as { m: { ts: number } }).m.ts);
+    expect(acted).toHaveLength(2 * MESSAGES_PER_REQUEST);
+    expect(acted).toEqual([...acted].sort((x, y) => y - x));
+  });
+
+  it('judges an edit made while its message waits for a full request', async () => {
+    const start = storeMany(201, 40); // 6 links, the newest message one: one request, sent once every message is prepared
+    const held = holdRequests();
+    const run = start();
+    const m = db.prepare("SELECT id, ts FROM messages WHERE content LIKE 'https%' ORDER BY ts DESC").get() as { id: string; ts: number };
+    expect(held).toHaveLength(0);
+    h.archive.ingestMessages([{ ...rawMessage('c1', m.ts, 'https://example.com/keyboards'), id: m.id }], ARRIVAL.gateway);
+    expect(held).toHaveLength(1);
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    held.forEach((answer) => answer());
+    await run;
   });
 
   it('asks nothing more once the matcher is disposed', async () => {

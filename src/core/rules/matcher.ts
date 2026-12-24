@@ -246,7 +246,7 @@ export class RuleMatcher {
   async rejudge(messages: TextMessage[], subjects: Set<string>): Promise<JevRerunResult> {
     const runs: Promise<BatchResult>[] = [];
     const send = (due: { m: TextMessage; req: Request }[]): void => {
-      const run = this.judgeAll(due);
+      const run = this.judgeAll(due, runs.at(-1));
       run.catch(() => undefined); // Handled now: it may fail turns before the caller gets it from Promise.all.
       runs.push(run);
     };
@@ -259,6 +259,7 @@ export class RuleMatcher {
       for (const m of messages.slice(at, at + CATCH_UP_TURN_ROWS)) {
         const req = this.rerunRequest(m, subjects);
         if (!req) continue;
+        this.asking(m, req);
         if (!Object.keys(req.questions).length) {
           send([{ m, req }]); // settled by its text: costs no request, so it doesn't count as asked
           continue;
@@ -310,23 +311,33 @@ export class RuleMatcher {
         }
       });
       const req = m.content || m.linked ? this.request(eventId, m, ask, ctx, judged) : null;
-      if (req) due.push({ m, req });
-      else this.engine.kinds.settle({ eventId, m, answers: null });
+      if (req) {
+        this.asking(m, req);
+        due.push({ m, req });
+      } else this.engine.kinds.settle({ eventId, m, answers: null });
     }
     void this.judgeAll(due).catch((error: unknown) => {
       if (!this.ended && this.db.open) console.warn('[rules] catch-up judgment failed:', errorMessage(error));
     });
   }
 
-  /** Batches past-message judgments and processes results as missed messages. All feature questions share the first request’s provider route. */
-  private async judgeAll(due: { m: TextMessage; req: Request }[]): Promise<BatchResult> {
+  /** Batches past-message judgments and processes results as missed messages, a turn after the group `before` it: a limited rule takes messages in order. All feature questions share the first request’s provider route. */
+  private async judgeAll(due: { m: TextMessage; req: Request }[], before?: Promise<unknown>): Promise<BatchResult> {
     const jev = due[0]?.req.jev;
     if (!jev) return { answers: new Map(), failed: new Set(), costs: [] };
-    for (const { m, req } of due) this.asking(m, req);
-    const r = await this.judge.judgeMany(
-      jev,
-      due.map(({ m, req }) => ({ m, questions: req.questions, certain: req.certain, fresh: req.fresh, onDone: () => this.answered(m, req) })),
-    ).finally(() => { for (const { m, req } of due) this.answered(m, req); });
+    let r: BatchResult;
+    try {
+      r = await this.judge.judgeMany(
+        jev,
+        due.map(({ m, req }) => ({ m, questions: req.questions, certain: req.certain, fresh: req.fresh, onDone: () => this.answered(m, req) })),
+      );
+      if (before) {
+        await before.catch(() => undefined);
+        await yieldTurn();
+      }
+    } finally {
+      for (const { m, req } of due) this.answered(m, req);
+    }
     if (this.ended || !this.db.open) return r;
     for (const { m, req } of due) {
       const a = r.answers.get(m.id);
