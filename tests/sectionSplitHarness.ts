@@ -28,8 +28,10 @@ export const { createComponent, createElement, createTextNode, insertNode, inser
   isTextNode: (node) => node.tag === '#text',
   setProperty: (node, name, value) => { node.props[name] = value; },
   insertNode: (parent, child, anchor) => {
+    // As in the DOM, a node inserted before itself stays where it is.
+    const before = anchor === child ? parent.children[parent.children.indexOf(child) + 1] : anchor;
     if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1);
-    const index = anchor ? parent.children.indexOf(anchor) : parent.children.length;
+    const index = before ? parent.children.indexOf(before) : parent.children.length;
     parent.children.splice(index, 0, child);
     child.parent = parent;
   },

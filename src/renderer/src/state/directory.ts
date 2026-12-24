@@ -251,6 +251,14 @@ const derived = containedRoot(() => {
 export const archivedChannels = (opts: { threads?: boolean; hostedAi?: boolean } = {}): readonly ArchivedChannel[] =>
   derived.lists[`${opts.threads ? 't' : 'f'}${opts.hostedAi ? 'h' : 'f'}` as keyof typeof derived.lists]();
 
+/** Archived channels in an order messages don't change: DMs by name, not by activity. For lists edited in place, where a moved row loses the focus. */
+export const archivedChannelsByPlace = (): readonly ArchivedChannel[] => {
+  const channels = archivedChannels();
+  const isDm = (c: ArchivedChannel): boolean => c.guildId === DM_GUILD_ID;
+  const dms = channels.filter(isDm).sort((a, b) => a.name.localeCompare(b.name) || compareSnowflakes(a.id, b.id));
+  return [...dms, ...channels.filter((c) => !isDm(c))];
+};
+
 /** An archived channel or thread by id. */
 export const archivedChannelById = (id: string): ArchivedChannel | undefined => derived.archivedById().get(id) ?? phoneDirectory.channel(id);
 
