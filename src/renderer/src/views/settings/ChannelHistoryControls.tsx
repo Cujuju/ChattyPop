@@ -5,6 +5,7 @@ import { archiveSettings, patchArchiveSettings } from '@/state/preferences';
 import { ageLabel } from '@/state/statusBar';
 import { backfillCost, type BackfillCost } from '@/state/syncDetails';
 import { countText, errorText, toLocalInput, yearDate } from '@/ui/format';
+import { keyedRows } from '@/ui/keyedRows';
 import { BackfillControl } from './BackfillControl';
 import { PlacePicker, type Places } from './PlacePicker';
 import { Card, Note, Row, SettingsButton } from './SettingsLayout';
@@ -100,6 +101,7 @@ function SeveralAtOnce() {
 
 /** Settings → Archive: each archived channel or DM can override the default history depth. */
 export function ChannelHistoryControls() {
+  const rows = keyedRows(archivedChannels);
   const choice = (id: string): ChannelBackfillHistory | undefined => archiveSettings().channelBackfillHistory[id];
   const hint = (id: string, guildName: string): string => {
     const history = choice(id);
@@ -116,22 +118,22 @@ export function ChannelHistoryControls() {
       <Note>Each archived channel and DM can keep its own depth. Threads follow their channel. A deeper choice is fetched right away.</Note>
       <SeveralAtOnce />
       <Card title="Channels and DMs">
-        <For each={archivedChannels()} fallback={<Row label="No archived channels or DMs yet" />}>
-          {(ch) => (
+        <For each={rows.ids()} fallback={<Row label="No archived channels or DMs yet" />}>
+          {(id) => <Show when={rows.item(id)}>{(ch) => (
             <Row
-              label={channelLabel(ch)}
-              for={`history-${ch.id}-unit`}
-              hint={hint(ch.id, ch.guildName)}
+              label={channelLabel(ch())}
+              for={`history-${id}-unit`}
+              hint={hint(id, ch().guildName)}
               control={
                 <BackfillControl
-                  id={`history-${ch.id}`}
-                  value={choice(ch.id)}
+                  id={`history-${id}`}
+                  value={choice(id)}
                   defaultHistory={archiveSettings().backfillHistory}
-                  onChange={(history: ChannelBackfillHistory | undefined) => change(ch.id, history)}
+                  onChange={(history: ChannelBackfillHistory | undefined) => change(id, history)}
                 />
               }
             />
-          )}
+          )}</Show>}
         </For>
       </Card>
     </>
