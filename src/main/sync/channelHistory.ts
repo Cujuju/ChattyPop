@@ -27,6 +27,12 @@ const lastActivityMs = (t: RawThread): number => snowflakeToMs(t.last_message_id
 /** A channel sync stopped keeping while queued or mid-sync: archiving stopped, another account signed in, or a group left. */
 export class SyncStopped extends Error {}
 
+/** Where a channel's backfill goes on: the message its next older page ends at, and the messages this sync has fetched. */
+export interface BackfillPlace {
+  before: string;
+  fetched: number;
+}
+
 const maxId = (ms: RawMessage[]): string => ms.map((m) => m.id).reduce((a, b) => (compareSnowflakes(a, b) >= 0 ? a : b));
 const minId = (ms: RawMessage[]): string => ms.map((m) => m.id).reduce((a, b) => (compareSnowflakes(a, b) <= 0 ? a : b));
 
@@ -121,16 +127,12 @@ export class ChannelHistory {
     await this.core.call('reconcileDeletes', channelId, seen, fromId, throughId);
   }
 
-  async syncRange(channelId: string, path: string): Promise<void> {
-    const settings = await readArchiveSettings(this.core);
-    const channel = await this.core.call('channelInfo', channelId);
-    const cutoffMs = this.cutoffMs(settings, channelId, channel);
+  /** Fetches everything newer than the synced range, or a never-synced channel's latest page. Returns where its backfill goes on. */
+  async catchUp(channelId: string): Promise<BackfillPlace | null> {
     const state = await this.core.call('syncState', channelId);
     let fetched = 0;
-
-    // Catch up: everything newer than the synced range (or the latest page for a never-synced channel).
     for (let after = state.newestId; ;) {
-      const page = await this.page<RawMessage[]>(channelId, path, { limit: HISTORY_PAGE_SIZE, after: after ?? undefined });
+      const page = await this.page<RawMessage[]>(channelId, `channels/${channelId}/messages`, { limit: HISTORY_PAGE_SIZE, after: after ?? undefined });
       const reachedEnd = page.length < HISTORY_PAGE_SIZE;
       await this.store(channelId, page, after ? 'newer' : 'older', !after && reachedEnd);
       fetched += page.length;
@@ -138,18 +140,24 @@ export class ChannelHistory {
       if (!after || reachedEnd) break;
       after = maxId(page);
     }
-
-    // The cutoff bounds how far back pages are fetched (through its own millisecond); a fetched page is stored whole.
     const synced = await this.core.call('syncState', channelId);
-    if (synced.backfillComplete) return;
-    for (let before = synced.oldestId; before && snowflakeToMs(before) >= cutoffMs;) {
-      const page = await this.page<RawMessage[]>(channelId, path, { limit: HISTORY_PAGE_SIZE, before });
-      const reachedEnd = page.length < HISTORY_PAGE_SIZE;
-      await this.store(channelId, page, 'older', reachedEnd);
-      fetched += page.length;
-      this.emit({ type: 'sync-progress', channelId, phase: 'backfill', fetched });
-      if (reachedEnd) return;
-      before = minId(page);
-    }
+    return synced.backfillComplete || !synced.oldestId ? null : this.within(channelId, { before: synced.oldestId, fetched });
+  }
+
+  /** Fetches the one page before `place`. Returns where the backfill goes on. */
+  async backfillPage(channelId: string, place: BackfillPlace): Promise<BackfillPlace | null> {
+    const page = await this.page<RawMessage[]>(channelId, `channels/${channelId}/messages`, { limit: HISTORY_PAGE_SIZE, before: place.before });
+    const reachedEnd = page.length < HISTORY_PAGE_SIZE;
+    await this.store(channelId, page, 'older', reachedEnd);
+    const fetched = place.fetched + page.length;
+    this.emit({ type: 'sync-progress', channelId, phase: 'backfill', fetched });
+    return reachedEnd ? null : this.within(channelId, { before: minId(page), fetched });
+  }
+
+  /** `place`, or null past the cutoff, which bounds how far back pages are fetched (through its own millisecond); a fetched page is stored whole. */
+  private async within(channelId: string, place: BackfillPlace): Promise<BackfillPlace | null> {
+    const settings = await readArchiveSettings(this.core);
+    const channel = await this.core.call('channelInfo', channelId);
+    return snowflakeToMs(place.before) >= this.cutoffMs(settings, channelId, channel) ? place : null;
   }
 }
