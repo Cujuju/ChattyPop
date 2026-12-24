@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 // Uses Solid's browser runtime so resources load as in a window.
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
 vi.mock('solid-js/store', () => createRequire(import.meta.url)('solid-js/store/dist/store.cjs') as Record<string, unknown>);
+const events = new Map<string, () => void>();
+vi.mock('../src/renderer/src/state/events', () => ({ onAppEvent: (type: string, fn: () => void) => { events.set(type, fn); return () => events.delete(type); } }));
 const { createRoot, createSignal } = createRequire(import.meta.url)('solid-js/dist/solid.cjs') as typeof import('solid-js');
 
 interface CachedLive<T> {
@@ -32,6 +34,33 @@ function harness(wantLive?: (c: string | null, s: string) => boolean) {
 }
 
 describe('a cached-then-live answer', () => {
+  it('hides both answers at once when privacy mode changes, and drops the answers begun before', async () => {
+    const h = harness();
+    h.setTarget('A');
+    h.cached.get('A')!.answer('cached private');
+    await settle();
+    h.live.get('A')!.answer('live private');
+    await settle();
+    expect(h.r.value()).toBe('live private');
+
+    events.get('privacy-changed')?.();
+    expect(h.r.value()).toBeNull();
+    h.cached.get('A')!.answer('cached open');
+    await settle();
+    expect(h.r.value()).toBe('cached open');
+
+    const late = h.live.get('A')!;
+    events.get('privacy-changed')?.();
+    late.answer('live private');
+    await settle();
+    expect(h.r.value()).toBeNull();
+    h.cached.get('A')!.answer('cached open');
+    await settle();
+    h.live.get('A')!.answer('live open');
+    await settle();
+    expect(h.r.value()).toBe('live open');
+  });
+
   it('shows the cached copy, then the live answer over it', async () => {
     const h = harness();
     h.setTarget('A');

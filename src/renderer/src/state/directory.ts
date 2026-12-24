@@ -19,6 +19,10 @@ import { unreadCounts } from './unreadCounts';
 type Patch = (guilds: DirectoryGuild[]) => DirectoryGuild[];
 /** Patches since the newest directory read began: its answer may predate them, so they apply to it again. */
 let sinceRead: Patch[] | null = null;
+/** From a privacy change until a read after it succeeds: the directory shown may name hidden servers, so a failed read can't keep it. */
+let privacyRead: PromiseWithResolvers<void> | null = null;
+/** While the directory is still from before a privacy change: settles once it isn't. Null otherwise. */
+export const directoryAfterPrivacy = (): Promise<void> | null => privacyRead?.promise ?? null;
 
 let connection = 0;
 let retryDirectory = false;
@@ -40,7 +44,14 @@ async function readDirectory(): Promise<DirectoryGuild[]> {
   try {
     const guilds = await api.core.directory();
     const result = patches.reduce((g, patch) => patch(g), guilds);
-    setArchiveDirectory(result);
+    if (sinceRead === patches) {
+      setArchiveDirectory(result);
+      if (privacyRead) {
+        mutateDirectory(result); // its waiters look before the resource takes this answer
+        privacyRead.resolve();
+        privacyRead = null;
+      }
+    }
     return result;
   } catch (error) {
     // A failed read must not throw from directory() into every view; the next invalidation reads again.
@@ -51,7 +62,9 @@ async function readDirectory(): Promise<DirectoryGuild[]> {
     reportFailure(error);
     // A bridge may throw synchronously during createResource's first fetch, before directoryResult is assigned.
     await Promise.resolve();
-    return untrack(() => directoryResult.latest) ?? [];
+    if (!privacyRead) return untrack(() => directoryResult.latest) ?? [];
+    if (sinceRead === patches) setArchiveDirectory([]);
+    return [];
   } finally {
     if (sinceRead === patches) sinceRead = null;
   }
@@ -285,7 +298,10 @@ function scopeChanged(): void {
   void refetchDirectory();
 }
 onAppEvent('opt-in-changed', scopeChanged);
-onAppEvent('privacy-changed', scopeChanged);
+onAppEvent('privacy-changed', () => {
+  privacyRead ??= Promise.withResolvers();
+  scopeChanged();
+});
 // A closed DM's avatar comes from its messages, which needs the owner known: read before READY named them, it had none.
 onAppEvent('self-changed', scopeChanged);
 

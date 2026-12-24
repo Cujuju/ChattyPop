@@ -48,6 +48,29 @@ describe('paged cancellation is a normal completion', () => {
     } finally { dispose(); }
   });
 
+  it('runs a load asked for while hidden once shown, also after a reset, and none from before the reset', async () => {
+    const [shown, setShown] = createSignal(true);
+    let dispose!: () => void;
+    const list = createRoot((end) => { dispose = end; return createPagedList<{ id: string }>(10, async () => [], undefined, { shown }); });
+    const before = vi.fn(async () => initial);
+    try {
+      await list.reload(before);
+      setShown(false);
+      await list.reload(before);
+      list.reset();
+      setShown(true);
+      await Promise.resolve();
+      expect(before).toHaveBeenCalledTimes(1);
+      expect(list.state.items).toEqual([]);
+
+      setShown(false);
+      list.reset();
+      await expect(list.reload(async () => ({ items: [{ id: 'new' }], reachedStart: true }))).resolves.toBe(false);
+      setShown(true);
+      await vi.waitFor(() => expect(list.state.items).toEqual([{ id: 'new' }]));
+    } finally { dispose(); }
+  });
+
   it('settles superseded and pre-cancelled reloads and retains the latest successful rows', async () => {
     const list = createPagedList<{ id: string }>(10, async () => []);
     const old = list.reload((signal) => new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason), { once: true })));

@@ -9,7 +9,7 @@ import { DEFAULT_ARCHIVE_DENSITY, SETTINGS_KEYS, normalizeArchiveDensity, type A
 import { phoneDirectory } from './phoneDirectory';
 import { setChatSource } from './chat';
 import { inCompanion, inPanelWindow } from './ui';
-import { channelById, refetchDirectory } from './directory';
+import { channelById, directoryAfterPrivacy, refetchDirectory } from './directory';
 import { onArchiveChange, onAppEvent, onMessagePartsChanged } from './events';
 import { createPagedList } from './paged';
 import { messageBefore } from '@shared/messageOrder';
@@ -252,14 +252,20 @@ onAppEvent('privacy-changed', async () => {
   if (!channelId) return;
   const before = opens;
   await refetchDirectory();
+  const read = directoryAfterPrivacy();
+  if (read) {
+    // The read failed, so the channel may be hidden now: messages loaded before the change go until a read tells.
+    if (archiveChannelId() === channelId && opens === before) list.reset();
+    await read;
+  }
   if (archiveChannelId() !== channelId) return;
   if (!channelById(channelId)) {
     pendingRestore?.(false);
     pendingRestore = undefined;
-    setArchiveChannelId(null); // the Archive view opens the first visible channel
-    const seq = optimisticRows.startRead();
-    // A reload, so reads begun before privacy changed can't restore the hidden channel's messages.
-    await list.reload(async () => ({ items: [], reachedStart: true, landed: () => optimisticRows.confirmChannel(null, [], seq) }));
+    // Ends the reads begun before privacy changed too: none may restore the hidden channel's messages.
+    list.reset();
+    optimisticRows.confirmChannel(null, [], optimisticRows.startRead());
+    setArchiveChannelId(null); // last: the Archive view opens the first visible channel at once
     return;
   }
   // An open begun after the privacy change already reads the new scope.

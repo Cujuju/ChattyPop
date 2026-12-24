@@ -1,6 +1,6 @@
 // What the composer's pickers offer: every server's emoji and stickers and Discord's sticker packs (main, from the live
 // client), Unicode emoji (emojibase, loaded on first use) and GIF search.
-import { containedRoot } from '@plugin-sdk/renderer/containment';
+import { batchWrites, containedRoot } from '@plugin-sdk/renderer/containment';
 import { api } from '@/api';
 import { createEffect, createResource, createSignal, untrack, type ResourceFetcherInfo } from 'solid-js';
 import { canUseEmoji, type ExpressionCatalog, type Gif } from '@shared/compose';
@@ -37,11 +37,15 @@ export const [expressionCatalog, { mutate: mutateCatalog }] = containedRoot(() =
 /** Emoji in the "Frequently used" row: two picker rows' worth, as Discord shows. */
 const FREQUENT_EMOJI_MAX = 22;
 /** Refreshes frequently used emoji with catalog reloads, including just-sent messages. Excludes Unicode glyphs unavailable on this machine. */
-export const [frequentEmoji, { refetch: refetchFrequentEmoji }] = containedRoot(() => createResource(catalogRequest, async () =>
+export const [frequentEmoji, { mutate: mutateFrequentEmoji, refetch: refetchFrequentEmoji }] = containedRoot(() => createResource(catalogRequest, async () =>
   (await api.core.ownEmoji(FREQUENT_EMOJI_MAX)).filter((e) => !('unicode' in e) || canDraw(e.unicode)),
 ));
-// Counted over visible messages only: a server hidden since must not keep its emoji in the row.
-onAppEvent('privacy-changed', () => void (untrack(catalogRequest) && refetchFrequentEmoji()));
+// Counted over visible messages only: a server hidden since leaves the row at once.
+onAppEvent('privacy-changed', () => batchWrites(() => {
+  if (!untrack(catalogRequest)) return;
+  mutateFrequentEmoji(undefined);
+  void refetchFrequentEmoji(false); // false replaces even a read begun in this microtask
+}));
 /** Returns undefined for failed resources to avoid Solid latest rethrowing across sibling sections. Each section displays its own error. */
 export const loaded = <T,>(r: { error: unknown; latest: T | undefined }): T | undefined => (r.error ? undefined : r.latest);
 

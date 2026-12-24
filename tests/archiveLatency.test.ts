@@ -16,7 +16,7 @@ vi.mock('../src/renderer/src/state/events', async () => { const { archiveListene
   onMessagePartsChanged: () => {},
 }); });
 vi.mock('../src/renderer/src/state/ui', () => ({ inCompanion: true, inPanelWindow: false }));
-vi.mock('../src/renderer/src/state/directory', () => ({ channelById: () => ({}), refetchDirectory: async () => {} }));
+vi.mock('../src/renderer/src/state/directory', () => ({ channelById: () => ({}), directoryAfterPrivacy: () => null, refetchDirectory: async () => {} }));
 vi.mock('../src/renderer/src/state/chat', () => ({ chatSource: () => 'archive', setChatSource: () => {} }));
 vi.mock('@plugin-sdk/renderer/settings', async () => {
   const { createSignal } = await import('solid-js');

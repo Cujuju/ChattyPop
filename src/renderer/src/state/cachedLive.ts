@@ -1,5 +1,6 @@
 // Shows cached Discord answers immediately, replaces with live responses and retains stale cached values on failure.
-import { ownedOrContained } from '@plugin-sdk/renderer/containment';
+import { batchWrites, onCleanup, ownedOrContained } from '@plugin-sdk/renderer/containment';
+import { onAppEvent } from './events';
 import { keyedResource } from './keyedResource';
 
 export interface CachedLive<T> {
@@ -28,6 +29,11 @@ export function cachedThenLive<S, T>(
       return !!s && c !== undefined && wantLive(c.v, s) && s;
     };
     const fresh = keyedResource(liveSource, live);
+    // Core leaves hidden servers and people out of both answers: older ones hide at once and never arrive late.
+    onCleanup(onAppEvent('privacy-changed', () => batchWrites(() => {
+      void copy.invalidate();
+      void fresh.invalidate();
+    })));
     return {
       value: () => fresh() ?? copy()?.v ?? null,
       stale: () => fresh.failure !== null,
