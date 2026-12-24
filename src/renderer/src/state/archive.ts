@@ -262,10 +262,10 @@ onAppEvent('privacy-changed', async () => {
   if (!channelById(channelId)) {
     pendingRestore?.(false);
     pendingRestore = undefined;
-    setArchiveChannelId(null); // the Archive view opens the first visible channel
-    const seq = optimisticRows.startRead();
-    // A reload, so reads begun before privacy changed can't restore the hidden channel's messages.
-    await list.reload(async () => ({ items: [], reachedStart: true, landed: () => optimisticRows.confirmChannel(null, [], seq) }));
+    // Ends the reads begun before privacy changed too: none may restore the hidden channel's messages.
+    list.reset();
+    optimisticRows.confirmChannel(null, [], optimisticRows.startRead());
+    setArchiveChannelId(null); // last: the Archive view opens the first visible channel at once
     return;
   }
   // An open begun after the privacy change already reads the new scope.

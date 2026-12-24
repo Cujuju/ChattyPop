@@ -40,7 +40,7 @@ const load = async <T>(path: string): Promise<T> => (await import(path)) as T;
 interface Directory { directory(): DirectoryGuild[]; refetchDirectory(): Promise<unknown> }
 interface Expressions { frequentEmoji: { latest: { id: string }[] | undefined }; loadExpressions(guildId: string): void }
 const DIRECTORY = '../src/renderer/src/state/directory';
-interface Archive { archiveChannelId(): string | null; archiveState: { items: ArchiveMessage[] }; openArchive(channelId: string): Promise<void> }
+interface Archive { archiveChannelId(): string | null; archiveState: { items: ArchiveMessage[] }; openArchive(channelId: string): Promise<void>; openRestoredArchive(listed: readonly { id: string }[]): void }
 const ARCHIVE = '../src/renderer/src/state/archive';
 const EXPRESSIONS = '../src/renderer/src/state/expressions';
 const SCOPE = '../src/plugin-sdk/renderer/archiveScope';
@@ -96,6 +96,23 @@ it.each([['stays open, its messages back,', [OPEN], 'open-channel', 1], ['closes
     await settle();
     expect([archive.archiveChannelId(), archive.archiveState.items.length]).toEqual([channelId, messages]);
   });
+
+it('opens the first visible channel with its messages when a privacy change hides the open one', async () => {
+  const state = await load<Directory>(DIRECTORY);
+  const archive = await load<Archive>(ARCHIVE);
+  const { createEffect, createRoot } = await import('solid-js');
+  env.message = OPEN_MESSAGE;
+  env.directory[0]!.resolve([HIDDEN, OPEN]);
+  await settle();
+  await archive.openArchive('hidden-channel');
+  // As the Archive view does.
+  const stop = createRoot((dispose) => (createEffect(() => archive.openRestoredArchive(state.directory().flatMap((g) => g.channels))), dispose));
+  changePrivacy();
+  env.directory.slice(1).forEach((read) => read.resolve([OPEN]));
+  await settle();
+  expect([archive.archiveChannelId(), archive.archiveState.items.length]).toEqual(['open-channel', 1]);
+  stop();
+});
 
 it('keeps the messages of a chat opened after the privacy change when the server list cannot be read', async () => {
   await load<Directory>(DIRECTORY);
