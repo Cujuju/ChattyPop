@@ -6,6 +6,8 @@ export interface PluginCallContext extends CallContext {
   member: string;
   reads: boolean;
   syncReads?: { readonly reason: string };
+  /** Rows one synchronous lookup may return; CORE_SYNC_READ_ROWS_MAX when unset. */
+  syncRowsMax?: number;
   diagnosed?: boolean;
   strict: boolean;
   /** Shared by contexts that refine the signal; object spread must not freeze the call's active state. */

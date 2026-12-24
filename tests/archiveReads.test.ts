@@ -112,7 +112,7 @@ describe('off-thread plugin archive reads', () => {
     control.abort(new Error('Cancelled queue'));
     expect((await Promise.all(jobs)).every((r) => r === control.signal.reason)).toBe(true);
     await expect(pool.read('SELECT 1', [], control.signal)).rejects.toBe(control.signal.reason);
-    // Both original slots were killed; success requires a fresh helper after their close events.
+    // Every slot's read outlasts its grace and is killed; success requires a fresh helper after their close events.
     expect(await pool.read('SELECT 7 AS answer', [])).toEqual([{ answer: 7 }]);
     const start = performance.now();
     await pool.close();

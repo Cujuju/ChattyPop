@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CORE_SYNC_READ_ROWS_MAX } from '../src/core/plugins/syncReadBudget';
 import { pluginDb } from '../src/core/plugins/pluginDb';
 import { pluginCalls } from '../src/core/plugins/callContext';
 import { decorationReads } from '../src/core/plugins/decorationReads';
@@ -27,6 +28,16 @@ describe('live decoration lookup contract', () => {
       expect(pluginCalls.run({ plugin: 'consumer', member: 'page', reads: true, strict: true,
         signal: new AbortController().signal, priority: 'interactive', diag }, invoke).size).toBe(WINDOW_MESSAGES * PARTS_PER_MESSAGE);
       expect(diag).not.toHaveBeenCalled();
+      // One provider call for the page: a call per message kept Core from serving anything else.
+      const provider = vi.fn(read);
+      decorationReads('decorator', 'archive.notes', deps, ids, provider);
+      expect(provider).toHaveBeenCalledOnce();
+      // The page may hold a full row budget for every message, and no more.
+      db.prepare('DELETE FROM decoration_probe').run();
+      db.transaction(() => { for (let part = 0; part <= CORE_SYNC_READ_ROWS_MAX; part++) insert.run('0', part); })();
+      expect(() => decorationReads('decorator', 'archive.notes', deps, ['0'], read)).toThrow('plugin-sync-read');
+      expect(decorationReads('decorator', 'archive.notes', deps, ['0', '1'], read).size).toBe(CORE_SYNC_READ_ROWS_MAX + 1);
+      diag.mockClear();
       expect(() => decorationReads('decorator', 'archive.notes', deps, ids, () => {
         storage.prepare('SELECT COUNT(*) FROM decoration_probe').get();
         return new Map();
