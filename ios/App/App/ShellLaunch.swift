@@ -48,8 +48,8 @@ final class ShellLaunch: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
 
     private func show(_ state: ShellLaunchCover.State) {
         limit?.cancel()
-        cover?.state = state
         cover?.isHidden = false
+        cover?.state = state
         webView?.accessibilityElementsHidden = true
         guard state == .connecting else { return }
         let work = DispatchWorkItem { [weak self] in
@@ -86,7 +86,7 @@ final class ShellLaunch: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     func userContentController(_ scripts: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let webView, message.webView === webView else { return }
         switch message.body as? String {
-        case "failed": if cover?.isHidden == false { show(.stalled) }
+        case "failed": if answered, cover?.isHidden == false { show(.stalled) }
         case "painted": reveal()
         default: break
         }
@@ -137,11 +137,13 @@ final class ShellLaunch: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         capacitor?.webView?(webView, didFail: navigation, withError: error)
     }
 
-    /// iOS ends the page's process while the app is in the background. Capacitor's delegate reloads the page.
+    /// iOS ends the page's process while the app is in the background. Capacitor's delegate reloads the page,
+    /// which does nothing when no page ever loaded.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         answered = false
         show(.connecting)
         capacitor?.webViewWebContentProcessDidTerminate?(webView)
+        if webView.backForwardList.currentItem == nil { retry() }
     }
 
     /// A load replaced by another, or refused by a policy decision, isn't a lost connection.

@@ -20,7 +20,8 @@ final class ShellLaunchTests: XCTestCase {
     }
 
     /// A web view under a launch cover, whose "shell-test" URLs answer with the body in their query.
-    private func launch(onReveal: (() -> Void)? = nil) throws -> (web: WKWebView, cover: ShellLaunchCover, launch: ShellLaunch) {
+    private func launch(origin: URL? = URL(string: "https://desktop.ts.net"), delegate: (any WKNavigationDelegate)? = nil,
+                        onReveal: (() -> Void)? = nil) throws -> (web: WKWebView, cover: ShellLaunchCover, launch: ShellLaunch) {
         let window = UIWindow(frame: UIScreen.main.bounds)
         let controller = UIViewController()
         window.rootViewController = controller
@@ -30,9 +31,10 @@ final class ShellLaunchTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(TestPages(), forURLScheme: "shell-test")
         let web = WKWebView(frame: container.bounds, configuration: configuration)
+        web.navigationDelegate = delegate
         container.addSubview(web)
         let launch = ShellLaunch()
-        launch.install(over: web, in: container, origin: URL(string: "https://desktop.ts.net"), ground: .black, onReveal: onReveal)
+        launch.install(over: web, in: container, origin: origin, ground: .black, onReveal: onReveal)
         container.layoutIfNeeded()
         return (web, try XCTUnwrap(container.subviews.last as? ShellLaunchCover), launch)
     }
@@ -106,10 +108,24 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertEqual(cover.state, .connecting)
     }
 
+    func testPageProcessEndingBeforeAnyPageLoadedTriesAgain() async throws {
+        let capacitor = ReloadsPage()
+        let (web, cover, launch) = try launch(origin: page("Archive").url, delegate: capacitor)
+        XCTAssertNil(web.backForwardList.currentItem)
+        launch.webViewWebContentProcessDidTerminate(web)
+        await wait(cover) { $0.isHidden }
+        withExtendedLifetime(capacitor) {}
+    }
+
     func testCoverTextReadsOnLightAndDarkThemes() {
         XCTAssertFalse(ShellLaunchCover.isLight(ShellViewController.ground))
         XCTAssertTrue(ShellLaunchCover.isLight(UIColor(red: 0.96, green: 0.95, blue: 0.93, alpha: 1)))
     }
+}
+
+/// Answers the end of the page's process as Capacitor's delegate does.
+private final class ReloadsPage: NSObject, WKNavigationDelegate {
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
 }
 
 private final class TestPages: NSObject, WKURLSchemeHandler {
