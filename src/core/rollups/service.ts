@@ -2,6 +2,7 @@ import type { AppEvent, ArchiveChangeKind } from '@shared/contract';
 import type { ArchiveChangeOptions } from '@shared/archiveChanges';
 import { MS_PER_MIN, MS_PER_S } from '@shared/units';
 import { PluginInactiveError } from '@shared/pluginCall';
+import { coreTask } from '../coreTask';
 import type { Db } from '../db';
 import { computeArchive, readArchive } from '../reads/archiveReads';
 import { installRollupStore, markPartitions, PARTITIONS_SQL, partition, replacePartition, rollupTable, type Meta } from './store';
@@ -85,7 +86,7 @@ class MaintainedRollup implements Rollup {
     if ([...active].some((service) => service.id === this.id)) throw new Error(`Rollup ${this.id} already active`);
     active.add(this);
     services.set(db, active);
-    const zoneTimer = setInterval(() => this.checkZone(), ZONE_CHECK_MS).unref();
+    const zoneTimer = setInterval(coreTask(`rollup zone ${this.id}`, () => this.checkZone()), ZONE_CHECK_MS).unref();
     signal.addEventListener('abort', () => { active.delete(this); clearTimeout(this.timer); clearInterval(zoneTimer); this.epoch++; }, { once: true });
     // Activation may still be in the host's registration transaction.
     this.schedule();
@@ -95,19 +96,23 @@ class MaintainedRollup implements Rollup {
     return this.ready().prepare('SELECT version, zone, revision, built_through_seq, queued_through_seq, backfill, full_build FROM rollup_meta WHERE rollup = ?').get(this.id) as Meta | undefined;
   }
 
-  private invalidate(): void {
+  private invalidate(zone = this.zone): void {
     this.epoch++;
     const db = this.ready();
     db.transaction(() => {
       db.prepare('DELETE FROM rollup_build_parts WHERE rollup = ?').run(this.id);
-      db.prepare('UPDATE rollup_meta SET version = ?, zone = ?, backfill = 1, full_build = 1, built_through_seq = 0, revision = revision + 1 WHERE rollup = ?').run(this.spec.version, this.zone, this.id);
+      db.prepare('UPDATE rollup_meta SET version = ?, zone = ?, backfill = 1, full_build = 1, built_through_seq = 0, revision = revision + 1 WHERE rollup = ?').run(this.spec.version, zone, this.id);
     })();
   }
 
   private checkZone(): void {
     if (this.signal.aborted || !this.spec.timeZoneSensitive || !this.ready().open) return;
     const zone = systemZone();
-    if (zone !== this.zone) { this.zone = zone; this.invalidate(); this.schedule(); this.progress(); }
+    if (zone === this.zone) return;
+    this.invalidate(zone);
+    this.zone = zone; // after the write: a failed one is due again at the next check
+    this.schedule();
+    this.progress();
   }
 
   status(): RollupStatus {
@@ -189,7 +194,7 @@ class MaintainedRollup implements Rollup {
 
   private schedule(delay = 0): void {
     if (this.signal.aborted || this.timer) return;
-    this.timer = setTimeout(() => { this.timer = undefined; void this.drain(); }, delay).unref();
+    this.timer = setTimeout(coreTask(`rollup ${this.id}`, () => { this.timer = undefined; return this.drain(); }), delay).unref();
   }
 
   private async discover(full: boolean, epoch: number): Promise<void> {

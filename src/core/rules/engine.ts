@@ -7,6 +7,7 @@ import { MESSAGE_TRIGGER } from '@shared/ruleKinds/host';
 import { ruleKind } from '@shared/ruleKinds';
 import { matchedMessage, type Hit } from './hit';
 import { isLive, type LiveAt, type TextMessage } from '../arrival';
+import { coreTask } from '../coreTask';
 import type { Db } from '../db';
 import type { ActionResult, RuleActions } from './actions';
 import {
@@ -167,9 +168,9 @@ export class RuleEngine {
   }
 
   private changed(): void {
-    this.pendingEvent ??= setTimeout(() => {
+    this.pendingEvent ??= setTimeout(coreTask('rule changes', () => {
       this.pendingEvent = undefined;
       this.emit({ type: 'rules-changed' });
-    }, RULE_EVENT_DEBOUNCE_MS);
+    }), RULE_EVENT_DEBOUNCE_MS);
   }
 }

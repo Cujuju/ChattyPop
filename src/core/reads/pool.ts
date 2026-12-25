@@ -1,5 +1,6 @@
 import { forkReadHelper, type ReadProcess } from './helperProcess';
 import { serialize } from 'node:v8';
+import { coreTask } from '../coreTask';
 import type { ReadPriority } from '@shared/readPriority';
 import type { HostRead, ReadCompute, ReadConnection, ReadControl, ReadQuery, ReadReply } from './protocol';
 import type { ReadDiag } from './helperEntry';
@@ -151,7 +152,7 @@ export class ArchiveReadPool {
   private gracefulClose(slot: Slot): void {
     if (slot.stopping) return;
     slot.stopping = true;
-    const fallback = setTimeout(() => slot.process.kill('SIGKILL'), ARCHIVE_READ_CLOSE_GRACE_MS);
+    const fallback = setTimeout(coreTask('read helper stop', () => slot.process.kill('SIGKILL')), ARCHIVE_READ_CLOSE_GRACE_MS);
     fallback.unref();
     void slot.exited.then(() => clearTimeout(fallback));
     try {
@@ -172,7 +173,7 @@ export class ArchiveReadPool {
   }
 
   private limitAbandoned(slot: Slot): void {
-    slot.graceTimer = setTimeout(() => this.stop(slot), ARCHIVE_READ_ABANDON_GRACE_MS);
+    slot.graceTimer = setTimeout(coreTask('read helper stop', () => this.stop(slot)), ARCHIVE_READ_ABANDON_GRACE_MS);
     slot.graceTimer.unref();
   }
 
@@ -245,7 +246,7 @@ export class ArchiveReadPool {
       if (!slot && this.slots.size < ARCHIVE_READ_POOL_SIZE) {
         const wait = this.respawnAt - performance.now();
         if (wait > 0) {
-          this.respawnTimer ??= setTimeout(() => { this.respawnTimer = undefined; this.drain(); }, wait);
+          this.respawnTimer ??= setTimeout(coreTask('read helper start', () => { this.respawnTimer = undefined; this.drain(); }), wait);
           return;
         }
         try { slot = this.spawn(); }

@@ -1,5 +1,6 @@
 // Asks Jev about the chooser's unsure links from the last 30 days, a batch at a time, then relinks them with the answers.
 import type { DecisionProvider } from '../ai/decisions';
+import { coreTask } from '../coreTask';
 import type { Db } from '../db';
 import { chooserWeights, storedChooser, type StoredChooser } from './fit';
 import { LINKER_VERSION } from './job';
@@ -42,10 +43,10 @@ export class ConversationJudgeJob {
   kick(): void {
     if (this.scheduled) return;
     this.scheduled = true;
-    setImmediate(() => {
+    setImmediate(coreTask('conversation judge', () => {
       this.scheduled = false;
-      void this.run();
-    });
+      return this.run();
+    }));
   }
 
   /** Cancels requests in flight and waiting (the switch turned off, the archive closing); turning it on again retries calibration. */

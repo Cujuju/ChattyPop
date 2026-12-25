@@ -1,7 +1,8 @@
 import { measureCoreCall } from './callStalls';
 // Electron utility process owning SQLite, AI and core plugins.
 import { wholeChannel, type NoteArchiveChange } from '@shared/archiveChanges';
-import { ChangeBatcher } from './changeBatcher';
+import { ChangeBatcher, type TouchedPartition } from './changeBatcher';
+import { coreTask, setTaskReport } from './coreTask';
 import { noteRollupChange } from './rollups/service';
 import { noteAttachmentChange } from './archiveChangeSource';
 import { join } from 'node:path';
@@ -11,6 +12,7 @@ import {
   ARCHIVE_DB_FILE,
   ARCHIVE_MEDIA_DIR,
   type AppEvent,
+  type ArchiveChange,
   type CoreEventMessage,
   type CoreInit,
   type CoreInitStep,
@@ -76,6 +78,7 @@ import { forgetMentionPools } from './queries/mentions';
 /** Writes a line to main's diagnostics log. */
 const coreDiag = (event: string, detail: Record<string, unknown>): void =>
   process.parentPort.postMessage({ kind: 'diag', event, detail } satisfies import('@shared/contract').CoreDiagnosticMessage);
+setTaskReport(coreDiag);
 // This module is the core build entry, so its folder is out/main, beside the reader entries.
 setArchiveReadEntry(join(import.meta.dirname, 'archiveReadProcess.js'), coreDiag);
 
@@ -126,8 +129,12 @@ function emit(event: AppEvent): void {
   process.parentPort.postMessage({ kind: 'event', event } satisfies CoreEventMessage);
 }
 
-const changeBatcher = new ChangeBatcher((changes, touched) => {
+/** A task of its own: views and plugins hear of the change even when these marks can't be written. */
+const markTouchedRollups = coreTask('rollup marks', (changes: ArchiveChange, touched: TouchedPartition[]) => {
   if (db) for (const part of touched) noteRollupChange(db, part.channelId, changes.changes[part.channelId] ?? [], { day: part.utcDay });
+});
+const changeBatcher = new ChangeBatcher((changes, touched) => {
+  markTouchedRollups(changes, touched);
   emit({ type: 'archive-changed', ...changes });
   plugins?.archiveChanged(changes);
 });
@@ -149,6 +156,11 @@ let namesWritten: (() => NameChange | null) | undefined;
 function noteNamesChanged(change: NameChange): void {
   noteChanged(wholeChannel(''), ['names'], { nameGuildIds: change.guildIds ?? undefined });
 }
+/** Runs after each request is answered, so its failure has no caller either. */
+const nameWritesTask = coreTask('name changes', () => {
+  const names = db?.open ? namesWritten?.() : null; // closeArchive closes the database under its own request
+  if (names) noteNamesChanged(names);
+});
 
 /** A service created at init, once the core is ready; each accessor stays a closure so it reads the current value. */
 const need = <T>(service: T | undefined): T => {
@@ -177,6 +189,8 @@ const retention = new TextRetentionRunner(
   () => noteChanged(wholeChannel(''), ['disk']),
 );
 const applyTextTier = (): Promise<void> => retention.request();
+/** The passes nobody waits for: at start, after a settings change and hourly. */
+const textTierTask = coreTask('text retention', applyTextTier);
 
 /** A Jev decider for a per-feature switch, or a message naming the switch to turn on. */
 function requireDecider(feature: Parameters<ProviderRegistry['decider']>[1], hint: string): DecisionProvider {
@@ -238,7 +252,7 @@ const handlers: { [M in keyof CoreMethods]: (...p: Parameters<CoreMethods[M]>) =
     }
     if (key === SETTINGS_KEYS.archive) {
       applyAttachmentCap();
-      void applyTextTier();
+      textTierTask();
     }
     if (key === SETTINGS_KEYS.privacyMode) emit({ type: 'privacy-changed' });
   },
@@ -250,7 +264,7 @@ const handlers: { [M in keyof CoreMethods]: (...p: Parameters<CoreMethods[M]>) =
     backfillFromMs,
     selfId: () => self?.id ?? null,
     lastSeenAt: () => previousSessionSeenAt,
-    applyTextTier: () => applyTextTier(),
+    applyTextTier: textTierTask,
     autoArchiveSinceMs: () => archiveSettings().autoArchiveSinceMs,
   }),
   ...ruleHandlers(rulesOf),
@@ -433,8 +447,8 @@ process.parentPort.on('message', async ({ data }: { data: CoreInit | CoreRequest
       links.start();
       judge.kick();
       applyAttachmentCap();
-      void applyTextTier();
-      setInterval(() => void applyTextTier().catch(() => undefined), TEXT_RETENTION_INTERVAL_MS); // fails only while the archive is moving
+      textTierTask();
+      setInterval(textTierTask, TEXT_RETENTION_INTERVAL_MS);
       pluginDataRoot = data.pluginData.root;
       pluginsLoaded = pluginHost.loadAll();
       ruleSchedule = new RuleSchedule(db, rules, ruleActions, previousSessionSeenAt, emit);
@@ -451,7 +465,6 @@ process.parentPort.on('message', async ({ data }: { data: CoreInit | CoreRequest
   } catch (err) {
     reply({ id: data.id, ok: false, error: errorMessage(err) });
   } finally {
-    const names = namesWritten?.();
-    if (names) noteNamesChanged(names);
+    nameWritesTask();
   }
 });

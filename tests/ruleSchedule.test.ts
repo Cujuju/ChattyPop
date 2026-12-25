@@ -303,6 +303,22 @@ describe('timed rules', () => {
   });
 });
 
+describe('a timed rule whose run could not be stored', () => {
+  it('runs at the next tick, app-start windows too', async () => {
+    let now = at(0) - MS_PER_HOUR;
+    const h = ruleHarness(() => now);
+    h.rules.create(ruleInput([windowAction()], { trigger: { kind: 'appStart', awayHours: 8 } }));
+    now = at(8);
+    const schedule = new RuleSchedule(h.db, h.engine, h.actions, at(0), () => {}, () => now);
+    h.db.exec("CREATE TRIGGER full BEFORE INSERT ON rule_runs BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END");
+    await expect(schedule.tick()).rejects.toThrow('database or disk is full');
+    h.db.exec('DROP TRIGGER full');
+    await schedule.tick();
+    await schedule.tick();
+    expect(spans(h)).toEqual([[at(0), at(8)]]);
+  });
+});
+
 describe("a timed rule whose action's plugin is off", () => {
   it('keeps an app-start window owed and runs it once the plugin is back that session', async () => {
     let now = at(0) - MS_PER_HOUR;

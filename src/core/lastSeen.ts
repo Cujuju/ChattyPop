@@ -1,5 +1,6 @@
 // "Since you were last here": when the previous session was last seen, and this session's heartbeat.
 import { MS_PER_DAY, MS_PER_MIN } from '@shared/units';
+import { coreTask } from './coreTask';
 import { getSetting, setSetting, type Db } from './db';
 
 const LAST_SEEN_KEY = 'session.lastSeenAt';
@@ -28,6 +29,6 @@ export function startLastSeen(db: () => Db | undefined): number {
     if (current?.open) recordSeen(current, Date.now());
   };
   beat();
-  setInterval(beat, LAST_SEEN_HEARTBEAT_MS);
+  setInterval(coreTask('last seen', beat), LAST_SEEN_HEARTBEAT_MS);
   return previous;
 }

@@ -2,6 +2,7 @@
 // flood cooldown, while background sync/backfill writes keep the wider burst window.
 import { ArchiveChanges, type ArchiveChangeOptions, type ChangedRows } from '@shared/archiveChanges';
 import type { ArchiveChange, ArchiveChangeKind } from '@shared/contract';
+import { coreTask } from './coreTask';
 
 /** Coalesces bursts of background archive writes (sync/backfill/READY) into one UI refresh. */
 export const CHANGE_EVENT_DEBOUNCE_MS = 250;
@@ -17,6 +18,7 @@ export class ChangeBatcher {
   private timerKind: 'live' | 'bulk' | null = null;
   private hasLive = false;
   private lastLiveFlushAt = Number.NEGATIVE_INFINITY;
+  private readonly flushTask = coreTask('archive changes', () => this.flush());
 
   constructor(
     private readonly onFlush: (changes: ArchiveChange, touched: TouchedPartition[]) => void,
@@ -32,17 +34,17 @@ export class ChangeBatcher {
       const wait = this.lastLiveFlushAt + LIVE_CHANGE_COALESCE_MS - this.now();
       if (wait <= 0) {
         this.clearTimer();
-        this.immediate = setImmediate(() => this.flush());
+        this.immediate = setImmediate(this.flushTask);
       } else if (this.timerKind !== 'live') {
         this.clearTimer();
         this.timerKind = 'live';
-        this.timer = setTimeout(() => this.flush(), wait);
+        this.timer = setTimeout(this.flushTask, wait);
       }
       return;
     }
     if (!this.immediate && !this.timer) {
       this.timerKind = 'bulk';
-      this.timer = setTimeout(() => this.flush(), CHANGE_EVENT_DEBOUNCE_MS);
+      this.timer = setTimeout(this.flushTask, CHANGE_EVENT_DEBOUNCE_MS);
     }
   }
 

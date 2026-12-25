@@ -338,4 +338,20 @@ describe('host rollup contract', () => {
       expect(t.db.prepare(`SELECT DISTINCT bucket FROM ${rollup().view}`).pluck().all()).toEqual([zone]);
     } finally { if (oldZone === undefined) delete process.env.TZ; else process.env.TZ = oldZone; }
   });
+
+  it('rebuilds for a new time zone at the next check when recording it failed', async () => {
+    const reads = vi.spyOn(readers, 'readArchive');
+    const { t, rollup } = start(() => 1, true);
+    await settled(rollup());
+    const db = reads.mock.calls[0]![0]; reads.mockRestore();
+    const oldZone = process.env.TZ;
+    try {
+      process.env.TZ = Intl.DateTimeFormat().resolvedOptions().timeZone === 'UTC' ? 'America/New_York' : 'UTC';
+      vi.spyOn(db, 'transaction').mockImplementationOnce(() => { throw new Error('database is locked'); });
+      expect(() => rollup().status()).toThrow('database is locked');
+      expect(rollup().status().building).toBe(true);
+      await settled(rollup());
+      expect(t.db.prepare('SELECT zone FROM rollup_meta').pluck().get()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    } finally { if (oldZone === undefined) delete process.env.TZ; else process.env.TZ = oldZone; }
+  });
 });

@@ -1,4 +1,5 @@
 // Links queued message ranges in the background, a batch per step, yielding to other core work between batches.
+import { coreTask } from '../coreTask';
 import { setSetting, stampedAtLeast, type Db } from '../db';
 import { chooserFromNewerBuild, chooserWeights, FIT_MIN_REPLIES, fittedWeights, REFIT_GROWTH, sampledReplies, saveChooser, storedChooser } from './fit';
 import { currentJudge, judgeFor } from './judge';
@@ -47,10 +48,10 @@ export class ConversationLinkJob {
   kick(): void {
     if (this.scheduled) return;
     this.scheduled = true;
-    setImmediate(() => {
+    setImmediate(coreTask('conversation links', () => {
       this.scheduled = false;
-      void this.run();
-    });
+      return this.run();
+    }));
   }
 
   /** Links until the queue is empty; concurrent calls share one run. A failure (the archive closing) ends it until the next kick. */
