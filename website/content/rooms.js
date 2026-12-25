@@ -17,7 +17,7 @@ export const ROOMS = [
     works: [
       { id: 'archive', title: 'Archive', shape: 'wide', text: 'Choose the channels, threads, forums and DMs to keep. New messages arrive live, and background sync fills in what came before.' },
       { id: 'live', title: 'Live Discord', shape: 'landscape', text: 'Discord itself, in the same window. Switch between it and the archive in one click.' },
-      { id: 'edits', title: 'Edits and deletions', shape: 'square', text: 'The original stays beside every edit, and deleted messages stay readable. A check at startup finds what changed while the app was closed.' },
+      { id: 'edits', title: 'Edits and deletions', shape: 'square', text: 'The original stays beside every edit, and deleted messages stay readable. Have chosen channels rechecked at startup for changes you missed.' },
       { id: 'attachments', title: 'Attachments', shape: 'landscape', plugin: 'public', text: 'Files are stored once, however often they are shared. Browse them, see what takes up space, compress or delete.' },
       { id: 'history', title: 'History and storage', shape: 'portrait', text: 'Set how far back each channel goes and cap the disk space. Thin out old text, or move the archive to another folder.' },
       { id: 'privacy', title: 'Privacy', shape: 'landscape', text: 'Encrypt the database. Hide private servers with one switch. Keep a channel to local AI only.' },
@@ -37,7 +37,7 @@ export const ROOMS = [
       { id: 'image-text', title: 'Image text', shape: 'square', plugin: 'public', text: 'Words in screenshots and charts, read on your computer and made searchable.' },
       { id: 'translation', title: 'Translation', shape: 'landscape', plugin: 'public', text: 'Image text, transcripts and link previews, in your language.' },
       { id: 'jev', title: 'Jev', shape: 'square', text: 'An optional decision model, on your own key. It answers small questions about each message: is this a plan, is it notable, is it on topic? It can suggest channels to archive, too.' },
-      { id: 'usage', title: 'Plan usage', shape: 'portrait', plugin: 'public', text: 'Your AI plans’ limits, and what ChattyPop used of them, side by side.' },
+      { id: 'usage', title: 'Plan usage', shape: 'portrait', plugin: 'public', text: 'See what is left on your AI plans, and how much of it ChattyPop used.' },
     ],
   },
   {
@@ -65,7 +65,7 @@ export const ROOMS = [
     theme: 'mahogany',
     works: [
       { id: 'compose', title: 'Messages', shape: 'wide', text: 'Post, reply, edit, forward and react. Add files, GIFs, stickers and emoji, with spelling checked as you type.' },
-      { id: 'dms', title: 'Direct messages', shape: 'square', text: 'Start a DM or a group, add friends, mute, mark read or leave.' },
+      { id: 'dms', title: 'Direct messages', shape: 'square', text: 'Start a DM or a group, add friends, mute or leave.' },
       { id: 'commands', title: 'Bot commands', shape: 'portrait', text: 'Slash commands, buttons, menus and forms.' },
       { id: 'scheduled', title: 'Scheduled messages', shape: 'landscape', text: 'Write it now and Discord sends it later, on accounts where Discord offers scheduling.' },
       { id: 'polls', title: 'Polls', shape: 'landscape', text: 'Create a poll, vote, and see who chose what.' },
