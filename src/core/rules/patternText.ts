@@ -8,8 +8,8 @@ const MIN_ID_DIGITS = 15;
 const TOKEN_NUMBER = /-?\d+(?=(?::\w)?>$)/;
 /** What tells one kind of token from another and from plain text. */
 const TOKEN_SIGNS = /[@#&!:/]/g;
-/** Take a character's place in a decoy: ASCII as tokens are, and neither letter, digit nor space. Two, so a pattern with one of them meets a decoy without it. */
-const BLANK = '~';
+/** Take a character's place in a decoy: ASCII as tokens are, no letter, digit or space, and rare in patterns. Two, so a pattern with one meets a decoy without it. */
+const BLANK = '`';
 const OTHER_BLANK = '^';
 /** A long word that is also a hex code, as hashes are. */
 const WORD = 'bd';
@@ -54,18 +54,20 @@ const DECOYS: readonly Form[] = [
   withoutSigns(decoy(OTHER_BLANK, asWord, OTHER_BLANK), OTHER_BLANK),
 ];
 
-/** The token with a number that has nothing `re` names: a digit an id happens to have must not hide that `re` is about the token. */
+/** The token with other digits, none that `re` names: a number an id happens to have must not hide that `re` is about the token. */
 function renumbered(re: RegExp): Form {
-  const digit = [...'0123456789'].find((d) => !re.source.includes(d)) ?? '0';
-  return (sent) => sent.replace(TOKEN_NUMBER, (number) => number.replace(/\d/g, digit));
+  // As in an id, the first isn't 0 and they vary.
+  const unnamed = [...'1234567890'].filter((d) => !re.source.includes(d));
+  const digits = unnamed.length > 1 ? unnamed : ['1', '2'];
+  return (sent) => sent.replace(TOKEN_NUMBER, (number) => number.replace(/\d/g, (_digit, i: number) => digits[i % digits.length]!));
 }
 
-/** Where `re` first matches and which of its groups take part; anywhere inside a token's number is one place. */
+/** Where `re` first matches and which of its groups take part; a match that starts inside a token's number is just that. */
 function outcomeOf(re: RegExp, { text, numbers }: Written): string {
   const match = re.exec(text);
   if (!match) return '';
-  const place = numbers.find(({ start, end }) => match.index >= start && match.index < end)?.start ?? match.index;
-  return [place, ...match.slice(1).map((group) => group !== undefined)].join();
+  const number = numbers.find(({ start, end }) => match.index >= start && match.index < end);
+  return number ? `in ${number.start}` : [match.index, ...match.slice(1).map((group) => group !== undefined)].join();
 }
 
 /** One message's text, for any pattern to read. */
