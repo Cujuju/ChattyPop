@@ -111,13 +111,13 @@ describe('rule text', () => {
       expect(runs(id)).toEqual([]);
     });
 
-    it('is still its name for a pattern that also compares with `<`', () => {
-      const id = watch('/alice|<\\s*50/i');
+    it.each(['/alice|<\\s*50/i', '/alice|<\\w+>/i', '/alice|<\\/div>/i'])('is still its name for a pattern with a `<` of its own: %s', (pattern) => {
+      const id = watch(pattern);
       const tagged = tag(`hi <@${ALICE.id}>`);
       expect(runs(id)).toEqual([tagged.id]);
     });
 
-    it.each(['/<[@#]!?\\d+>/', '/<(@|#)\\d+>/', '/<(?:t:|@)\\d+>/', '/<\\@\\d+>/', '/<?@\\d+>?/', '/<\\W\\d+>/', '/\\d{17,20}/', '/[0-9]{18}/', `<@${ALICE.id}>`, ALICE.id])('still matches a pattern written for it: %s', (pattern) => {
+    it.each(['/<[@#]!?\\d+>/', '/<(@|#)\\d+>/', '/<(?:t:|@)\\d+>/', '/<\\@\\d+>/', '/<?@\\d+>?/', '/<\\W\\d+>/', '/<(?<kind>[@#])\\d+>/', '/<\\x40\\d+>/', '/<\\s*@\\d+>/', '/\\d{17,20}/', '/[0-9]{18}/', `<@${ALICE.id}>`, ALICE.id])('still matches a pattern written for it: %s', (pattern) => {
       const id = watch(pattern);
       expect(runs(id)).toEqual([]);
       const tagged = tag(`hi <@${ALICE.id}>`);

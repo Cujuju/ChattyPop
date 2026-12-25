@@ -1,6 +1,5 @@
 // Compiles rule gates/regexes per reload. Message facts load lazily once; gates, narrowing and direct matches require no Jev.
 import type { PreparedText } from '@cujuju/solidjs-pattern-workshop/engine';
-import { DISCORD_TOKEN } from '@shared/discordText';
 import type { Platform } from '@shared/links';
 import type { ContentKind } from '@shared/messageContent';
 import { runsOnMissed, type RuleSpec } from '@shared/rules';
@@ -14,6 +13,7 @@ import { readableText } from '../queries/readableText';
 import { ruleText, type TextMessage } from '../arrival';
 import type { QuestionContext } from '../jev/messageQuestions';
 import type { RuleQuestion } from '../jev/questions';
+import { PatternText } from './patternText';
 import type { RuleKinds, PreparedMatch, PreparedFilter, MatchContext } from './kinds';
 import type { LoadedRule, RuleRow } from './ruleStore';
 
@@ -36,18 +36,6 @@ export interface CompiledRule {
   /** Its match can hold without asking Jev: any direct part, or with matchAll only direct parts. */
   matchesDirectly: boolean;
 }
-
-/** In a pattern's source, what stands for the sign after a token's `<`: the sign itself, or a class or wildcard that takes it (no space or digit does). */
-const TOKEN_SIGN = String.raw`(?:[@#:/.]|\\[@#:/wWDS]|a\)?\??:|t:|id:|\[(?:\^|[^\]]*(?:[@#:/]|\\[wWDS])))`;
-/** Groups opened before the sign, with their earlier alternatives. */
-const OPENED_GROUPS = String.raw`(?:\((?:\?:)?(?:[^()|]*\|)*)*`;
-/** A pattern written for tokens as Discord sends them: `<` (not a named group's or lookbehind's) and a token's sign, an id, or that many digits. */
-const WRITTEN_FOR_TOKENS = new RegExp(String.raw`(?<!\(\?|\\k)<\??${OPENED_GROUPS}${TOKEN_SIGN}|\d{15,21}|(?:\\d|\[0-9\])\{1[5-9]`);
-
-/** The id, or a timestamp's seconds, that ends a DISCORD_TOKEN. */
-const TOKEN_NUMBER = /-?\d+(?=(?::\w)?>$)/;
-/** Tokens without their numbers: nobody reads those, and no word takes their place. */
-const withoutTokenNumbers = (text: string): string => text.replace(DISCORD_TOKEN, (token) => token.replace(TOKEN_NUMBER, ''));
 
 const setOf = <T>(xs: T[] | undefined): Set<T> | null => (xs?.length ? new Set(xs) : null);
 /** A site as written: lowercase, without a leading "www.". */
@@ -102,7 +90,7 @@ export class MessageFacts {
   private kinds?: Set<ContentKind>;
   private linkRows?: { platform: Platform; host: string }[];
   private readable?: string;
-  private plain?: string;
+  private patternText?: PatternText;
   private readonly text: string;
   private readonly memoized = new Map<string, unknown>();
 
@@ -148,11 +136,11 @@ export class MessageFacts {
     return this.readable;
   }
 
-  /** The conditions in the editor and live rules, over the text as people read it: none meets an id. A pattern written for tokens reads them as sent, so one it excludes counts. */
+  /** The same conditions in the editor and live rules, over the text the pattern is about (PatternText). */
   checkText(pattern: PreparedText, now = Date.now()) {
     if (!this.text) return null;
-    const text = WRITTEN_FOR_TOKENS.test(pattern.re.source) ? this.text : (this.plain ??= withoutTokenNumbers(this.readableText()));
-    const result = pattern.check(text, now);
+    this.patternText ??= new PatternText(this.text, (token) => readableText(this.db, this.m.channelId, token));
+    const result = pattern.check(this.patternText.readBy(pattern.re), now);
     return result.reason ? null : result;
   }
 
