@@ -2,7 +2,7 @@
 // the counts follow. See README.md.
 //
 // Work: id      names its link (#id) and its picture in art/; a work with no picture there gets a generated one
-//       shape   'portrait' | 'square' | 'landscape', or 'wide' for a room's main work, which fills the wall
+//       shape   'portrait' | 'square' | 'landscape', or 'wide' for a room's main work
 //       plugin  when a plugin provides it: 'public' if the public marketplace has it, else 'unlisted'
 /** @typedef {{ id: string, title: string, text: string, shape?: 'portrait' | 'square' | 'landscape' | 'wide', plugin?: 'public' | 'unlisted' }} Work */
 /** @typedef {{ id: string, name: string, intro: string, theme: string, works: Work[] }} Room */
@@ -50,25 +50,10 @@ export const ROOMS = [
       { id: 'rerank', title: 'Best answers first', shape: 'portrait', plugin: 'public', text: 'Jev moves the results that answer your search to the top.' },
       { id: 'rules', title: 'Rules', shape: 'landscape', text: 'Match keywords, a pattern, a plain-language description or a time of day. Then alert, tag, summarize or write to a file.' },
       { id: 'alerts', title: 'Alerts', shape: 'square', plugin: 'public', text: 'An inbox for matches, with unread badges and desktop notifications.' },
-      { id: 'tags', title: 'Tags', shape: 'portrait', plugin: 'public', text: 'Your own labels, applied by hand, by rule or by Jev.' },
       { id: 'links', title: 'Links', shape: 'landscape', plugin: 'public', text: 'Every link anyone shared, previewed when there is a preview. Filter by platform, channel or date, and let Jev sort them, flag scams and pick what is worth reading.' },
       { id: 'conversations', title: 'Conversations', shape: 'square', text: 'One exchange, lifted out of a busy channel and read on its own.' },
       { id: 'people', title: 'People', shape: 'square', text: 'Anyone’s profile, beside where they post and the links they share.' },
       { id: 'analytics', title: 'Analytics', shape: 'landscape', plugin: 'public', text: 'Who talks, where, on which days and at what hours.' },
-      { id: 'bookmarks', title: 'Bookmarks and reminders', shape: 'portrait', text: 'Your saved Discord messages, soonest reminder first. Changing them needs a posting plugin.' },
-    ],
-  },
-  {
-    id: 'speak',
-    name: 'Speak',
-    intro: 'Answer without leaving the archive. Reactions work from the start; the rest needs a posting plugin, which is not in the public marketplace.',
-    theme: 'mahogany',
-    works: [
-      { id: 'compose', title: 'Messages', shape: 'wide', text: 'Post, reply, edit, forward and react. Add files, GIFs, stickers and emoji, with spelling checked as you type.' },
-      { id: 'dms', title: 'Direct messages', shape: 'square', text: 'Start a DM or a group, add friends, mute or leave.' },
-      { id: 'commands', title: 'Bot commands', shape: 'portrait', text: 'Slash commands, buttons, menus and forms.' },
-      { id: 'scheduled', title: 'Scheduled messages', shape: 'landscape', text: 'Write it now and Discord sends it later, on accounts where Discord offers scheduling.' },
-      { id: 'polls', title: 'Polls', shape: 'landscape', text: 'Create a poll, vote, and see who chose what.' },
     ],
   },
   {
@@ -79,10 +64,24 @@ export const ROOMS = [
     works: [
       { id: 'layout', title: 'Layout', shape: 'wide', text: 'Dock any panel anywhere, stack panels as tabs or fold one to its header. Most also open in a window of their own.' },
       { id: 'themes', title: 'Themes', shape: 'landscape', text: 'Pick one to repaint the gallery. The app has these, and a custom theme you mix yourself.' },
-      { id: 'plugins', title: 'Plugins', shape: 'square', text: 'Install from a marketplace or write your own. Plugins have full access, so add only ones you trust.' },
+      { id: 'tags', title: 'Tags', shape: 'portrait', plugin: 'public', text: 'Your own labels, applied by hand, by rule or by Jev.' },
+      { id: 'bookmarks', title: 'Bookmarks and reminders', shape: 'portrait', text: 'Your saved Discord messages, soonest reminder first.' },
       { id: 'phone', title: 'Phone', shape: 'portrait', plugin: 'unlisted', text: 'Pair your phone and read the archive over Tailscale.' },
       { id: 'server', title: 'Server and clients', shape: 'landscape', plugin: 'unlisted', text: 'Run ChattyPop on one computer and use it from the others, over your private network. The live Discord view stays on the server.' },
       { id: 'updates', title: 'Updates', shape: 'square', text: 'Updates itself, stable or nightly, and downloads only the parts that changed.' },
+    ],
+  },
+  {
+    id: 'expand',
+    name: 'Expand',
+    intro: 'Most features are plugins. Pick the ones you want, or make your own.',
+    theme: 'mahogany',
+    works: [
+      { id: 'parts', title: 'Built from plugins', shape: 'wide', text: 'The core keeps the archive, search and rules. Summaries, alerts, links and each AI provider are plugins that slot into it, so you run only what you want.' },
+      { id: 'slots', title: 'A place for anything', shape: 'landscape', text: 'Plugins can add panels, settings, rule actions, search filters, message menus and AI providers.' },
+      { id: 'write', title: 'Write your own', shape: 'wide', text: 'This is a whole plugin: a folder with two small files. Drop it in, press Reload plugins, and every new question gets a note.' },
+      { id: 'marketplaces', title: 'Marketplaces', shape: 'landscape', text: 'Install from the built-in one, or add any GitHub repo that lists plugins. Plugins have full access, so add only ones you trust.' },
+      { id: 'removable', title: 'Easy to undo', shape: 'square', text: 'Switch a plugin off and its parts leave with it. Its data stays for when you want it back.' },
     ],
   },
 ];

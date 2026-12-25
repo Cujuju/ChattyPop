@@ -13,12 +13,15 @@ export const arrange = {
       + `<g transform="rotate(-9 700 270)">${rect(590, 176, 292, 196, c('orchid'))}${rect(590, 176, 292, 30, c('deep'), 'opacity=".28"')}${circle(612, 191, 6, c('ink'))}${circle(632, 191, 6, c('ink'))}</g>`;
   },
 
-  plugins([w, h]) {
-    const hues = ['teal', 'yellow', 'violet', 'rose', null, 'sky', 'apricot', 'orchid', 'lime'];
-    return rect(0, 0, w, h, c('deep')) + hues.map((hue, i) => {
-      const x = 28 + (i % 3) * 120, y = 44 + Math.floor(i / 3) * 116;
-      return hue ? bubble(x, y, 104, 70, c(hue)) : bubble(x, y, 104, 70, 'none', { attrs: `stroke="${c('ink')}" stroke-width="4" stroke-dasharray="3 9" stroke-linecap="round"` });
-    }).join('') + `<g transform="rotate(14 216 186)">${bubble(172, 128, 104, 70, c('ink'))}</g>`;
+  tags([w, h]) {
+    const tag = (x, y, turn, hue) => `<g transform="translate(${x} ${y}) rotate(${turn})"><path d="M0 0L24 -26H150V26H24Z" fill="${c(hue)}"/>${circle(26, 0, 7, c('deep'))}</g>`;
+    return rect(0, 0, w, h, c('orchid')) + bubble(-60, 44, 250, 168, c('deep'))
+      + tag(120, 92, 12, 'yellow') + tag(112, 158, 34, 'teal') + tag(84, 204, 60, 'ink');
+  },
+
+  bookmarks([w, h]) {
+    return rect(0, 0, w, h, c('peri')) + `<path d="M62 0H190V292L126 236L62 292Z" fill="${c('deep')}"/>`
+      + circle(212, 292, 66, c('yellow')) + line('M212 252V292L242 310', c('deep'), 11, 'stroke-linecap="round" stroke-linejoin="round"');
   },
 
   /** A large thing, held in one hand. */
