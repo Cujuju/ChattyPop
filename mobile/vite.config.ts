@@ -7,11 +7,5 @@ export default defineConfig({
   build: {
     outDir: 'www',
     emptyOutDir: true,
-    rolldownOptions: {
-      input: {
-        index: fileURLToPath(new URL('index.html', import.meta.url)),
-        offline: fileURLToPath(new URL('offline.html', import.meta.url)),
-      },
-    },
   },
 });

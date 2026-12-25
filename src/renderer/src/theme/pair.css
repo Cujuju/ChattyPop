@@ -1,4 +1,4 @@
-/* Pre-app pairing/offline pages load tokens/sizes/themes without app resets/fonts. Phone layout uses one column and safe-area clearances. */
+/* Pre-app pairing/welcome pages load tokens/sizes/themes without app resets/fonts. Phone layout uses one column and safe-area clearances. */
 @import './tokens.css';
 @import './sizes.css';
 @import './themes/spotlight.css';

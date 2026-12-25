@@ -17,6 +17,7 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		4A8E7788453B4AF4B9CFB545 /* ShellViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7795E2E077A24C048E07B94A /* ShellViewController.swift */; };
 		22777494B94D49C586FE20AA /* ShellLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16B550E67CE8499A9B4C30BD /* ShellLaunch.swift */; };
+		C0A1E5000000000000000650 /* ShellLaunchCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1E5000000000000000651 /* ShellLaunchCover.swift */; };
 		5DD82A6EDDEF444AA1817716 /* SharedPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1DBC11AFFF54EBAB5B735D4 /* SharedPairing.swift */; };
 		C0A1E5000000000000000016 /* ShellMediaSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1E5000000000000000014 /* ShellMediaSaver.swift */; };
 		C0A1E5000000000000000017 /* ShellNetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1E5000000000000000015 /* ShellNetworkMonitor.swift */; };
@@ -90,6 +91,7 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		7795E2E077A24C048E07B94A /* ShellViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellViewController.swift; sourceTree = "<group>"; };
 		16B550E67CE8499A9B4C30BD /* ShellLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellLaunch.swift; sourceTree = "<group>"; };
+		C0A1E5000000000000000651 /* ShellLaunchCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellLaunchCover.swift; sourceTree = "<group>"; };
 		F1DBC11AFFF54EBAB5B735D4 /* SharedPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedPairing.swift; sourceTree = "<group>"; };
 		C0A1E5000000000000000014 /* ShellMediaSaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellMediaSaver.swift; sourceTree = "<group>"; };
 		C0A1E5000000000000000015 /* ShellNetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellNetworkMonitor.swift; sourceTree = "<group>"; };
@@ -179,6 +181,7 @@
 				C0E004000000000000000006 /* ShellEmojiCache.swift */,
 				7795E2E077A24C048E07B94A /* ShellViewController.swift */,
 				16B550E67CE8499A9B4C30BD /* ShellLaunch.swift */,
+				C0A1E5000000000000000651 /* ShellLaunchCover.swift */,
 				C0A1E5000000000000000014 /* ShellMediaSaver.swift */,
 				C0A1E5000000000000000015 /* ShellNetworkMonitor.swift */,
 				C0A1E5000000000000000018 /* ShellPhotoLibrary.swift */,
@@ -373,6 +376,7 @@
 				C0E004000000000000000007 /* ShellEmojiCache.swift in Sources */,
 				4A8E7788453B4AF4B9CFB545 /* ShellViewController.swift in Sources */,
 				22777494B94D49C586FE20AA /* ShellLaunch.swift in Sources */,
+				C0A1E5000000000000000650 /* ShellLaunchCover.swift in Sources */,
 				C0A1E5000000000000000016 /* ShellMediaSaver.swift in Sources */,
 				C0A1E5000000000000000017 /* ShellNetworkMonitor.swift in Sources */,
 				C0A1E5000000000000000019 /* ShellPhotoLibrary.swift in Sources */,

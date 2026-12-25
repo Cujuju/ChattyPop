@@ -6,7 +6,6 @@ const config: CapacitorConfig = {
   appName: 'ChattyPop',
   webDir: 'mobile/www',
   appendUserAgent: SHELL_USER_AGENT_TOKEN,
-  server: { errorPath: 'offline.html' },
   // Default dark backdrop visible around the keyboard’s rounded corners.
   ios: { contentInset: 'never', backgroundColor: '#090b10' },
   // Foreground pushes show a banner and stay in Notification Center, with sound. ShellViewController publishes keyboard insets to the page.

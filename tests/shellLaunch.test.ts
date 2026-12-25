@@ -48,7 +48,7 @@ describe('iPhone launch', () => {
     expect(storyboard).toContain(`firstAttribute="width" constant="${size}"`);
     for (const axis of ['centerX', 'centerY']) expect(storyboard).toContain(`firstAttribute="${axis}"`);
     expect(read(`${app}/Assets.xcassets/Splash.imageset/icon.svg`)).toBe(read('build/icon.svg'));
-    expect(swift).toContain('UIStoryboard(name: "LaunchScreen"');
+    expect(read(`${app}/ShellLaunchCover.swift`)).toContain('UIStoryboard(name: "LaunchScreen"');
   });
 
   it('ignores recovery markup, waits through a paint, and disconnects after handoff', () => {
@@ -82,7 +82,7 @@ describe('iPhone launch', () => {
     expect(page.messages).toEqual(['failed', 'painted']);
   });
 
-  it('reveals standalone welcome, offline, pairing and HTTP error documents without waiting for load', () => {
+  it('reveals standalone welcome, pairing and HTTP error documents without waiting for load', () => {
     const page = launch(false);
     page.parsed();
     page.frame();
