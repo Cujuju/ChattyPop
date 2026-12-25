@@ -10,10 +10,12 @@ export declare const SPLASH_WINDOW: {
   center: boolean;
   title: string;
 };
+export declare const SKELETON_PAGE_ARG: string;
+export declare const SKELETON_CONTROLS_GLOBAL: string;
 export declare const SPLASH_SHOWN_MESSAGE: string;
 export declare const RESTART_ARMED_MESSAGE: string;
 export declare const RESTART_CANCELLED_MESSAGE: string;
-export type SplashPhaseId = 'compile' | 'build' | 'app' | 'core' | 'database' | 'archive' | 'interface' | 'window';
+export type SplashPhaseId = 'compile' | 'build' | 'app' | 'core' | 'database' | 'archive' | 'interface';
 export declare const SPLASH_PHASES: readonly { id: SplashPhaseId; label: string; devOnly?: boolean }[];
 export declare const SPLASH_THEME_TOKENS: readonly string[];
 export declare const SPLASH_THEME_FILE: string;

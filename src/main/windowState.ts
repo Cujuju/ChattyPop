@@ -54,19 +54,34 @@ function asRect(v: unknown): Rectangle | undefined {
   return { x: o['x'] as number, y: o['y'] as number, width: o['width'] as number, height: o['height'] as number };
 }
 
+/** The area `a` and `b` share; 0 when they don't overlap. */
+const sharedArea = (a: Rectangle, b: Rectangle): number =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
 /** False when no connected display overlaps `b` (a monitor may have been unplugged). */
-function onScreen(b: Rectangle): boolean {
+const onScreen = (b: Rectangle): boolean => sharedArea(b, screen.getDisplayMatching(b).workArea) > 0;
+
+/** `b` as saved while displays cover all of it (across two is fine); else moved, and shrunk if it must, into its display. */
+function fitOnScreen(b: Rectangle): Rectangle {
+  // Displays never overlap, so the areas add up.
+  const covered = screen.getAllDisplays().reduce((sum, d) => sum + sharedArea(b, d.bounds), 0);
+  if (covered >= b.width * b.height) return b;
   const area = screen.getDisplayMatching(b).workArea;
-  return b.x < area.x + area.width && b.x + b.width > area.x && b.y < area.y + area.height && b.y + b.height > area.y;
+  const width = Math.min(b.width, area.width);
+  const height = Math.min(b.height, area.height);
+  const within = (at: number, from: number, room: number): number => Math.min(Math.max(at, from), from + room);
+  return { x: within(b.x, area.x, area.width - width), y: within(b.y, area.y, area.height - height), width, height };
 }
 
 function normalize(raw: unknown): WindowState | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const o = raw as Record<string, unknown>;
   // Panel records saved before maximized/full-screen were tracked are bare bounds.
-  const bounds = asRect(o['bounds']) ?? asRect(o);
-  if (!bounds || !onScreen(bounds)) return undefined;
-  const placement = parseScreenPlacement(o['screen']);
+  const saved = asRect(o['bounds']) ?? asRect(o);
+  if (!saved || !onScreen(saved)) return undefined;
+  const bounds = fitOnScreen(saved);
+  // The physical rect repeats the saved bounds: a fitted window leaves it behind.
+  const placement = bounds === saved ? parseScreenPlacement(o['screen']) : undefined;
   return { bounds, maximized: o['maximized'] === true, fullScreen: o['fullScreen'] === true, ...(placement ? { screen: placement } : {}) };
 }
 
@@ -74,13 +89,16 @@ function normalize(raw: unknown): WindowState | undefined {
 export class WindowStateFile {
   constructor(private readonly fileName: string) {}
 
-  /** The saved state, unless missing, malformed, or off every connected display. */
+  /** The saved state, fitted on screen; undefined when missing, malformed, or off every connected display. */
   get(key: string): WindowState | undefined {
     return normalize(this.readAll()[key]);
   }
 
-  /** Shows ready windows with saved state unless startHidden. Saves state on closes after first display; raiseWindow handles hidden starts. */
-  manage(win: BrowserWindow, key: string, saved: WindowState | undefined, { startHidden = false } = {}): void {
+  /**
+   * Shows ready windows with saved state unless startHidden. Saves state on closes after first display; raiseWindow handles hidden starts.
+   * A window is ready at 'ready-to-show', or once the returned function says so (Chromium counts a sparse page as empty until it has loaded).
+   */
+  manage(win: BrowserWindow, key: string, saved: WindowState | undefined, { startHidden = false } = {}): () => void {
     let ready = false;
     let wanted = !startHidden;
     let shown = false;
@@ -115,10 +133,12 @@ export class WindowStateFile {
       if (ready) show();
       else wanted = true;
     });
-    win.once('ready-to-show', () => {
+    const becomeReady = (): void => {
+      if (ready || win.isDestroyed()) return;
       ready = true;
       if (wanted) show();
-    });
+    };
+    win.once('ready-to-show', becomeReady);
     win.on('maximize', () => (maximized = true));
     win.on('unmaximize', () => (maximized = false));
     win.on('enter-full-screen', () => (fullScreen = true));
@@ -129,6 +149,7 @@ export class WindowStateFile {
         this.save(key, { bounds: win.getNormalBounds(), maximized, fullScreen, ...(placement ? { screen: placement } : {}) });
       }
     });
+    return becomeReady;
   }
 
   private path(): string {

@@ -11,7 +11,7 @@ const DISPLAY = { x: 0, y: 0, width: 1920, height: 1080 };
 const env = vi.hoisted(() => ({ userData: '' }));
 vi.mock('electron', () => ({
   app: { getPath: () => env.userData },
-  screen: { getDisplayMatching: vi.fn(() => ({ id: 1, scaleFactor: 1, bounds: DISPLAY, workArea: DISPLAY })) },
+  screen: { getAllDisplays: vi.fn(() => [{ id: 1, scaleFactor: 1, bounds: DISPLAY, workArea: DISPLAY }]), getDisplayMatching: vi.fn(() => ({ id: 1, scaleFactor: 1, bounds: DISPLAY, workArea: DISPLAY })) },
 }));
 
 vi.mock('../src/main/nativeWindowAddon', () => ({ readScreenRect: vi.fn(() => null), applyScreenRect: () => false }));
@@ -148,6 +148,36 @@ describe('WindowStateFile', () => {
   it('reads records saved as bare bounds', () => {
     writeRaw({ settings: BOUNDS });
     expect(new WindowStateFile(FILE).get('settings')).toEqual({ bounds: BOUNDS, maximized: false, fullScreen: false });
+  });
+
+  it('shows a window once its page says it is ready, ahead of ready-to-show, and only once', () => {
+    const w = fakeWindow();
+    const ready = new WindowStateFile(FILE).manage(w.win, 'main', undefined);
+    ready();
+    w.emit('ready-to-show');
+    expect(w.calls).toEqual(['show']);
+  });
+
+  it('keeps a window started hidden in the tray when its page is ready', () => {
+    const w = fakeWindow();
+    new WindowStateFile(FILE).manage(w.win, 'main', undefined, { startHidden: true })();
+    expect(w.calls).toEqual([]);
+  });
+
+  it('brings a window hanging off every display back onto its own, without its old physical rect', () => {
+    const screenPlacement = { rect: BOUNDS, display: { id: 1, scaleFactor: 1, bounds: DISPLAY, workArea: DISPLAY } };
+    writeRaw({ main: { bounds: { x: -267, y: 212, width: DISPLAY.width, height: DISPLAY.height }, maximized: false, fullScreen: false, screen: screenPlacement } });
+    expect(new WindowStateFile(FILE).get('main')).toEqual({ bounds: DISPLAY, maximized: false, fullScreen: false });
+    writeRaw({ main: { ...BOUNDS, x: DISPLAY.width - 100 } });
+    expect(new WindowStateFile(FILE).get('main')?.bounds).toEqual({ ...BOUNDS, x: DISPLAY.width - BOUNDS.width });
+  });
+
+  it('leaves a window across two displays where it was', () => {
+    const second = { ...DISPLAY, x: DISPLAY.width };
+    vi.mocked(screen.getAllDisplays).mockReturnValueOnce([DISPLAY, second].map((bounds, id) => ({ id, scaleFactor: 1, bounds, workArea: bounds })) as Electron.Display[]);
+    const across = { ...BOUNDS, x: DISPLAY.width - 100 };
+    writeRaw({ main: { bounds: across } });
+    expect(new WindowStateFile(FILE).get('main')?.bounds).toEqual(across);
   });
 
   it('drops placements off every display', () => {

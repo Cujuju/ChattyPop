@@ -340,6 +340,8 @@ export const SHOWN_CHANNEL_CHANNEL = 'window:shown-channel';
 export const GET_SHOWN_CHANNEL_CHANNEL = 'window:get-shown-channel';
 /** Window → main: whether it holds unsaved edits, so main asks before closing or reloading it. */
 export const UNSAVED_CHANNEL = 'window:unsaved';
+/** Window → main: its app is on screen, so main lifts the startup skeleton off the main window. */
+export const APP_RENDERED_CHANNEL = 'window:app-rendered';
 /** Window → main: a bounded page error for diagnostics. */
 export const PAGE_ERROR_CHANNEL = 'window:page-error';
 /** Window → main: the owner discarded its unsaved edits; main goes on with the close or reload it held. */

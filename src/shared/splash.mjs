@@ -1,6 +1,6 @@
 // The startup splash's contract. Plain JS: the dev launcher (scripts/dev.mjs) runs it before anything builds.
 
-/** The splash window: small, frameless, centred. Transparent, so its page can round the corners (theme/splash.css). */
+/** The dev launcher's splash window: small, frameless, centred. Transparent, so its page can round the corners (theme/splash.css). */
 export const SPLASH_WINDOW = {
   width: 360,
   height: 240,
@@ -14,7 +14,11 @@ export const SPLASH_WINDOW = {
   title: 'ChattyPop',
 };
 
-/** What the app sends a launcher that spawned it (scripts/dev.mjs) once the app's own splash shows. */
+/** The main window's skeleton (skeleton.html): the argument its view passes the preload, and the global holding its window buttons' calls. */
+export const SKELETON_PAGE_ARG = '--cp-skeleton-page';
+export const SKELETON_CONTROLS_GLOBAL = 'skeletonControls';
+
+/** What the app sends a launcher that spawned it (scripts/dev.mjs) once its main window shows. */
 export const SPLASH_SHOWN_MESSAGE = 'splash-shown';
 
 /** What the app sends that launcher once a restart's close is under way: it starts the app again when this one exits. */
@@ -27,18 +31,17 @@ export const RESTART_CANCELLED_MESSAGE = 'restart-cancelled';
 export const SPLASH_PHASES = [
   { id: 'compile', label: 'Compiling the app', devOnly: true },
   { id: 'build', label: 'Bundling the app', devOnly: true },
-  // Main's process starts; done before the app's splash opens.
+  // Main's process starts; done before the main window opens.
   { id: 'app', label: 'Starting the app' },
   // Core's process loads, opens the database (migrations included), then sets up rules and plugins.
   { id: 'core', label: 'Starting the archive' },
   { id: 'database', label: 'Opening the database' },
   { id: 'archive', label: 'Preparing rules and plugins' },
   { id: 'interface', label: 'Loading the interface' },
-  { id: 'window', label: 'Opening the window' },
 ];
 
-/** The theme tokens the splash wears (theme/splash.css). The main window saves their resolved values; the next splash wears them. */
-export const SPLASH_THEME_TOKENS = ['--cp-color-scheme', '--cp-border', '--cp-surface-1', '--cp-surface-5', '--cp-text-1', '--cp-text-muted', '--cp-accent'];
+/** The theme tokens the splash wears (theme/splash.css, theme/skeleton.css). The main window saves their resolved values; the next start wears them. */
+export const SPLASH_THEME_TOKENS = ['--cp-color-scheme', '--cp-ground', '--cp-border', '--cp-surface-0', '--cp-surface-1', '--cp-surface-5', '--cp-text-1', '--cp-text-muted', '--cp-accent'];
 
 /** Profile file holding the resolved splash tokens. */
 export const SPLASH_THEME_FILE = 'splash-theme.json';

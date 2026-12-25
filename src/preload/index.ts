@@ -16,6 +16,7 @@ import {
   DISCARD_UNSAVED_CHANNEL,
   UNSAVED_CHANNEL,
   PAGE_ERROR_CHANNEL,
+  APP_RENDERED_CHANNEL,
   type AppEvent,
   type DiscordSlot,
   type MainInvokeGroup,
@@ -26,6 +27,7 @@ import { SYSTEM_VERSION_GLOBAL, systemVersionFromArgs } from '@shared/systemVers
 import { windowControls } from './windowControls';
 import { exposeShell, shellServer } from './client';
 import { exposeConnect, isConnectPage } from './connect';
+import { exposeSkeleton, isSkeletonPage } from './skeleton';
 
 // One generic forwarder per renderer-visible core method; adding one to the contract exposes it here.
 const core = Object.fromEntries(
@@ -43,6 +45,7 @@ function invokers<G extends MainInvokeGroup>(group: G): Pick<RendererApi[G], Ext
 
 const api: RendererApi = {
   window: windowControls(),
+  appRendered: () => ipcRenderer.send(APP_RENDERED_CHANNEL),
   reportPageError: (report) => ipcRenderer.send(PAGE_ERROR_CHANNEL, report),
   core,
   openRouter: invokers('openRouter'),
@@ -82,8 +85,9 @@ const osVersion = systemVersionFromArgs(process.argv);
 if (osVersion) contextBridge.exposeInMainWorld(SYSTEM_VERSION_GLOBAL, osVersion);
 
 // One preload for every window, by its role: a client's server window gets the desktop shell, its connect page the
-// server list, and the app's own windows the renderer API.
+// server list, the main window's skeleton its window buttons, and the app's own windows the renderer API.
 const server = shellServer(process.argv);
 if (server !== undefined) exposeShell(server);
 else if (isConnectPage(process.argv)) exposeConnect();
+else if (isSkeletonPage(process.argv)) exposeSkeleton();
 else contextBridge.exposeInMainWorld('chattypop', api);

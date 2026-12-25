@@ -44,8 +44,8 @@ describe('the splash theme', () => {
     expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual({ [surface!]: '#10131a' });
   });
 
-  it('lists only tokens the splash stylesheet wears', () => {
-    const css = readFileSync(resolve(import.meta.dirname, '../src/renderer/src/theme/splash.css'), 'utf8');
+  it('lists only tokens the splash stylesheets wear', () => {
+    const css = ['splash', 'splashProgress', 'skeleton'].map((name) => readFileSync(resolve(import.meta.dirname, `../src/renderer/src/theme/${name}.css`), 'utf8')).join('\n');
     expect(SPLASH_THEME_TOKENS.filter((t) => !css.includes(`var(${t})`))).toEqual([]);
   });
 });

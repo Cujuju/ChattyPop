@@ -20,7 +20,7 @@ const PANEL_ID = /^[a-z][a-z0-9:_-]{0,120}$/i;
 /** Panels that can't leave the main window: chat hosts the native Discord view. */
 const MAIN_ONLY = new Set(['chat', 'channels', 'status-bar']);
 
-/** One owned nonmodal window per panel. Reopening focuses it; main close closes panels. Previously open panels restore after main shows. */
+/** One owned nonmodal window per panel. Reopening focuses it; main close closes panels. Previously open panels restore once the app has started and main shows. */
 export class PanelWindows {
   private readonly open = new Map<string, BrowserWindow>();
   private readonly states = new WindowStateFile(STATE_FILE);
@@ -33,17 +33,20 @@ export class PanelWindows {
     private readonly load: (win: BrowserWindow, panelId: string) => void,
     /** Shared with the main window: icon, menu bar, preload and sandbox. */
     private readonly base: BrowserWindowConstructorOptions,
+    /** Startup is done: a panel opened sooner would be a blank window waiting for the archive. */
+    started: Promise<unknown>,
   ) {
     // Registered after the main window's own handler, so a close it holds (tray, graceful Discord unload) is seen as held.
     owner.on('close', (e) => {
       if (!e.defaultPrevented) this.ending = true;
     });
     app.on('before-quit', () => (this.ending = true));
-    const reopen = (): void => {
-      for (const id of this.readOpen()) this.show(id);
-    };
-    if (owner.isVisible()) reopen();
-    else owner.once('show', reopen);
+    const wereOpen = this.readOpen();
+    const shown = owner.isVisible() ? Promise.resolve() : new Promise<void>((resolve) => owner.once('show', () => resolve()));
+    void Promise.all([shown, started]).then(() => {
+      if (this.ending || owner.isDestroyed()) return;
+      for (const id of wereOpen) this.show(id);
+    });
   }
 
   show(panelId: string): void {
