@@ -13,14 +13,24 @@ reconciliation is a subsequent phase.
 
 ## Decisions
 - **Launch.** An unpaired launch renders Welcome directly in SwiftUI without creating a web view.
-  Paired launches defer Photos initialization until reveal or first use. The system and the bridge use the same LaunchScreen storyboard, with the host splash mark centered on
-  the default shell backdrop. An isolated main-frame script waits for content in the installed page’s root or a
-  standalone document (welcome, pairing, offline, HTTP error) and a paint opportunity. The desktop build placeholder
-  has an empty root. Script failure or five seconds without content adds Reload without dismissing the mark.
-  Foregrounding a retained bridge leaves its view in place. Pairing snapshots for the share extension are serialized
+  Paired launches defer Photos initialization until reveal or first use.
+- **Connection screen (`ShellLaunch`, `ShellLaunchCover`).** A native cover hides the web view whenever its page has
+  nothing to show, so no blank or white page is ever seen: at launch, after a failed load, after iOS ends the page's
+  process, and from each new document until its first paint. It keeps the launch storyboard's centered mark and says one of:
+  - "Connecting to your server…";
+  - "Can't connect to your server": the load failed, the proxy answered 502, 503 or 504, or nothing answered within 10 seconds
+    (the load goes on, so a late answer still opens the app);
+  - "ChattyPop isn't loading": another 5xx, a script failure, or no content within 10 seconds of an answer.
+
+  The last two have Retry, and opening the app again retries. The cover's colour is the last one the page posted to
+  `shellBackdrop`, kept in UserDefaults; the system's own launch screen is static and stays `#090b10`.
+  An isolated main-frame script reports the first paint of content in the installed page’s root or a standalone document
+  (welcome, pairing, HTTP error). The desktop build placeholder has an empty root.
+  `ShellLaunch` is the web view's navigation delegate and passes every call on to Capacitor's.
+- **Resume.** Foregrounding a retained bridge leaves its view in place. Pairing snapshots for the share extension are serialized
   off the main thread and unchanged successful writes are skipped.
 - **Thin shell.** The web view loads the paired desktop's phone page. UI and data stay on the desktop; only a welcome
-  page and an offline page are bundled.
+  page is bundled.
 - **The address comes from pairing, not the build (phase C).** The pairing link carries the desktop's origin, and the
   app saves it in UserDefaults. Builds contain no desktop address.
 - **Pairing by Camera (phase C).** The Camera opens an `https` QR in Safari, whose cookies the app can't see. So the
@@ -57,12 +67,11 @@ reconciliation is a subsequent phase.
 
 ## Phase A — basic shell
 1. **Config and project**
-   - `capacitor.config.ts`: appId, appName `ChattyPop`, `webDir: 'mobile/www'`, `server.errorPath: 'offline.html'`,
+   - `capacitor.config.ts`: appId, appName `ChattyPop`, `webDir: 'mobile/www'`,
      `appendUserAgent: SHELL_USER_AGENT_TOKEN`, `ios.contentInset: 'never'`, `plugins.Keyboard.resize: 'none'`.
    - The committed iOS project uses Capacitor's SPM template. The controller supplies the saved origin at runtime.
-2. **Bundled pages:** Vite builds `mobile/index.html` (welcome) and `mobile/offline.html` into ignored `mobile/www/`.
-   - Both link the host theme's `pair.css`; Vite bundles its tokens and styles.
-   - Offline Retry posts to the native `shellRetry` handler, which reloads the saved origin.
+2. **Bundled pages:** Vite builds `mobile/index.html` (welcome) into ignored `mobile/www/`.
+   - It links the host theme's `pair.css`; Vite bundles its tokens and styles.
    - `pnpm shell:sync` runs Vite and `cap sync ios`; no environment variable is needed.
 3. **Chrome (the phone page):** browser and native chrome are tinted in one theme effect.
    - The shell hides the keyboard accessory bar once and updates keyboard/status-bar styles from `--cp-color-scheme`.
@@ -133,13 +142,12 @@ Replaces phase A's build-time address.
    - Once confirmed, the origin is saved in `UserDefaults` (it isn't secret) and `App.swift` starts a new session, whose
      new view identity rebuilds `CapacitorView` as a new `ShellViewController`.
    - `ShellViewController.instanceDescriptor()` sets `serverURL` from the saved origin. The page then gets the
-     Capacitor bridge and `errorPath` exactly as it would with `server.url`, and the app loads `/pair?code=…` first.
+     Capacitor bridge exactly as it would with `server.url`, and the app loads `/pair?code=…` first.
    - With no saved origin, SwiftUI shows the QR instructions. The bundled `index.html` remains the Capacitor fallback.
-   - Offline Retry: `offline.html` posts to a `shellRetry` script message handler that `ShellViewController`
-     registers, which reloads the saved origin. There's no build-time address anymore.
+   - Retry on the connection screen reloads the page that failed. There's no build-time address anymore.
    - The Keychain mirror (phase A) takes its origin from the saved one.
 4. **Config:** `capacitor.config.ts` drops `server.url` and the env var, and adds `appendUserAgent`. `mobile/www` now
-   builds `index.html` (welcome) and `offline.html`, both styled with `pair.css`.
+   builds `index.html` (welcome), styled with `pair.css`.
 5. **Tests:**
    - The pairing page shows the app link only with a prefilled code and outside the shell.
    - The link's origin is the public URL and its code is the prefilled one, both escaped.
@@ -191,13 +199,13 @@ Replaces phase A's build-time address.
    in the app.
 
 ## Verification
-- Windows: `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm shell:sync` (config and offline page; the Xcode
+- Windows: `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm shell:sync` (config and welcome page; the Xcode
   steps are skipped).
 - Swift isn't compiled on Windows. It's checked in review and first built on the Mac.
 - On a device:
   - Keyboard: no bar, themed, top bar stays.
   - Status bar text is readable on every theme.
-  - Offline page appears when the PC is off.
+  - The connection screen says it can't connect when the PC is off, and never shows white.
   - External links open in Safari.
   - Pull to refresh works.
   - Share: from Safari to a channel, and from Notes to a channel.
@@ -232,7 +240,7 @@ Replaces phase A's build-time address.
   session, supplies only the paired cookie, and refuses redirects. The server enforces message length.
 - The app observes cookie changes using WKHTTPCookieStoreObserver
   ([Apple API](https://developer.apple.com/documentation/webkit/wkhttpcookiestoreobserver)).
-- Native compilation, signing, Keychain sharing, extension activation, keyboard/status bar, offline recovery,
+- Native compilation, signing, Keychain sharing, extension activation, keyboard/status bar, reconnecting,
   external links, pull to refresh, and sharing from Safari/Notes require the Mac/device verification above.
 - Attachment verification on the Mac/iPhone: open a multipage PDF from a file chip, scroll and zoom, tap Done and confirm
   the same conversation and scroll position remain. Repeat with the keyboard open, in landscape, and on a notched phone.

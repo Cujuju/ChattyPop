@@ -10,7 +10,6 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
     private static let codeParameter = "code"
     private static let originKey = "companionOrigin"
     private static let tailnetSuffix = ".ts.net"
-    private static let retryHandler = "shellRetry"
     // Mirrors the companion page's backdrop handler (page/browserChrome.ts).
     private static let backdropHandler = "shellBackdrop"
     // Mirrors COMPANION_PATHS.push in the companion plugin's shared/protocol.ts.
@@ -49,7 +48,10 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
     private static var launchNotification: UNNotificationResponse?
     /// Uses the default dark backdrop until the page publishes its own. The underlying window remains visible around the keyboard’s rounded corners.
     static let ground = UIColor(red: 9 / 255, green: 11 / 255, blue: 16 / 255, alpha: 1)
-    private var backdrop = ShellViewController.ground
+    /// The backdrop the page last published, kept so the next launch opens in the owner's theme.
+    private static let backdropKey = "companionBackdrop"
+    private var backdrop = ShellViewController.savedBackdrop
+    private let launch = ShellLaunch()
     private var origin: URL?
     /// Page opened first instead of the saved origin's root, after a confirmed pairing link.
     var pairingURL: URL?
@@ -83,6 +85,11 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
               parts.user == nil, parts.password == nil, parts.path.isEmpty,
               parts.query == nil, parts.fragment == nil else { return nil }
         return parts.url
+    }
+
+    private static var savedBackdrop: UIColor {
+        guard let rgb = UserDefaults.standard.array(forKey: backdropKey) as? [Double], rgb.count == 3 else { return ground }
+        return UIColor(red: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
     }
 
     static func pairingLink(_ url: URL) -> ShellPairingLink? {
@@ -201,6 +208,8 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         super.capacitorDidLoad()
         Self.current = self
         view.backgroundColor = backdrop
+        // Until the page sets it (the StatusBar plugin).
+        statusBarStyle = ShellLaunchCover.isLight(backdrop) ? .darkContent : .lightContent
         installKeyboardContainer()
         forwardLaunchNotification()
         guard let webView else { return }
@@ -208,7 +217,6 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         attachments.open = { [weak self] action in self?.openAttachment(action) ?? false }
         bridge?.registerPluginInstance(attachments)
         let scripts = webView.configuration.userContentController
-        scripts.add(WeakMessageHandler { [weak self] in self?.retry($0) }, name: Self.retryHandler)
         scripts.add(WeakMessageHandler { [weak self] in self?.setBackdrop($0) }, name: Self.backdropHandler)
         scripts.add(WeakMessageHandler { [weak self] in self?.networkRequested($0) }, name: Self.networkHandler)
         scripts.addScriptMessageHandler(WeakReplyMessageHandler { [weak self] message, reply in
@@ -263,13 +271,6 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         emojiCache?.purgeMemory()
     }
 
-    fileprivate func retry(_ message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame,
-              message.frameInfo.request.url == bridge?.config.errorPathURL,
-              let origin = Self.savedOrigin else { return }
-        webView?.load(URLRequest(url: origin))
-    }
-
     /// Keyboard resize is disabled. The web view stays full-window; keyboard notifications publish coverage and animation duration for the page’s inset.
     private func installKeyboardContainer() {
         guard let webView else { return }
@@ -277,7 +278,7 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         container.backgroundColor = view.backgroundColor
         view = container
         container.addSubview(webView)
-        ShellLaunch().install(over: webView, in: container, retryURL: origin) { [weak self] in
+        launch.install(over: webView, in: container, origin: origin, ground: backdrop) { [weak self] in
             guard let self, Self.current === self else { return }
             self.preparePhotos()
         }
@@ -353,8 +354,9 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
               let r = (rgb["r"] as? NSNumber)?.doubleValue,
               let g = (rgb["g"] as? NSNumber)?.doubleValue,
               let b = (rgb["b"] as? NSNumber)?.doubleValue else { return }
-        let channel = { (v: Double) in CGFloat(min(max(v, 0), 255) / 255) }
-        backdrop = UIColor(red: channel(r), green: channel(g), blue: channel(b), alpha: 1)
+        UserDefaults.standard.set([r, g, b].map { min(max($0, 0), 255) / 255 }, forKey: Self.backdropKey)
+        backdrop = Self.savedBackdrop
+        launch.paint(backdrop)
         applyBackdrop()
     }
 
@@ -438,7 +440,6 @@ class ShellViewController: CAPBridgeViewController, WKHTTPCookieStoreObserver {
         let cache = emojiCache
         Task { @MainActor in cache?.close() }
         let scripts = webView?.configuration.userContentController
-        scripts?.removeScriptMessageHandler(forName: Self.retryHandler)
         scripts?.removeScriptMessageHandler(forName: Self.backdropHandler)
         scripts?.removeScriptMessageHandler(forName: Self.networkHandler)
         scripts?.removeScriptMessageHandler(forName: Self.saveMediaHandler, contentWorld: .page)

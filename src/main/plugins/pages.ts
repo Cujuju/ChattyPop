@@ -70,7 +70,7 @@ function installedPage({ id, html, page }: InstalledPageReply, head: string): st
   return withPageRecovery(html).replace(HEAD_END, (end) => `${tags.join('\n')}\n${end}`);
 }
 
-/** A failed document request can still commit in WKWebView, bypassing the shell's offline screen. */
+/** A failed document request can still commit in WKWebView, where iPhone app builds without the connection screen show it. */
 function pageFailure(status: number): Response {
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ChattyPop</title><main>ChattyPop couldn’t load this page. Check that the desktop app is running. ${PAGE_RELOAD}</main></html>`;
