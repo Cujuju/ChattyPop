@@ -1,20 +1,13 @@
 // Splits a room's works into rows of even width, keeping their order, so no work is left alone on the last one.
-// A wide work has a row to itself.
 import { CANVAS } from './art/shapes.js';
 
-/** Total width-to-height ratio a full row aims for: three or four works across a desktop wall. */
-const ROW_RATIO = 3.6;
+/** Total width-to-height ratio a full row aims for: four or five works across a desktop wall, so a room takes two rows. */
+const ROW_RATIO = 4.8;
 
 const ratioOf = (shape) => CANVAS[shape][0] / CANVAS[shape][1];
 
 /** @template {{ shape: string }} T @param {T[]} works @returns {T[][]} */
 export function hangRows(works) {
-  const wide = works.findIndex((work) => work.shape === 'wide');
-  if (wide < 0) return evenRows(works);
-  return [...evenRows(works.slice(0, wide)), [works[wide]], ...hangRows(works.slice(wide + 1))];
-}
-
-function evenRows(works) {
   const total = works.reduce((sum, work) => sum + ratioOf(work.shape), 0);
   const count = Math.max(1, Math.round(total / ROW_RATIO));
   const even = total / count;

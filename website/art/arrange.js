@@ -1,24 +1,9 @@
 import { bubble, c, circle, dots, line, rect, times } from './shapes.js';
 
 export const arrange = {
-  /** After Mondrian: every panel finds its place, and one is still in the hand. */
-  layout([w, h]) {
-    const tiles = [
-      [0, 0, 170, 460, 'yellow'], [182, 0, 330, 286, 'violet'], [182, 298, 158, 162, 'rose'], [352, 298, 160, 162, 'ink'],
-      [524, 0, 300, 140, 'sky'], [1012, 0, 188, 220, 'teal'], [1012, 232, 188, 228, 'apricot'], [836, 298, 164, 162, 'lime'],
-    ];
-    return rect(0, 0, w, h, c('deep')) + tiles.map(([x, y, tw, th, hue]) => rect(x, y, tw, th, c(hue))).join('')
-      + bubble(222, 70, 214, 143, c('deep')) + dots(222, 70, 214, 143, c('violet'))
-      + rect(524, 152, 300, 308, c('lit')) + rect(836, 0, 164, 286, c('lit'))
-      + `<g transform="rotate(-9 700 270)">${rect(590, 176, 292, 196, c('orchid'))}${rect(590, 176, 292, 30, c('deep'), 'opacity=".28"')}${circle(612, 191, 6, c('ink'))}${circle(632, 191, 6, c('ink'))}</g>`;
-  },
-
-  plugins([w, h]) {
-    const hues = ['teal', 'yellow', 'violet', 'rose', null, 'sky', 'apricot', 'orchid', 'lime'];
-    return rect(0, 0, w, h, c('deep')) + hues.map((hue, i) => {
-      const x = 28 + (i % 3) * 120, y = 44 + Math.floor(i / 3) * 116;
-      return hue ? bubble(x, y, 104, 70, c(hue)) : bubble(x, y, 104, 70, 'none', { attrs: `stroke="${c('ink')}" stroke-width="4" stroke-dasharray="3 9" stroke-linecap="round"` });
-    }).join('') + `<g transform="rotate(14 216 186)">${bubble(172, 128, 104, 70, c('ink'))}</g>`;
+  bookmarks([w, h]) {
+    return rect(0, 0, w, h, c('peri')) + `<path d="M62 0H190V292L126 236L62 292Z" fill="${c('deep')}"/>`
+      + circle(212, 292, 66, c('yellow')) + line('M212 252V292L242 310', c('deep'), 11, 'stroke-linecap="round" stroke-linejoin="round"');
   },
 
   /** A large thing, held in one hand. */
