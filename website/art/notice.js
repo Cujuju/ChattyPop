@@ -40,12 +40,6 @@ export const notice = {
     return rect(0, 0, w, h, c('rose')) + bubble(-70, 130, 372, 250, c('deep')) + circle(296, 126, 78, c('yellow'));
   },
 
-  tags([w, h]) {
-    const tag = (x, y, turn, hue) => `<g transform="translate(${x} ${y}) rotate(${turn})"><path d="M0 0L24 -26H150V26H24Z" fill="${c(hue)}"/>${circle(26, 0, 7, c('deep'))}</g>`;
-    return rect(0, 0, w, h, c('orchid')) + bubble(-60, 44, 250, 168, c('deep'))
-      + tag(120, 92, 12, 'yellow') + tag(112, 158, 34, 'teal') + tag(84, 204, 60, 'ink');
-  },
-
   /** A chain: each bubble passes over the next, then under it. */
   links([w, h]) {
     const rings = [0, 1, 2, 3].map((i) => [28 + i * 112, 122 + (i % 2) * 24, 164, 110]);
@@ -81,10 +75,5 @@ export const notice = {
       const peak = row === 4 && col === 11;
       return circle(33 + col * 33, 46 + row * 51, 3 + 17 * Math.min(1, (evening + noon) * day), c(peak ? 'rose' : 'deep'));
     }));
-  },
-
-  bookmarks([w, h]) {
-    return rect(0, 0, w, h, c('peri')) + `<path d="M62 0H190V292L126 236L62 292Z" fill="${c('deep')}"/>`
-      + circle(212, 292, 66, c('yellow')) + line('M212 252V292L242 310', c('deep'), 11, 'stroke-linecap="round" stroke-linejoin="round"');
   },
 };

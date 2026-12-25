@@ -1,13 +1,13 @@
 // Pictures by work id. A picture takes its canvas size and returns SVG markup; one file per room.
 import { arrange } from './arrange.js';
+import { expand } from './expand.js';
 import { keep } from './keep.js';
 import { notice } from './notice.js';
 import { CANVAS } from './shapes.js';
-import { speak } from './speak.js';
 import { understand } from './understand.js';
 import { untitled } from './untitled.js';
 
-const PICTURES = { ...keep, ...understand, ...notice, ...speak, ...arrange };
+const PICTURES = { ...keep, ...understand, ...notice, ...arrange, ...expand };
 
 /** The picture for a work as an SVG document; decorative, since its label says what it stands for. */
 export function picture(id, shape) {

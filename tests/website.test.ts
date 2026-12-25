@@ -1,9 +1,13 @@
 // The brochure's content (website/): its themes match the app's, and every work can be hung.
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { PLUGIN_API_VERSION } from '@shared/plugins';
 import { BUILT_IN_THEME_IDS, THEME_LABELS } from '@shared/settings';
+import { ARRIVAL } from '../src/core/arrival';
+import { PluginHost } from '../src/core/plugins/host';
+import { tempDb, tempDir } from './helpers';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const THEME_DIR = resolve(ROOT, 'src/renderer/src/theme');
@@ -16,6 +20,7 @@ interface Room { id: string; theme: string; works: Work[] }
 const load = async <T>(file: string): Promise<T> => (await import(pathToFileURL(resolve(ROOT, 'website', file)).href)) as T;
 const { THEMES } = await load<{ THEMES: Theme[] }>('content/themes.js');
 const { ROOMS, LOBBY_THEME } = await load<{ ROOMS: Room[]; LOBBY_THEME: string }>('content/rooms.js');
+const { SAMPLE_PLUGIN } = await load<{ SAMPLE_PLUGIN: Record<string, string> }>('content/samplePlugin.js');
 const { hangRows } = await load<{ hangRows: (works: { id: string; shape: string }[]) => { id: string }[][] }>('hang.js');
 const { picture } = await load<{ picture: (id: string, shape: string) => string }>('art/index.js');
 
@@ -55,10 +60,27 @@ describe('website', () => {
     expect(picture('a-feature-to-come', 'square')).toMatch(/^<svg .*<path /s);
   });
 
-  it('gives a wide work its own row, wherever it is in the room', () => {
-    const work = (id: string, shape = 'square'): { id: string; shape: string } => ({ id, shape });
-    const rows = hangRows([work('new'), work('main', 'wide'), work('a'), work('b')]);
-    expect(rows.map((row) => row.map((w) => w.id))).toEqual([['new'], ['main'], ['a', 'b']]);
+  it('hangs every room in at most two rows', () => {
+    const tall = ROOMS.filter((room) => hangRows(room.works.map((work) => ({ id: work.id, shape: work.shape ?? 'square' }))).length > 2);
+    expect(tall.map((room) => room.id)).toEqual([]);
+  });
+
+  it('shows a plugin that works as its label says', async () => {
+    const db = tempDb();
+    const dir = tempDir();
+    mkdirSync(join(dir, 'questions'));
+    for (const [file, code] of Object.entries(SAMPLE_PLUGIN)) writeFileSync(join(dir, 'questions', file), code);
+    const host = new PluginHost(dir, { db, emit: () => undefined, changed: () => undefined, ai: async () => ({ text: '' }), decider: () => null });
+    await host.loadAll();
+    expect(host.list().map((p) => [p.id, p.status, p.error])).toEqual([['questions', 'active', null]]);
+    expect(JSON.parse(SAMPLE_PLUGIN['plugin.json']!).apiVersion).toBe(PLUGIN_API_VERSION);
+
+    const say = (id: string, content: string): void =>
+      host.dispatchMessage({ id, channelId: 'c', authorId: 'u', ts: 1, content, linked: '' }, { via: ARRIVAL.gateway, at: 1, edit: false }, 'message');
+    say('asked', 'Ship it on Friday?');
+    say('told', 'Shipped.');
+    await new Promise((done) => setImmediate(done));
+    expect(db.prepare('SELECT message_id, label, text FROM plugin_annotations').all()).toEqual([{ message_id: 'asked', label: 'Question', text: 'Open' }]);
   });
 
   it('keeps works in order, with none left alone on the last row', () => {
