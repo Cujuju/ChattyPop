@@ -41,19 +41,21 @@ a:hover { color: var(--ink); }
 .bar .button { min-height: 44px; padding: 0 18px; }
 
 /* Entrance */
-.entrance { position: relative; display: grid; align-items: center; min-height: min(calc(100svh - var(--bar)), 560px); padding: 32px var(--edge) 40px; overflow: clip; }
-#mosaic { position: absolute; inset: 0; width: 100%; height: 100%; }
-.entrance-text { position: relative; display: grid; gap: 20px; width: min(41%, 540px); }
-h1 { font-size: clamp(38px, 4.1vw, 62px); font-weight: 800; letter-spacing: -.035em; }
-.entrance-text p { max-width: 36em; }
+.entrance { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 18px var(--hang-gap); padding: clamp(28px, 3.4vw, 48px) var(--edge) var(--section); }
+.entrance h1, .entrance figure { grid-column: 1 / -1; }
+h1 { font-size: clamp(38px, 4.6vw, 66px); font-weight: 800; letter-spacing: -.035em; }
+.entrance-text { display: grid; gap: 8px; max-width: 44em; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
+.entrance figure { margin: 12px 0 0; }
+.entrance .canvas { --ratio: 1.6667; }
+figcaption { padding-top: 12px; }
 
 /* Floor plan: each room takes floor in proportion to its works. */
 .plan { padding: var(--section) var(--edge); }
 .plan h2, .exit h2 { margin-bottom: 24px; }
 #floor-plan { display: flex; flex-wrap: wrap; gap: 6px; }
-.plan section { flex: var(--works) 1 calc(var(--works) * 24px); min-width: min(190px, 100%); padding: 18px 20px 20px; }
-.plan h3 { margin-bottom: 8px; font-size: 21px; font-weight: 800; }
+.plan section { flex: var(--works) 1 calc(var(--works) * 24px); min-width: min(200px, 100%); padding: 18px 18px 20px; }
+.plan h3 { margin-bottom: 8px; font-size: 20px; font-weight: 800; }
 .plan h3 a { text-decoration: none; }
 .plan ul { margin: 0; padding: 0; list-style: none; }
 .plan li a { display: block; padding: 2px 0; text-decoration: none; }
@@ -65,6 +67,19 @@ h1 { font-size: clamp(38px, 4.1vw, 62px); font-weight: 800; letter-spacing: -.03
 .room > header p { font-size: 18px; }
 .room > header .paint { margin-left: auto; font-size: 15px; }
 
+/* A room's feature: its screenshot beside examples of its use. */
+.feature { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--hang-gap); margin-bottom: 30px; scroll-margin-top: calc(var(--bar) + 24px); }
+.feature .label { max-width: none; padding-top: 0; }
+.feature h3 { font-size: 28px; }
+.feature table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 15.5px; line-height: 1.35; }
+.feature th { padding: 0 14px 6px 0; color: var(--ink); font-weight: 700; text-align: left; }
+.feature td { width: 33%; padding: 9px 14px 9px 0; border-top: 1px solid var(--lit); vertical-align: top; }
+.feature td:first-child { color: var(--ink); }
+.does { display: inline-block; margin: 0 5px 5px 0; padding: 2px 9px 3px; border-radius: 8px 8px 8px 2px; background: var(--rose); color: var(--deep); font-weight: 600; }
+.does.tag { background: var(--orchid); }
+.does.file { background: var(--sky); }
+.does.summary { background: var(--violet); }
+
 /* The hang (hang.js): works in a row share one height, whatever their shapes. */
 .wall { display: grid; gap: 26px; }
 .row { display: flex; gap: 26px var(--hang-gap); }
@@ -74,8 +89,10 @@ h1 { font-size: clamp(38px, 4.1vw, 62px); font-weight: 800; letter-spacing: -.03
 .work.landscape { --ratio: 1.4; }
 .work.portrait { --ratio: .75; }
 .work.wide { --ratio: 2.609; }
-.canvas { aspect-ratio: var(--ratio); overflow: hidden; background: var(--deep); box-shadow: 0 2px 3px rgb(0 0 0 / .35), 0 16px 22px -10px rgb(0 0 0 / .5); }
+.canvas { display: block; aspect-ratio: var(--ratio); overflow: hidden; background: var(--deep); box-shadow: 0 2px 3px rgb(0 0 0 / .35), 0 16px 22px -10px rgb(0 0 0 / .5); }
 .canvas > svg { display: block; width: 100%; height: 100%; }
+.canvas img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 0 0; }
+a.canvas { cursor: zoom-in; }
 .canvas svg * { transition: fill var(--repaint), stroke var(--repaint); }
 .label { display: grid; justify-items: start; gap: 3px; max-width: 36em; padding-top: 14px; font-size: 16px; line-height: 1.42; }
 .wide .label h3 { font-size: 24px; }
@@ -112,27 +129,35 @@ footer { display: flex; flex-wrap: wrap; gap: 4px 32px; padding: 8px var(--edge)
 footer a { display: flex; align-items: center; min-height: 44px; }
 
 @media (max-width: 1240px) {
+  .plan section { flex-basis: 30%; }
   /* Two columns of small pictures beside their labels; the wide and live ones take both. */
   .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 24px var(--hang-gap); }
   .row { display: contents; }
   .work, .row > :only-child { display: grid; grid-template-columns: 124px minmax(0, 1fr); align-items: start; gap: 16px; max-width: none; }
   .work .label { padding-top: 0; }
+  /* A screenshot stays large enough to read. */
+  .work.shot:not(.wide) { display: block; }
+  .work.shot:not(.wide) .label { padding-top: 12px; }
   .work.wide, .work.live { grid-column: 1 / -1; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--hang-gap); }
   .live .canvas { aspect-ratio: auto; }
   .swatches { height: auto; grid-auto-rows: 50px; }
 }
 @media (max-width: 860px) {
   .bar nav, .room > header .paint { display: none; }
-  .entrance { align-items: end; min-height: 0; padding-top: min(72vw, 380px); }
-  #mosaic { height: min(72vw, 380px); }
-  .entrance-text { width: auto; }
+  .entrance, .feature { grid-template-columns: minmax(0, 1fr); }
   .downloads { grid-template-columns: minmax(0, 1fr); }
   .source { flex-direction: column; align-items: stretch; }
 }
 @media (max-width: 560px) {
+  /* The longest word fits a 320px screen. */
+  h1 { font-size: 9.4vw; }
+  h2 { font-size: min(8.6vw, 32px); }
   .wall { grid-template-columns: minmax(0, 1fr); }
   .work { grid-template-columns: 112px minmax(0, 1fr); }
   .work.wide, .work.live { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .feature table { font-size: 15px; }
+  .feature th, .feature td { width: auto; padding-right: 9px; }
+  .does { margin-right: 0; padding: 2px 7px 3px; }
   .source { padding: 14px; }
   .source pre { font-size: 11.5px; }
 }

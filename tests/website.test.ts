@@ -1,5 +1,5 @@
 // The brochure's content (website/): its themes match the app's, and every work can be hung.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -13,8 +13,8 @@ const ROOT = resolve(import.meta.dirname, '..');
 const THEME_DIR = resolve(ROOT, 'src/renderer/src/theme');
 
 interface Theme { id: string; name: string; scheme: string; colors: Record<string, string> }
-interface Work { id: string; shape?: string }
-interface Room { id: string; theme: string; works: Work[] }
+interface Work { id: string; shape?: string; shot?: string }
+interface Room { id: string; theme: string; feature?: Work; works: Work[] }
 
 /** The site is plain JavaScript outside every tsconfig, so its modules load by path. */
 const load = async <T>(file: string): Promise<T> => (await import(pathToFileURL(resolve(ROOT, 'website', file)).href)) as T;
@@ -23,6 +23,10 @@ const { ROOMS, LOBBY_THEME } = await load<{ ROOMS: Room[]; LOBBY_THEME: string }
 const { SAMPLE_PLUGIN } = await load<{ SAMPLE_PLUGIN: Record<string, string> }>('content/samplePlugin.js');
 const { hangRows } = await load<{ hangRows: (works: { id: string; shape: string }[]) => { id: string }[][] }>('hang.js');
 const { picture } = await load<{ picture: (id: string, shape: string) => string }>('art/index.js');
+
+const worksOf = (room: Room): Work[] => [...(room.feature ? [room.feature] : []), ...room.works];
+/** The entrance's screenshot, which index.html names. */
+const HOME_SHOT = 'home';
 
 const TOKENS: Record<string, string> = {
   wall: 'surface-4', lit: 'surface-5', deep: 'ground', ink: 'text-1', ink2: 'text-2', muted: 'text-muted', accent: 'accent',
@@ -52,8 +56,13 @@ describe('website', () => {
     const themes = new Set(THEMES.map((t) => t.id));
     expect([LOBBY_THEME, ...ROOMS.map((room) => room.theme)].filter((id) => !themes.has(id))).toEqual([]);
     const page = [...readFileSync(resolve(ROOT, 'website/index.html'), 'utf8').matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
-    const ids = [...page, ...ROOMS.flatMap((room) => [room.id, ...room.works.map((work) => work.id)])];
+    const ids = [...page, ...ROOMS.flatMap((room) => [room.id, ...worksOf(room).map((work) => work.id)])];
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+  });
+
+  it('has a screenshot for every work that shows one, and no others', () => {
+    const shown = ROOMS.flatMap(worksOf).filter((work) => work.shot).map((work) => work.id);
+    expect(readdirSync(resolve(ROOT, 'website/shots')).sort()).toEqual([HOME_SHOT, ...shown].map((id) => `${id}.webp`).sort());
   });
 
   it('hangs a new work with no picture of its own', () => {
