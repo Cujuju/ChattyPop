@@ -1,10 +1,11 @@
 import type { AppEvent } from '@shared/contract';
 import { errorMessage } from '@shared/errors';
+import { MS_PER_MIN, MS_PER_S } from '@shared/units';
 import { CATEGORY_CHANNEL_TYPE, DM_GUILD_ID, FORUM_CHANNEL_TYPE, TEXT_CHANNEL_TYPES, THREAD_PARENT_TYPES, type RawMessage } from '@shared/discord';
 import type { ChannelSample } from '@shared/contract';
 import type { CoreClient } from '../coreClient';
 import { diag } from '../diagnostics';
-import type { DiscordApi } from '../discord/api';
+import { DiscordNoAnswerError, type DiscordApi } from '../discord/api';
 import type { GatewayDirectory } from '../discord/directory';
 import { ChannelHistory, SyncStopped } from './channelHistory';
 import { HistoryReaches, shortOf, type HistoryResult } from './historyReach';
@@ -14,6 +15,10 @@ import { readArchiveSettings } from './pace';
 const SAMPLE_MESSAGES = 25;
 /** Channels sampled per suggestion run: bounds the requests a click makes (at the sync pace, about a minute). */
 const SAMPLE_CHANNELS = 20;
+
+/** The wait before channels whose requests got no answer are tried again; doubles to the cap while no channel syncs. */
+const NO_ANSWER_RETRY_MS = 5 * MS_PER_S;
+const NO_ANSWER_RETRY_MAX_MS = 5 * MS_PER_MIN;
 
 /** How a channel's sync ended without failing: done, sync paused before it, or the channel no longer kept. */
 type SyncEnd = 'synced' | 'paused' | 'stopped';
@@ -33,6 +38,11 @@ export class SyncService {
   private readonly paused = new Set<string>();
   /** Counts resumes, so a pause check that read the setting before one doesn't drop its channel. */
   private resumes = 0;
+  /** Channels the connection failed, not queued: they are once the wait ends (retryUnanswered). */
+  private readonly unanswered = new Set<string>();
+  /** Tries those waits ended in since Discord last answered. */
+  private retries = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
   /** Called each time the queue drains: every queued channel is as current as sync can make it. */
   onSettled: () => void = () => undefined;
   private readonly history: ChannelHistory;
@@ -94,6 +104,7 @@ export class SyncService {
    */
   async sessionReady(): Promise<void> {
     if (!this.started) return; // syncAll queues them all
+    this.discordAnswers();
     for (const id of await this.core.call('optedInChannels')) this.enqueue(id);
   }
 
@@ -103,6 +114,8 @@ export class SyncService {
     this.queue.length = 0;
     this.paused.clear();
     this.reaches.stopAll();
+    this.unanswered.clear();
+    clearTimeout(this.retryTimer);
   }
 
   /** Sync is on (Settings → Archive): queues the channels a pause dropped. */
@@ -125,6 +138,7 @@ export class SyncService {
   enqueue(channelId: string): void {
     if (this.halted) return;
     if (!this.queue.includes(channelId)) this.queue.push(channelId);
+    this.unanswered.delete(channelId);
     void this.drain();
   }
 
@@ -136,8 +150,11 @@ export class SyncService {
         let end: SyncEnd | { failure: string };
         try {
           end = await this.syncChannel(ch);
+          if (end === 'synced') this.discordAnswers();
         } catch (err) {
           end = { failure: errorMessage(err) };
+          // Asked for again meanwhile (a new session, for one): it is queued already.
+          if (err instanceof DiscordNoAnswerError && !this.queue.includes(ch)) this.unanswered.add(ch);
           this.emit({ type: 'sync-progress', channelId: ch, phase: 'error', fetched: 0, message: end.failure });
         }
         await this.settleReach(ch, end).catch((err: unknown) => this.reaches.done(ch, 'failed', errorMessage(err)));
@@ -145,7 +162,28 @@ export class SyncService {
     } finally {
       this.running = false;
     }
-    if (!this.halted) this.onSettled();
+    if (this.halted) return;
+    this.retryUnanswered();
+    this.onSettled();
+  }
+
+  /** Queues the channels the connection failed again after a wait, so a dropped connection never ends a channel's sync. A wait under way stands. */
+  private retryUnanswered(): void {
+    if (this.retryTimer || !this.unanswered.size) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      this.retries++;
+      [...this.unanswered].forEach((id) => this.enqueue(id));
+    }, Math.min(NO_ANSWER_RETRY_MS * 2 ** this.retries, NO_ANSWER_RETRY_MAX_MS));
+  }
+
+  /** The connection works again: a long wait it grew ends early. */
+  private discordAnswers(): void {
+    if (!this.retries) return;
+    this.retries = 0;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.retryUnanswered();
   }
 
   /** Ends `channelId`'s part of a wait for history once its sync has, unless it is queued again. */
@@ -176,11 +214,16 @@ export class SyncService {
       const kind = (await this.core.call('channelInfo', channelId))?.kind;
       if (kind !== FORUM_CHANNEL_TYPE) {
         await this.history.syncRange(channelId, `channels/${channelId}/messages`);
-        if (this.reverifyDue.delete(channelId)) await this.history.reverify(channelId);
+        if (this.reverifyDue.delete(channelId)) {
+          await this.history.reverify(channelId).catch((err: unknown) => {
+            if (err instanceof DiscordNoAnswerError) this.reverifyDue.add(channelId); // still due; an answer, even a refusal, settles it
+            throw err;
+          });
+        }
       }
       this.emit({ type: 'sync-progress', channelId, phase: 'idle', fetched: 0 });
       if (kind !== undefined && THREAD_PARENT_TYPES.has(kind)) {
-        for (const id of await this.history.discoverThreads(channelId)) this.enqueue(id);
+        await this.history.discoverThreads(channelId, (id) => this.enqueue(id));
       }
       return 'synced';
     } catch (err) {
