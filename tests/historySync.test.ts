@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalizeArchiveSettings } from '@shared/archiveSettings';
+import { sleep } from '@shared/async';
 import { HISTORY_PAGE_SIZE, estimateBackfillPages } from '@shared/backfillProgress';
 import { DM_CHANNEL_TYPE, FORUM_CHANNEL_TYPE, snowflakeFromMs } from '@shared/discord';
 import { MS_PER_DAY, MS_PER_MIN } from '@shared/units';
@@ -9,6 +10,7 @@ import { rawMessage } from './helpers';
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }));
 const { CHANNEL, FIRST_PAGE, HISTORY_MESSAGES, NOW, OTHER, OTHER_THREAD, SELF, THREAD, daily, harness } = await import('./syncHarness');
 const { deepenedChannels } = await import('../src/main/sync/depthChange');
+const { DiscordNoAnswerError } = await import('../src/main/discord/api');
 
 afterEach(() => vi.restoreAllMocks());
 describe('history depth through sync', () => {
@@ -165,6 +167,120 @@ describe('history asked for past the depth setting', () => {
     h.messages.set(CHANNEL, [...daily(CHANNEL).slice(0, HISTORY_PAGE_SIZE - 1), ...boundary, ...daily(CHANNEL, 61)]);
     expect(await h.sync.historyTo([CHANNEL], START)).toEqual([{ channelId: CHANNEL, outcome: 'reached' }]);
     expect(h.archive.syncState(CHANNEL).count).toBeGreaterThan(HISTORY_PAGE_SIZE);
+  });
+});
+
+describe('older history while other channels have missed messages', () => {
+  /** Long enough for sync, which the harness answers at once, to have asked for another page. */
+  const NEXT_PAGE_MS = 50;
+  afterEach(() => vi.useRealTimers());
+
+  /** CHANNEL was still backfilling when the app closed; it, its thread and OTHER each missed one message since. */
+  async function restarted() {
+    const h = harness({ unit: 'days', amount: 1 });
+    h.messages.set(CHANNEL, daily(CHANNEL));
+    await h.run();
+    h.choose(CHANNEL, 'complete');
+    for (const [i, id] of [CHANNEL, OTHER, THREAD].entries()) h.messages.set(id, [rawMessage(id, NOW - i * MS_PER_MIN, 'missed'), ...(h.messages.get(id) ?? [])]);
+    h.threads.set(CHANNEL, [{ id: THREAD, parent_id: CHANNEL, name: 'thread', type: 11, last_message_id: h.messages.get(THREAD)![0]!.id }]);
+    h.requests.length = 0;
+    return h;
+  }
+  type Harness = Awaited<ReturnType<typeof restarted>>;
+  const older = (h: Harness) => h.requests.filter((r) => r.query['before']);
+  /** Runs `then` as the first older page is asked for. */
+  const duringBackfill = (h: Harness, then: () => void) => {
+    h.discord.inFlight = (_path, query) => {
+      if (!query['before']) return;
+      h.discord.inFlight = null;
+      then();
+    };
+  };
+  const syncAll = async (h: Harness) => {
+    const done = h.settled();
+    await h.sync.syncAll();
+    await done;
+  };
+  const complete = (h: Harness) => h.archive.syncState(CHANNEL).backfillComplete;
+
+  it('waits until every channel and thread has caught up, then is fetched whole', async () => {
+    const h = await restarted();
+    await syncAll(h);
+    const firstOlder = h.requests.findIndex((r) => r.query['before']);
+    expect(new Set(h.requests.slice(0, firstOlder).map((r) => r.path))).toEqual(new Set([CHANNEL, OTHER, THREAD].map((id) => `channels/${id}/messages`).concat([CHANNEL, OTHER].map((id) => `channels/${id}/threads/search`))));
+    expect(h.requests.slice(firstOlder)).toEqual(older(h));
+    expect(h.archive.syncState(CHANNEL)).toMatchObject({ count: HISTORY_MESSAGES + 1, backfillComplete: true });
+    expect(new Set(older(h).map((r) => r.query['before'])).size).toBe(older(h).length);
+  });
+
+  it('lets a channel queued meanwhile go after the page under way, and then goes on where it was', async () => {
+    const h = await restarted();
+    duringBackfill(h, () => h.sync.enqueue(OTHER));
+    const done = h.settled();
+    h.sync.enqueue(CHANNEL);
+    await done;
+    const after = h.requests.slice(h.requests.findIndex((r) => r.query['before']) + 1);
+    expect(after[0]!.path).toBe(`channels/${OTHER}/messages`);
+    expect(new Set(older(h).map((r) => r.query['before'])).size).toBe(older(h).length);
+    expect(complete(h)).toBe(true);
+  });
+
+  it('lets a channel the connection failed go again as soon as its wait ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const h = await restarted();
+    h.discord.inFlight = (path) => {
+      if (!path.includes(OTHER)) return;
+      duringBackfill(h, () => vi.advanceTimersByTime(MS_PER_MIN));
+      throw new DiscordNoAnswerError('TypeError: Failed to fetch');
+    };
+    await syncAll(h);
+    expect(h.archive.syncState(OTHER).count).toBe(1);
+    expect(h.requests.at(-1)!.query['before']).toBeDefined();
+  });
+
+  it('is still fetched when the re-check before it is refused, and the sync ends with that failure', async () => {
+    const h = await restarted();
+    h.set({ reverifyChannelIds: [CHANNEL] });
+    h.discord.inFlight = (path, query) => {
+      if (path !== `channels/${CHANNEL}/messages` || query['after'] || query['before']) return;
+      h.discord.inFlight = null;
+      throw new Error('Discord 500');
+    };
+    await syncAll(h);
+    expect(h.archive.syncState(CHANNEL)).toMatchObject({ count: HISTORY_MESSAGES + 1, backfillComplete: true });
+    expect(h.phases(CHANNEL).at(-1)).toBe('error');
+  });
+
+  it('shows a channel as backfilling, not catching up, while it waits for the others', async () => {
+    const h = await restarted();
+    let waiting: string | undefined;
+    h.discord.inFlight = (path) => {
+      if (path.includes(OTHER)) waiting ??= h.phases(CHANNEL).at(-1);
+    };
+    await syncAll(h);
+    expect(waiting).toBe('backfill');
+  });
+
+  it('stops at the next page when sync is paused, and goes on once it is turned back on', async () => {
+    const h = await restarted();
+    duringBackfill(h, () => h.set({ syncEnabled: false }));
+    await syncAll(h);
+    expect(older(h)).toHaveLength(1);
+    expect(complete(h)).toBe(false);
+    h.set({ syncEnabled: true });
+    const done = h.settled();
+    h.sync.resume();
+    await done;
+    expect(complete(h)).toBe(true);
+  });
+
+  it('asks for nothing more once sync has stopped for good', async () => {
+    const h = await restarted();
+    duringBackfill(h, () => h.sync.halt());
+    await h.sync.syncAll();
+    await vi.waitUntil(() => older(h).length > 0);
+    await sleep(NEXT_PAGE_MS);
+    expect(older(h)).toHaveLength(1);
   });
 });
 

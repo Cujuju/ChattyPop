@@ -7,7 +7,7 @@ import type { CoreClient } from '../coreClient';
 import { diag } from '../diagnostics';
 import { DiscordNoAnswerError, type DiscordApi } from '../discord/api';
 import type { GatewayDirectory } from '../discord/directory';
-import { ChannelHistory, SyncStopped } from './channelHistory';
+import { ChannelHistory, SyncStopped, type BackfillPlace } from './channelHistory';
 import { HistoryReaches, shortOf, type HistoryResult } from './historyReach';
 import { readArchiveSettings } from './pace';
 
@@ -20,12 +20,15 @@ const SAMPLE_CHANNELS = 20;
 const NO_ANSWER_RETRY_MS = 5 * MS_PER_S;
 const NO_ANSWER_RETRY_MAX_MS = 5 * MS_PER_MIN;
 
-/** How a channel's sync ended without failing: done, sync paused before it, or the channel no longer kept. */
-type SyncEnd = 'synced' | 'paused' | 'stopped';
+/** How a channel's turn ended without failing: done, older history left to fetch, sync paused before it, or the channel no longer kept. */
+type SyncEnd = 'synced' | 'backfilling' | 'paused' | 'stopped';
 
-/** Catches up opted-in channels, then backfills within depth limits. Discovers threads/forum posts afterward and queues unsynced activity. */
+/** Catches up every queued channel and the threads it finds in them, then backfills within depth limits. */
 export class SyncService {
+  /** Channels waiting to catch up. */
   private readonly queue: string[] = [];
+  /** Caught-up channels with older history left: they go on, one page at a time, only while `queue` is empty. */
+  private readonly backfills = new Map<string, BackfillPlace>();
   private running = false;
   private halted = false;
   /** Channels still due their startup re-check (Settings → Archive), set by syncAll. */
@@ -112,6 +115,7 @@ export class SyncService {
   halt(): void {
     this.halted = true;
     this.queue.length = 0;
+    this.backfills.clear();
     this.paused.clear();
     this.reaches.stopAll();
     this.unanswered.clear();
@@ -146,25 +150,29 @@ export class SyncService {
     if (this.running) return;
     this.running = true;
     try {
-      for (let ch = this.queue.shift(); ch; ch = this.queue.shift()) {
+      while (!this.halted) {
+        const queued = this.queue.shift();
+        if (!queued) this.retryUnanswered();
+        const ch = queued ?? this.backfills.keys().next().value;
+        if (!ch) break;
         let end: SyncEnd | { failure: string };
         try {
-          end = await this.syncChannel(ch);
-          if (end === 'synced') this.discordAnswers();
+          end = await this.syncChannel(ch, queued ? undefined : this.backfills.get(ch));
+          if (end === 'synced' || end === 'backfilling') this.discordAnswers();
+          if (end === 'backfilling') continue;
         } catch (err) {
           end = { failure: errorMessage(err) };
           // Asked for again meanwhile (a new session, for one): it is queued already.
           if (err instanceof DiscordNoAnswerError && !this.queue.includes(ch)) this.unanswered.add(ch);
           this.emit({ type: 'sync-progress', channelId: ch, phase: 'error', fetched: 0, message: end.failure });
         }
+        this.backfills.delete(ch);
         await this.settleReach(ch, end).catch((err: unknown) => this.reaches.done(ch, 'failed', errorMessage(err)));
       }
     } finally {
       this.running = false;
     }
-    if (this.halted) return;
-    this.retryUnanswered();
-    this.onSettled();
+    if (!this.halted) this.onSettled();
   }
 
   /** Queues the channels the connection failed again after a wait, so a dropped connection never ends a channel's sync. A wait under way stands. */
@@ -200,8 +208,9 @@ export class SyncService {
     this.reaches.done(channelId, reached ? 'reached' : 'stopped');
   }
 
-  private async syncChannel(channelId: string): Promise<SyncEnd> {
-    // Read fresh per channel (not Pace's cache), so pausing sync takes effect at the next channel.
+  /** One turn of a channel: its next older page when `place` says where, else its catch-up. */
+  private async syncChannel(channelId: string, place: BackfillPlace | undefined): Promise<SyncEnd> {
+    // Read fresh per turn (not Pace's cache), so pausing sync takes effect at the next channel or older page.
     const resumes = this.resumes;
     if (!(await readArchiveSettings(this.core)).syncEnabled) {
       this.paused.add(channelId);
@@ -211,25 +220,42 @@ export class SyncService {
       return 'paused';
     }
     try {
-      const kind = (await this.core.call('channelInfo', channelId))?.kind;
-      if (kind !== FORUM_CHANNEL_TYPE) {
-        await this.history.syncRange(channelId, `channels/${channelId}/messages`);
-        if (this.reverifyDue.delete(channelId)) {
-          await this.history.reverify(channelId).catch((err: unknown) => {
-            if (err instanceof DiscordNoAnswerError) this.reverifyDue.add(channelId); // still due; an answer, even a refusal, settles it
-            throw err;
-          });
-        }
+      const next = place ? await this.history.backfillPage(channelId, place) : await this.catchUp(channelId);
+      if (next) {
+        this.backfills.set(channelId, next);
+        // It may wait for other channels: until its next page it must not read as still catching up.
+        if (!place) this.emit({ type: 'sync-progress', channelId, phase: 'backfill', fetched: next.fetched });
+        return 'backfilling';
       }
+      if (place?.failure !== undefined) throw place.failure;
       this.emit({ type: 'sync-progress', channelId, phase: 'idle', fetched: 0 });
-      if (kind !== undefined && THREAD_PARENT_TYPES.has(kind)) {
-        await this.history.discoverThreads(channelId, (id) => this.enqueue(id));
-      }
       return 'synced';
     } catch (err) {
       if (!(err instanceof SyncStopped)) throw err;
       this.emit({ type: 'sync-progress', channelId, phase: 'idle', fetched: 0 });
       return 'stopped';
     }
+  }
+
+  /** Fetches what `channelId` missed, re-checks it if due and queues its threads. Returns where its backfill goes on. */
+  private async catchUp(channelId: string): Promise<BackfillPlace | null> {
+    const kind = (await this.core.call('channelInfo', channelId))?.kind;
+    const place = kind === FORUM_CHANNEL_TYPE ? null : await this.history.catchUp(channelId);
+    try {
+      if (kind !== FORUM_CHANNEL_TYPE && this.reverifyDue.delete(channelId)) {
+        await this.history.reverify(channelId).catch((err: unknown) => {
+          if (err instanceof DiscordNoAnswerError) this.reverifyDue.add(channelId); // still due; an answer, even a refusal, settles it
+          throw err;
+        });
+      }
+      if (kind !== undefined && THREAD_PARENT_TYPES.has(kind)) {
+        await this.history.discoverThreads(channelId, (id) => this.enqueue(id));
+      }
+    } catch (err) {
+      // Without an answer the channel is tried again, which finds its place; any other failure must not cost it its older history.
+      if (!place || err instanceof SyncStopped || err instanceof DiscordNoAnswerError) throw err;
+      return { ...place, failure: err };
+    }
+    return place;
   }
 }
