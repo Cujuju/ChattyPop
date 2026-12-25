@@ -13,7 +13,7 @@ describe('CLI payment mode and model cache', () => {
     const provider: LlmProvider = { id: 'probe', maxInputChars: 1, listModels, complete: async () => ({ text: '' }) };
     const check = vi.fn(async (_value: string) => undefined);
     const impl = signedInCli(CLI, provider, { apiKey: () => key, check });
-    expect(impl.create(CHOICE)).toBe(provider);
+    expect(impl.create(CHOICE)).toBe(impl.create(CHOICE));
     expect((await impl.status(CHOICE, false)).detail).toBe('Uses your Test CLI sign-in');
     await impl.status(CHOICE, false);
     expect(listModels).toHaveBeenCalledTimes(1);
@@ -38,6 +38,19 @@ describe('CLI payment mode and model cache', () => {
     await impl.status(CHOICE, true);
     expect(listModels).toHaveBeenCalledTimes(2);
     expect(impl.checkApiKey).toBeUndefined();
+  });
+  it('a plugin reading the models shares the listing Settings shows, until the key changes', async () => {
+    let key = 'test-key';
+    const listModels = vi.fn(async () => [{ id: key, label: 'Model' }]);
+    const impl = signedInCli(CLI, { id: 'probe', maxInputChars: 1, listModels, complete: async () => ({ text: '' }) },
+      { apiKey: () => key, check: async () => undefined });
+    await impl.status(CHOICE, false);
+    await impl.create(CHOICE).listModels();
+    expect(listModels).toHaveBeenCalledOnce();
+    key = 'test-replacement';
+    expect(await impl.create(CHOICE).listModels()).toEqual([{ id: key, label: 'Model' }]);
+    await impl.status(CHOICE, false);
+    expect(listModels).toHaveBeenCalledTimes(2);
   });
   it('concurrent status reads share a listing for the unchanged key', async () => {
     const listModels = vi.fn(async () => []);
