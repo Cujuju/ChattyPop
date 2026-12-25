@@ -1,24 +1,6 @@
 import { bubble, c, circle, dots, line, rect, times } from './shapes.js';
 
 export const arrange = {
-  /** After Mondrian: every panel finds its place, and one is still in the hand. */
-  layout([w, h]) {
-    const tiles = [
-      [0, 0, 170, 460, 'yellow'], [182, 0, 330, 286, 'violet'], [182, 298, 158, 162, 'rose'], [352, 298, 160, 162, 'ink'],
-      [524, 0, 300, 140, 'sky'], [1012, 0, 188, 220, 'teal'], [1012, 232, 188, 228, 'apricot'], [836, 298, 164, 162, 'lime'],
-    ];
-    return rect(0, 0, w, h, c('deep')) + tiles.map(([x, y, tw, th, hue]) => rect(x, y, tw, th, c(hue))).join('')
-      + bubble(222, 70, 214, 143, c('deep')) + dots(222, 70, 214, 143, c('violet'))
-      + rect(524, 152, 300, 308, c('lit')) + rect(836, 0, 164, 286, c('lit'))
-      + `<g transform="rotate(-9 700 270)">${rect(590, 176, 292, 196, c('orchid'))}${rect(590, 176, 292, 30, c('deep'), 'opacity=".28"')}${circle(612, 191, 6, c('ink'))}${circle(632, 191, 6, c('ink'))}</g>`;
-  },
-
-  tags([w, h]) {
-    const tag = (x, y, turn, hue) => `<g transform="translate(${x} ${y}) rotate(${turn})"><path d="M0 0L24 -26H150V26H24Z" fill="${c(hue)}"/>${circle(26, 0, 7, c('deep'))}</g>`;
-    return rect(0, 0, w, h, c('orchid')) + bubble(-60, 44, 250, 168, c('deep'))
-      + tag(120, 92, 12, 'yellow') + tag(112, 158, 34, 'teal') + tag(84, 204, 60, 'ink');
-  },
-
   bookmarks([w, h]) {
     return rect(0, 0, w, h, c('peri')) + `<path d="M62 0H190V292L126 236L62 292Z" fill="${c('deep')}"/>`
       + circle(212, 292, 66, c('yellow')) + line('M212 252V292L242 310', c('deep'), 11, 'stroke-linecap="round" stroke-linejoin="round"');

@@ -1,28 +1,6 @@
-import { bubble, c, circle, dots, line, random, rect, star, times } from './shapes.js';
-
-const CLAIMS = 5;
+import { bubble, c, circle, dots, random, rect, star, times } from './shapes.js';
 
 export const understand = {
-  /** Citations: each line of the recap runs back to the message it came from. */
-  summaries([w, h]) {
-    const next = random('summary'), cols = 11, rows = 8;
-    const cited = [[2, 1], [7, 0], [5, 3], [8, 5], [3, 6]];
-    const box = [760, 62, 380, 255];
-    const at = (col, row) => [28 + col * 54 + (row % 2) * 20, 26 + row * 54];
-    const claimY = (i) => box[1] + 48 + i * 40;
-    const crowd = times(rows, (row) => times(cols, (col) => {
-      const [x, y] = at(col, row);
-      return cited.some(([a, b]) => a === col && b === row) ? '' : bubble(x, y, 36, 24, c('deep'), { flip: next() > 0.6 });
-    }));
-    const threads = cited.map(([col, row], i) => {
-      const [x, y] = at(col, row);
-      return line(`M${x + 34} ${y + 12}C${x + 240} ${y + 12} 640 ${claimY(i)} ${box[0] + 44} ${claimY(i)}`, c('yellow'), 3)
-        + bubble(x - 4, y - 3, 45, 30, c('yellow'));
-    }).join('');
-    const claims = times(CLAIMS, (i) => circle(box[0] + 44, claimY(i), 9, c('yellow')) + rect(box[0] + 70, claimY(i) - 6, [250, 190, 268, 150, 220][i], 12, c('ink'), 'rx="6"'));
-    return rect(0, 0, w, h, c('violet')) + crowd + bubble(...box, c('deep')) + threads + claims;
-  },
-
   /** After Warhol: the same message, four ways. */
   providers() {
     const pairs = [['orchid', 'deep', 'yellow'], ['yellow', 'violet', 'deep'], ['teal', 'yellow', 'deep'], ['deep', 'orchid', 'teal']];
@@ -47,16 +25,6 @@ export const understand = {
     return rect(0, 0, w, h, c('apricot')) + times(6, (row) => times(5, (col) => {
       const x = 40 + col * 55, y = 52 + row * 58;
       return kept.some(([a, b]) => a === col && b === row) ? bubble(x - 24, y - 18, 48, 32, c('deep')) : circle(x, y, 7, c('deep'), 'opacity=".55"');
-    }));
-  },
-
-  /** Halftone: the shape is in the dots. */
-  'image-text'([w, h]) {
-    const n = 20, step = w / n;
-    const inside = (x, y) => (x > 70 && x < 330 && y > 95 && y < 265) || (x > 122 && x < 190 && y >= 265 && y - 265 < 190 - x);
-    return rect(0, 0, w, h, c('sky')) + times(n, (row) => times(n, (col) => {
-      const x = (col + 0.5) * step, y = (row + 0.5) * step;
-      return circle(x, y, inside(x, y) ? 9.4 : 3, c('deep'));
     }));
   },
 
