@@ -1,0 +1,127 @@
+/* The startup bar and status, in the launcher's splash (splash.css) and the main window's skeleton (skeleton.css). */
+:root {
+  --splash-light: white; /* light from above: a sheen on dark grounds, near invisible on light ones */
+  --splash-shade: black; /* shadow: deepens dark and light grounds alike */
+  --splash-progress-w: 50%; /* track spans half the window: reads as a bar, not a rule */
+  --splash-well-shadow: inset 0 1px 1px color-mix(in srgb, var(--splash-shade) 25%, transparent); /* the track sits in the surface */
+  --splash-fill-tail-mix: 30%; /* shade share at the fill's start: it deepens behind the leading edge */
+  --splash-fill-edge-mix: 30%; /* light share at the fill's leading edge: the bright point travels with it */
+  --splash-fill-glow: 0 0 8px color-mix(in srgb, var(--cp-accent) 55%, transparent); /* the fill lights the track around it */
+  --splash-fill-duration: 450ms; /* --splash-done's ease: steps closer together than this chain into one glide; a lone step still settles quickly */
+  --splash-pulse-min-opacity: 0.4; /* reduced-motion pulse floor: visibly alive, never vanishes */
+  --splash-sweep-mix: 35%; /* accent share of the track's idle sweep: alive, yet dimmer than the fill */
+}
+
+/* Main's progress, set on #splash-progress. Registered as numbers so they transition; the fill's width derives from them each frame. */
+@property --splash-done {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --splash-glide {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.splash-status {
+  margin: 0;
+  font-size: var(--cp-text-xs);
+  color: var(--cp-text-muted);
+}
+
+/* Determinate track. Main sets --splash-done (0..1, work finished), --splash-glide (0..1, >= done: the running step's expected reach) and --splash-glide-ms on it. Unclipped so the fill's glow shows. */
+.splash-progress {
+  position: relative;
+  width: var(--splash-progress-w);
+  height: var(--cp-meter-h-sm);
+  border-radius: var(--cp-radius-pill);
+  background-color: var(--cp-surface-5);
+  box-shadow: var(--splash-well-shadow);
+}
+
+/* Only once main's first state has painted: the skeleton takes over the launcher's bar mid-way and must not re-fill from 0.
+   Glide runs linearly at the expected pace; its floor keeps a 0ms glide from snapping the bar ahead of done's ease. */
+[data-splash-live] .splash-progress {
+  transition:
+    --splash-done var(--splash-fill-duration) var(--cp-ease-out),
+    --splash-glide max(var(--splash-glide-ms, 0ms), var(--splash-fill-duration)) linear;
+}
+
+/* Liveness while a step runs: a dim accent highlight sweeps the track; the fill paints over it. */
+.splash-progress::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--cp-accent) var(--splash-sweep-mix), transparent),
+    transparent
+  );
+  background-size: var(--cp-progress-sweep-w) 100%;
+  background-repeat: no-repeat;
+}
+
+/* Phased to the launch start like the icon's beat, so the sweep doesn't jump at the handoff. */
+[data-splash-clock] .splash-progress::before {
+  animation: splash-sweep var(--cp-duration-sweep) var(--cp-ease) var(--splash-clock) infinite alternate;
+}
+
+/* The further of done and glide. Clamped so an out-of-range value never overflows or inverts the bar. No width transition: its inputs animate.
+   The gradient spans the fill, so its brightest point rides the leading edge. */
+.splash-progress-fill {
+  position: relative;
+  width: clamp(0%, calc(max(var(--splash-done), var(--splash-glide)) * 100%), 100%);
+  height: 100%;
+  border-radius: var(--cp-radius-pill);
+  background-color: var(--cp-accent);
+  background-image: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--cp-accent), var(--splash-shade) var(--splash-fill-tail-mix)),
+    var(--cp-accent),
+    color-mix(in srgb, var(--cp-accent), var(--splash-light) var(--splash-fill-edge-mix))
+  );
+  box-shadow: var(--splash-fill-glow);
+}
+
+@keyframes splash-sweep {
+  from {
+    background-position-x: 0%;
+  }
+
+  to {
+    background-position-x: 100%;
+  }
+}
+
+/* Reduced motion: the highlight stays centred and fades; the fill shows finished work only and steps without easing. */
+@media (prefers-reduced-motion: reduce) {
+  .splash-progress::before {
+    background-position-x: 50%;
+  }
+
+  [data-splash-clock] .splash-progress::before {
+    animation-name: splash-pulse;
+  }
+
+  [data-splash-live] .splash-progress {
+    transition: none;
+  }
+
+  .splash-progress-fill {
+    width: clamp(0%, calc(var(--splash-done) * 100%), 100%);
+  }
+}
+
+@keyframes splash-pulse {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: var(--splash-pulse-min-opacity);
+  }
+}

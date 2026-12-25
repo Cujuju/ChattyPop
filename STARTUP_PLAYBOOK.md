@@ -109,24 +109,29 @@ Everything created at import time is covered automatically. Settings created lat
 
 ### Two stages, one look
 - **Before Electron exists** (dev only: the build runs first), the launcher spawns a tiny Electron process, `scripts/devSplash.mjs`, as its very first act. It has its own throwaway `userData`, so it never touches the app's profile and doesn't contend for its single-instance lock.
-- **Inside the app** (dev and packaged), main opens the same splash right after creating the hidden main window (`src/main/splash.ts`).
-- **Handoff:** the launcher spawns the app with an `'ipc'` stdio channel. Once the app's splash is on screen, the app calls `process.send(SPLASH_SHOWN_MESSAGE)`, and the launcher kills its splash. The two windows are identical and centred, so the swap is invisible. Electron's main process gets `process.send` when it is spawned with an IPC channel; in a packaged app it's undefined, so the call is a no-op.
-- **Close:** the app's splash closes on the main window's first `show`, and also on its `closed`. A start hidden in the tray shows no splash.
+- **Inside the app** (dev and packaged), the main window itself opens at once, in its saved place, covered by a skeleton (`src/main/skeleton.ts`): a title bar with working window buttons, placeholder panels, the status and the bar. The owner can move, size, minimize or close it while the app loads.
+- **Handoff:** the launcher spawns the app with an `'ipc'` stdio channel. Once the main window shows, the app calls `process.send(SPLASH_SHOWN_MESSAGE)`, and the launcher kills its splash. Electron's main process gets `process.send` when it is spawned with an IPC channel; in a packaged app it's undefined, so the call is a no-op.
+- **Lift:** the page reports its first drawn frame (`APP_RENDERED_CHANNEL`, `boot.tsx`) and main removes the skeleton. A page that fails to load or crashes lifts it too, so it never hides an error.
+
+### Why the skeleton is a view of its own
+It is a `WebContentsView` over the window, not markup in the app's page. A page under a busy dev server paints nothing until its stylesheets arrive (over 14 s measured), and its process is blocked while modules run. Two Chromium rules follow, both measured on Electron 45:
+- A view in a window that hasn't shown draws no frames, so don't wait for its paint before showing the window. Dress it, show, and give the view the theme's ground colour for the moment before its first frame.
+- A page wholly covered by a view counts as hidden and draws no frames. Turn its background throttling off while covered, or it never reports that it rendered.
 
 ### Share the code with plain JS
 The launcher runs before any build, so it can't import TypeScript. Put the contract and the window driver in plain ES modules, each with a `.d.mts` beside it so TypeScript gets the types:
 - `src/shared/splash.mjs`: the window options, the step list, the theme tokens, the profile file names, the handoff message and `splashProgress` (the bar's position).
-- `src/main/splashWindow.mjs`: `openSplash`, and reading and writing the saved theme and timeline.
+- `src/main/splashWindow.mjs`: `driveSplash` (any page's status and bar), `openSplash` (the launcher's window), and reading and writing the saved theme and timeline.
 
 Vite bundles them into the app; the launcher's splash imports them directly. Any custom import-graph tooling you have, test helpers included, must follow `.mjs`.
 
 ### A static page driven from main
-- `src/renderer/splash.html` has **no script**, just markup with ids, and a CSP of `default-src 'none'; style-src 'self'; img-src 'self' data:`. Vite inlines small images as `data:` URIs in the production build, so allow `data:`.
-- It's loaded with `loadFile`, from the source folder in dev and from `out/renderer` when packaged. Loading from disk keeps it off a dev server that is busy warming up. Add it as a Vite build input, and reserve the page name, so a plugin page can't replace it.
+- `src/renderer/splash.html` (the launcher's) and `src/renderer/skeleton.html` (the main window's) have **no script**, just markup with ids, and a CSP of `default-src 'none'; style-src 'self'; img-src 'self' data:`. Vite inlines small images as `data:` URIs in the production build, so allow `data:`.
+- The skeleton is loaded with `loadFile`, from the source folder in dev and from `out/renderer` when packaged. Loading from disk keeps it off a dev server that is busy warming up. Add it as a Vite build input, and reserve the page name, so a plugin page can't replace it.
 - Main drives it with `webContents.executeJavaScript(`(${wear})(${JSON.stringify(state)})`)`. `wear` is a self-contained function serialized with `toString()`. It sets the theme properties on `<html>`, the status text and the bar's progress variable, then waits two `requestAnimationFrame`s. `executeJavaScript` is not subject to the page's CSP.
 - **Show after the first themed paint, not on `ready-to-show`.** On `did-finish-load`, run `wear`, await it, then `show()`. `ready-to-show` would show the default look first.
 - **Loops phased to the launch start.** Two splash windows show in turn (the launcher's, then the app's on top), so a loop that restarts at the handoff jumps. The first `wear` sets `--splash-clock` (minus the ms since the launch start) and `data-splash-clock` on `<html>`, once; every loop (the icon's breath, the bar's sweep) runs only under that attribute, with the clock as its `animation-delay`. Setting the delay after a loop started would shift it, hence the gate. No entrance animation: it would replay at the handoff.
-- Styles live with the theme (ChattyPop: `theme/splash.css`). It must load raw from disk, so use relative `@import`s only, and only of token files that have no package imports.
+- Styles live with the theme (ChattyPop: `theme/splash.css`, `theme/skeleton.css` and the bar they share, `theme/splashProgress.css`). They must load raw from disk, so use relative `@import`s only, and only of token files that have no package imports.
 
 ### Progress from real milestones
 A list of steps. Each completes on an event that really happens:
@@ -135,15 +140,14 @@ A list of steps. Each completes on an event that really happens:
 |---|---|
 | Compiling the app (dev only) | main's build reaches Rollup's `buildEnd` (posted by the build worker, sent over the splash's IPC channel) |
 | Bundling the app (dev only) | the launcher's builds settle |
-| Starting the app | main's process is up: done as the app's splash opens |
+| Starting the app | main's process is up: done as the main window opens |
 | Starting the archive | the backend process has loaded its code: its message handler gets the init main posted at fork, and posts `init-step` back |
 | Opening the database | the backend opened the database (key and migrations included) and posted `init-step` |
 | Preparing rules and plugins | the backend answers its first request: its init is synchronous, so requests queue behind it |
 | Loading the interface | the main window's `did-finish-load` (module scripts have run) |
-| Opening the window | the main window shows; the splash closes |
 
 - **Status:** the first step not done, so steps that finish in parallel and out of order are fine.
-- The dev launcher's splash buffers steps that arrive before its window exists. The app's splash starts with the dev-only step already done.
+- The dev launcher's splash buffers steps that arrive before its window exists. The skeleton starts with the dev-only steps already done.
 
 ### A bar weighted by the last launch
 Equal steps stall: in ChattyPop the build is over half the launch, and the last two steps take under a second. So the bar is placed by time:
@@ -175,7 +179,7 @@ Equal steps stall: in ChattyPop the build is over half the launch, and the last 
 4. Add the splash:
    - a static page;
    - a plain-JS contract and driver with `.d.mts` types;
-   - an app splash opened right after the hidden main window;
+   - a skeleton view over the main window, which shows at once;
    - a launcher splash spawned first;
    - the handoff over IPC.
 5. Pick 3–5 real milestones, and mark each where it happens. Save their times, place them on the bar by the last launch, and glide toward the next. Split the longest step at real events.
@@ -185,4 +189,4 @@ Equal steps stall: in ChattyPop the build is over half the launch, and the last 
    - a production build (the splash page emitted, its assets allowed by the CSP);
    - a live launch, sampling the splash's status and theme over CDP and checking that no splash process is left behind.
 
-Code: `scripts/dev.mjs`, `scripts/devSplash.mjs`, `src/main/splash.ts`, `src/main/splashWindow.mjs`, `src/shared/splash.mjs`, `src/renderer/splash.html`, `src/renderer/src/theme/splash.css`, `src/plugin-sdk/renderer/firstPaint.ts`, `src/renderer/src/state/desktop.ts` (`syncSplashTheme`). Tests: `tests/firstPaint.test.ts`, `tests/splashTheme.test.ts`, `tests/splashProgress.test.ts`.
+Code: `scripts/dev.mjs`, `scripts/devSplash.mjs`, `src/main/splash.ts`, `src/main/skeleton.ts`, `src/main/splashWindow.mjs`, `src/shared/splash.mjs`, `src/renderer/splash.html`, `src/renderer/skeleton.html`, `src/renderer/src/theme/splash.css`, `src/renderer/src/theme/skeleton.css`, `src/plugin-sdk/renderer/firstPaint.ts`, `src/renderer/src/state/desktop.ts` (`syncSplashTheme`). Tests: `tests/firstPaint.test.ts`, `tests/splashTheme.test.ts`, `tests/splashProgress.test.ts`, `tests/splashSkeleton.test.ts`.

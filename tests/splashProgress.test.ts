@@ -8,8 +8,8 @@ import { readSplashTimeline, writeSplashTimeline } from '../src/main/splashWindo
 
 vi.mock('electron', () => ({ BrowserWindow: class {} }));
 
-const phases: { id: SplashPhaseId }[] = [{ id: 'build' }, { id: 'archive' }, { id: 'interface' }, { id: 'window' }];
-const last = { build: 6000, archive: 9000, interface: 8000, window: 10000 };
+const phases: { id: SplashPhaseId }[] = [{ id: 'build' }, { id: 'archive' }, { id: 'interface' }, { id: 'database' }];
+const last = { build: 6000, archive: 9000, interface: 8000, database: 10000 };
 const done = (...ids: SplashPhaseId[]): Set<SplashPhaseId> => new Set(ids);
 const file = (): string => join(mkdtempSync(join(tmpdir(), 'splash-timeline-')), 'splash-timeline.json');
 
@@ -21,7 +21,7 @@ describe('the splash bar', () => {
 
   it('places each finished step where it finished last time', () => {
     expect(splashProgress(phases, last, done('build'), 6000).at).toBe(0.6);
-    expect(splashProgress(phases, last, done('build', 'archive', 'interface', 'window'), 10000).at).toBe(1);
+    expect(splashProgress(phases, last, done('build', 'archive', 'interface', 'database'), 10000).at).toBe(1);
   });
 
   it('follows the furthest finished step when steps finish out of order', () => {

@@ -80,8 +80,8 @@ const SYSCOMMAND_MASK = 0xfff0;
 /** The WM_SYSCOMMAND command in a hooked message's wParam (pointer-sized). */
 const sysCommand = (wParam: Buffer): number => (wParam.length >= 8 ? Number(wParam.readBigUInt64LE()) : wParam.readUInt32LE()) & SYSCOMMAND_MASK;
 
-/** Graceful close unloads Discord to persist login. Only user window-close commands may hide to tray; programmatic/external WM_CLOSE quits. */
-export function createMainWindow(tray: TrayChoices): { win: BrowserWindow; discord: DiscordView } {
+/** `reveal` shows the window, unless it starts hidden. Graceful close unloads Discord to persist login. Only user window-close commands may hide to tray; programmatic/external WM_CLOSE quits. */
+export function createMainWindow(tray: TrayChoices): { win: BrowserWindow; discord: DiscordView; reveal: () => void } {
   const saved = mainWindowState.get(MAIN_WINDOW_KEY);
   const win = new BrowserWindow({
     ...rendererWindowOptions(),
@@ -90,7 +90,7 @@ export function createMainWindow(tray: TrayChoices): { win: BrowserWindow; disco
   });
   attachWindowChrome(win);
   // Registered before the graceful-close handler below, so its save runs first on each close event.
-  mainWindowState.manage(win, MAIN_WINDOW_KEY, saved, { startHidden: tray.startHidden });
+  const reveal = mainWindowState.manage(win, MAIN_WINDOW_KEY, saved, { startHidden: tray.startHidden });
   loadRenderer(win);
 
   const discord = new DiscordView(win);
@@ -192,5 +192,5 @@ export function createMainWindow(tray: TrayChoices): { win: BrowserWindow; disco
     diag('session-end', { discordClosed });
     session.fromPartition(DISCORD_PARTITION).flushStorageData();
   });
-  return { win, discord };
+  return { win, discord, reveal };
 }

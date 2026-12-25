@@ -1,0 +1,187 @@
+/* The main window's skeleton (skeleton.html): its bar and panels sit where the app's will. Imports stay relative (raw file:// in dev). */
+@import './tokens.css';
+@import './sizes.css';
+@import './splashProgress.css';
+
+:root {
+  /* Skeleton-only literals: no app token covers these. */
+  --splash-progress-w: 240px; /* a bar, not a rule across the panel: about the launcher's splash bar */
+  --skeleton-line-h: 10px; /* a placeholder line: a text line's ink, not its full height */
+  --skeleton-channel-w: 70%; /* a channel's name in its row */
+  --skeleton-author-w: 15%; /* a message's author, then its text, across the panel */
+  --skeleton-text-w: 45%;
+  --skeleton-fade: 60%; /* how far down the main panel its rows reach before they fade out */
+  --skeleton-pulse-min-opacity: 0.45; /* the placeholders' low: alive, never gone */
+
+  color-scheme: var(--cp-color-scheme);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+.skeleton {
+  display: grid;
+  grid-template: var(--cp-topbar-h) minmax(0, 1fr) / var(--cp-sidebar-w) minmax(0, 1fr);
+  gap: var(--cp-panel-gap);
+  margin: 0;
+  padding: 0 var(--cp-layout-pad) var(--cp-layout-pad);
+  overflow: hidden;
+  background: var(--cp-ground);
+  color: var(--cp-text-1);
+  font-family: var(--cp-font-sans);
+  line-height: var(--cp-leading-tight);
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The title bar: it moves the window, as the app's does (frame/TopBar.module.css). */
+.skeleton-bar {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  margin: 0 calc(-1 * var(--cp-layout-pad));
+  padding-left: var(--cp-topbar-logo-inset);
+  background: var(--cp-surface-0);
+  -webkit-app-region: drag;
+}
+
+.skeleton-name {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--cp-space-4);
+  font-size: var(--cp-text-md);
+  font-weight: var(--cp-weight-semibold);
+}
+
+.skeleton-name::before {
+  content: '';
+  width: var(--cp-btn-h);
+  height: var(--cp-btn-h);
+  background: url('../../../../build/icon.svg') center / contain no-repeat;
+}
+
+/* macOS draws its own window buttons at the bar's left. */
+[data-chrome='traffic-lights'] .skeleton-bar {
+  padding-left: var(--cp-traffic-lights-w);
+}
+
+:root:not([data-chrome='controls']) .skeleton-controls {
+  display: none;
+}
+
+.skeleton-controls {
+  display: flex;
+  align-self: stretch;
+  -webkit-app-region: no-drag;
+}
+
+.skeleton-controls > button {
+  display: grid;
+  place-content: center;
+  width: var(--cp-window-control-w);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cp-text-muted);
+}
+
+.skeleton-controls > button:hover {
+  background: var(--cp-surface-5);
+  color: var(--cp-text-1);
+}
+
+.skeleton-controls > [data-window-control='close']:hover {
+  background: var(--cp-window-close-hover);
+  color: var(--cp-window-close-hover-text);
+}
+
+.skeleton-controls svg {
+  width: var(--cp-window-glyph);
+  height: var(--cp-window-glyph);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--cp-border-w);
+  shape-rendering: crispEdges;
+}
+
+.skeleton-side,
+.skeleton-main {
+  position: relative;
+  overflow: hidden;
+  border: var(--cp-border-w) solid var(--cp-border);
+  border-radius: var(--cp-panel-radius);
+  background: var(--cp-surface-1);
+}
+
+/* Progress at the panel's centre, over the placeholders. */
+.skeleton-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cp-space-6);
+}
+
+/* Positioned, or the absolute placeholders below paint over them. */
+.skeleton-main > * {
+  position: relative;
+}
+
+/* Placeholder rows, drawn as repeating backgrounds: any window size fills without more markup. */
+.skeleton-side::before,
+.skeleton-main::before {
+  content: '';
+  position: absolute;
+  inset: var(--cp-space-7);
+  background-repeat: repeat-y;
+  animation: skeleton-pulse var(--cp-duration-sweep) var(--cp-ease) infinite alternate;
+}
+
+/* Channels: one line per sidebar row. */
+.skeleton-side::before {
+  background-image: linear-gradient(var(--cp-surface-5) var(--skeleton-line-h), transparent 0);
+  background-size: var(--skeleton-channel-w) var(--cp-row-h);
+}
+
+/* Messages: an avatar, a name and a line of text. */
+.skeleton-main::before {
+  --skeleton-row-h: calc(2 * var(--cp-avatar-md));
+  --skeleton-text-x: calc(var(--cp-avatar-md) + var(--cp-space-6));
+
+  background-image:
+    radial-gradient(circle calc(var(--cp-avatar-md) / 2) at center calc(var(--cp-avatar-md) / 2), var(--cp-surface-5) 98%, transparent),
+    linear-gradient(var(--cp-surface-5) var(--skeleton-line-h), transparent 0),
+    linear-gradient(var(--cp-surface-5) var(--skeleton-line-h), transparent 0);
+  background-position:
+    0 0,
+    var(--skeleton-text-x) 0,
+    var(--skeleton-text-x) calc(2 * var(--skeleton-line-h));
+  background-size:
+    var(--cp-avatar-md) var(--skeleton-row-h),
+    var(--skeleton-author-w) var(--skeleton-row-h),
+    var(--skeleton-text-w) var(--skeleton-row-h);
+  mask-image: linear-gradient(black, transparent var(--skeleton-fade));
+}
+
+@keyframes skeleton-pulse {
+  to {
+    opacity: var(--skeleton-pulse-min-opacity);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-side::before,
+  .skeleton-main::before {
+    animation: none;
+  }
+}

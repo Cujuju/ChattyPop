@@ -30,6 +30,8 @@ import type { SavedBookmarkPage, SavedIndex, SavedPageRequest, SavedRemove, Save
 /** Surface exposed to the renderer as `window.chattypop`. */
 export interface RendererApi {
   window?: WindowControls;
+  /** The app is on screen: main lifts the main window's startup skeleton. Only the app's own windows have it. */
+  appRendered?(): void;
   /** Reports a bounded page error to diagnostics. */
   reportPageError(report: PageError): void;
   core: { [M in RendererCoreMethod]: (...params: Parameters<CoreMethods[M]>) => Promise<CoreResult<M>> };

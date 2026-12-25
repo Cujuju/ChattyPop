@@ -191,20 +191,20 @@ void app.whenReady().then(() => {
   });
 
   const desktop = new Desktop(serverMode);
-  const { win, discord } = createMainWindow(desktop);
+  const { win, discord, reveal } = createMainWindow(desktop);
   // A server is a menu-bar app on macOS: its dock icon shows only while its window does.
   if (serverMode && IS_MAC) {
     app.dock?.hide();
     win.on('show', () => void app.dock?.show());
     win.on('hide', () => app.dock?.hide());
   }
-  const splash = startSplash(win, desktop.startHidden);
+  const splash = startSplash(win, { reveal, startHidden: desktop.startHidden, webPreferences: rendererWindowOptions().webPreferences });
   core.on('init-step', (step) => splash.finish(SPLASH_STEP_OF_CORE[step]));
   // Core answers only once its init is done, so its first answer marks the archive open.
   void core.call('selfId').then(() => splash.finish('archive'), () => undefined);
   win.webContents.once('did-finish-load', () => {
     splash.finish('interface');
-    // After the window is up, so startup doesn't share the thumbnailer.
+    // After the interface is up, so startup doesn't share the thumbnailer.
     void backfillAttachmentThumbs(media.attachments, media.previews, () => archiveMoving);
   });
   app.on('second-instance', () => raiseWindow(win));
@@ -232,7 +232,7 @@ void app.whenReady().then(() => {
   watchGuildOrder(discord.tap, (guildIds) => core.tell('putGuildOrder', guildIds), diag);
   // The account's Chat settings, from READY and their updates: every window and phone reads them from the archive.
   const chatSettings = new AccountChatSettings(discord.tap, discordApi.prompt, (settings) => core.call('setSetting', SETTINGS_KEYS.discordChat, settings), diag);
-  const panelWindows = new PanelWindows(win, loadRenderer, rendererWindowOptions());
+  const panelWindows = new PanelWindows(win, loadRenderer, rendererWindowOptions(), splash.complete);
   registerPageErrors((sender) => {
     if (sender === win.webContents) return 'main';
     const id = panelWindows.panelId(sender);

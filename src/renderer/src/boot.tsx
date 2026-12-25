@@ -4,6 +4,7 @@
 import { render } from 'solid-js/web';
 import { firstPaintReady } from '@plugin-sdk/renderer/firstPaint';
 import { App } from './App';
+import { appRendered } from './api';
 import { PanelWindow } from './frame/PanelWindow';
 import { applyTheme } from './state/preferences';
 import { onAppEvent } from './state/events';
@@ -32,7 +33,9 @@ export function startApp(): void {
   if (!PANEL_WINDOW_ID) void promptRestoreAtStart().catch((err: unknown) => console.error('[plugin restore]', err));
 
   // Waits for stored settings and the plugin list: rendering on fallbacks would flash the default layout and theme.
-  void firstPaintReady().then(() =>
-    render(() => <Contained name="ChattyPop" shows="page"><Root /></Contained>, document.getElementById('root')!),
-  );
+  void firstPaintReady().then(() => {
+    render(() => <Contained name="ChattyPop" shows="page"><Root /></Contained>, document.getElementById('root')!);
+    // The second frame starts once the first has painted: the main window's skeleton lifts off a drawn app.
+    requestAnimationFrame(() => requestAnimationFrame(appRendered));
+  });
 }

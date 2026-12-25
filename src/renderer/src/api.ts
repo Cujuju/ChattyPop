@@ -5,7 +5,7 @@ import type { RendererApi } from '@shared/contract';
 import { isPostingCall, keepPostingLocked } from '@shared/posting';
 
 /** Groups of methods; every other member of RendererApi is a method itself. */
-type Group = Exclude<{ [K in keyof RendererApi]-?: RendererApi[K] extends (...args: never[]) => unknown ? never : K }[keyof RendererApi], 'window'>;
+type Group = Exclude<{ [K in keyof RendererApi]-?: RendererApi[K] extends (...args: never[]) => unknown ? never : K }[keyof RendererApi], 'window' | 'appRendered'>;
 type Method = (...args: unknown[]) => unknown;
 
 /** A transport's API (a page served outside the app), once installed. */
@@ -20,6 +20,9 @@ const live = (): RendererApi | undefined => (draining ? undefined : (installed ?
 
 /** Read after first paint, once any remote transport is installed. */
 export const windowControls = (): WindowControls | undefined => live()?.window;
+
+/** Tells main the app is on screen; nothing to tell in a page main doesn't own. */
+export const appRendered = (): void => live()?.appRendered?.();
 
 /** Where this window runs: the app's own (its preload), a remote desktop a ChattyPop server serves, or the phone. */
 export type WindowSurface = 'desktop' | 'remote' | 'phone';

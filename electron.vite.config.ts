@@ -102,7 +102,7 @@ export default defineConfig(({ command }) => {
           // The app's page, and each included plugin's own page (<id>.html, e.g. the phone companion's).
           input: {
             index: resolve(rendererRoot, 'index.html'),
-            splash: resolve(rendererRoot, 'splash.html'),
+            skeleton: resolve(rendererRoot, 'skeleton.html'),
             connect: resolve(rendererRoot, 'connect.html'),
             ...pages,
           },

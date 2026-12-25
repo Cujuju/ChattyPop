@@ -47,7 +47,7 @@ describe('plugin pages', () => {
     expect(existsSync(join(resolve(import.meta.dirname, '../src/renderer'), INSTALLED_PAGE_BOOTSTRAP))).toBe(true);
   });
 
-  it.each(['installed-page', 'index', 'splash'])('refuses a plugin page that would replace the host page %s.html', (id) => {
+  it.each(['installed-page', 'index', 'skeleton'])('refuses a plugin page that would replace the host page %s.html', (id) => {
     const { plugins, rendererRoot } = project();
     mkdirSync(join(plugins, `${id}/page`), { recursive: true });
     writeFileSync(join(plugins, `${id}/page/index.html`), HTML);
