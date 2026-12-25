@@ -8,8 +8,11 @@ const MIN_ID_DIGITS = 15;
 const TOKEN_NUMBER = /-?\d+(?=(?::\w)?>$)/;
 /** What tells one kind of token from another and from plain text. */
 const TOKEN_SIGNS = /[@#&!:/]/g;
-/** Takes the place of a character in a decoy: like the signs, neither a letter, a digit nor a space. */
-const BLANK = '·';
+/** Take a character's place in a decoy: ASCII as tokens are, and neither letter, digit nor space. Two, so a pattern with one of them meets a decoy without it. */
+const BLANK = '~';
+const OTHER_BLANK = '^';
+/** A long word that is also a hex code, as hashes are. */
+const WORD = 'bd';
 
 interface Token {
   /** Where it starts in the message as sent. */
@@ -20,39 +23,49 @@ interface Token {
   name?: string | null;
 }
 
-/** Turns one token into the text that stands for it. */
-type Form = (token: Token) => string;
+/** Turns a token as sent into text of the same length that stands for it. */
+type Form = (sent: string) => string;
 
-/** A text with its tokens written out, and where the numbers of those written as sent are. */
+/** A text with its tokens written out, and where the numbers of those not shown as people read them are. */
 interface Written {
   text: string;
   numbers: { start: number; end: number }[];
 }
 
-const decoy = (open: string, number: (sent: string) => string, close: string): Form => ({ sent }) =>
+const asSent: Form = (sent) => sent;
+const decoy = (open: string, number: (sent: string) => string, close: string): Form => (sent) =>
   open + sent.replace(TOKEN_NUMBER, number).slice(1, -1) + close;
 /** An id with the digit at `i` blanked, which leaves runs shorter than an id. */
 const cutId = (id: string, i: number): string => (id.length < MIN_ID_DIGITS ? id : id.slice(0, i) + BLANK + id.slice(i + 1));
 /** The two cuts are far apart, so any short run of digits is whole after one of them. */
 const cutEarly = (id: string): string => cutId(id, id.length - MIN_ID_DIGITS);
 const cutLate = (id: string): string => cutId(id, MIN_ID_DIGITS - 1);
-const withoutSigns = (form: Form): Form => (token) => form(token).replace(TOKEN_SIGNS, BLANK);
+const asWord = (id: string): string => WORD.repeat(id.length).slice(0, id.length);
+const withoutSigns = (form: Form, blank: string): Form => (sent) => form(sent).replace(TOKEN_SIGNS, blank);
 
 /**
  * What a pattern that isn't about tokens can also meet inside one: a lone bracket, a sign and a number (`@45`, `#12`), digits
  * or a long word. Each is as long as the token, and none has an opening bracket with a sign, or a whole id.
  */
 const DECOYS: readonly Form[] = [
-  withoutSigns(decoy('<', cutEarly, BLANK)),
-  decoy(BLANK, cutEarly, BLANK),
-  decoy(BLANK, cutLate, '>'),
-  withoutSigns(decoy(BLANK, (id) => 'x'.repeat(id.length), BLANK)),
+  withoutSigns(decoy('<', cutEarly, BLANK), BLANK),
+  decoy(BLANK, cutLate, BLANK),
+  decoy(BLANK, cutEarly, '>'),
+  withoutSigns(decoy(OTHER_BLANK, asWord, OTHER_BLANK), OTHER_BLANK),
 ];
 
-/** Where `re` first matches, or -1; anywhere inside a token's number is one place. */
-function placeOf(re: RegExp, text: string, numbers: Written['numbers']): number {
-  const at = re.exec(text)?.index ?? -1;
-  return numbers.find(({ start, end }) => at >= start && at < end)?.start ?? at;
+/** The token with a number that has nothing `re` names: a digit an id happens to have must not hide that `re` is about the token. */
+function renumbered(re: RegExp): Form {
+  const digit = [...'0123456789'].find((d) => !re.source.includes(d)) ?? '0';
+  return (sent) => sent.replace(TOKEN_NUMBER, (number) => number.replace(/\d/g, digit));
+}
+
+/** Where `re` first matches and which of its groups take part; anywhere inside a token's number is one place. */
+function outcomeOf(re: RegExp, { text, numbers }: Written): string {
+  const match = re.exec(text);
+  if (!match) return '';
+  const place = numbers.find(({ start, end }) => match.index >= start && match.index < end)?.start ?? match.index;
+  return [place, ...match.slice(1).map((group) => group !== undefined)].join();
 }
 
 /** One message's text, for any pattern to read. */
@@ -65,25 +78,24 @@ export class PatternText {
   }
 
   /**
-   * What `re` reads: a token as sent when `re` spells out its id, or when swapping such tokens for decoys changes whether or
-   * where `re` matches; every other token as people read it.
+   * What `re` reads: a token as sent when `re` spells out its id, or when swapping such tokens for decoys changes what `re`
+   * finds; every other token as people read it.
    */
   readBy(re: RegExp): string {
     if (!this.tokens.length) return this.text;
     const spelled = (t: Token) => t.number.length >= MIN_ID_DIGITS && re.source.includes(t.number);
     const nameless = (t: Token) => this.nameOf(t) === null;
-    return this.aboutTokens(re, spelled, () => true)
+    const mixed = () => this.tokens.some(nameless) && !this.tokens.every(nameless);
+    for (const number of [asSent, renumbered(re)]) {
       // A pattern that wants a name can want a token without one too, as sent.
-      ?? (this.tokens.some(nameless) && !this.tokens.every(nameless) ? this.aboutTokens(re, spelled, nameless) : null)
-      ?? this.write((t) => (spelled(t) ? t.sent : this.shown(t))).text;
-  }
-
-  /** The text with the `asked` tokens as sent, or null when `re` does the same with a decoy in their place. */
-  private aboutTokens(re: RegExp, spelled: (t: Token) => boolean, asked: (t: Token) => boolean): string | null {
-    const write = (form: Form) => this.write((t) => (spelled(t) ? t.sent : asked(t) ? form(t) : this.shown(t)));
-    const { text, numbers } = write((t) => t.sent);
-    const place = placeOf(re, text, numbers);
-    return DECOYS.some((form) => placeOf(re, write(form).text, numbers) === place) ? null : text;
+      for (const asked of [() => true, nameless]) {
+        if (asked === nameless && !mixed()) continue;
+        const write = (form: Form) => this.write((t) => (spelled(t) ? t.sent : asked(t) ? form(number(t.sent)) : null));
+        const outcome = outcomeOf(re, write(asSent));
+        if (DECOYS.every((form) => outcomeOf(re, write(form)) !== outcome)) return this.write((t) => (spelled(t) || asked(t) ? t.sent : null)).text;
+      }
+    }
+    return this.write((t) => (spelled(t) ? t.sent : null)).text;
   }
 
   private nameOf(token: Token): string | null {
@@ -99,18 +111,19 @@ export class PatternText {
     return this.nameOf(token) ?? token.sent.replace(TOKEN_NUMBER, '').slice(1, -1);
   }
 
-  private write(form: Form): Written {
+  /** The message with each token in the form given, or as people read it for null. */
+  private write(formOf: (token: Token) => string | null): Written {
     const numbers: Written['numbers'] = [];
     let text = '';
     let from = 0;
     for (const token of this.tokens) {
       text += this.text.slice(from, token.at);
-      const written = form(token);
-      if (written === token.sent && token.number) {
-        const start = text.length + written.search(TOKEN_NUMBER);
+      const form = formOf(token);
+      if (form !== null && token.number) {
+        const start = text.length + token.sent.search(TOKEN_NUMBER);
         numbers.push({ start, end: start + token.number.length });
       }
-      text += written;
+      text += form ?? this.shown(token);
       from = token.at + token.sent.length;
     }
     return { text: text + this.text.slice(from), numbers };

@@ -157,6 +157,7 @@ export class MessageFacts {
     view.contents = this.contents.bind(this);
     view.links = this.links.bind(this);
     view.readableText = this.readableText.bind(this);
+    view.checkText = this.checkText.bind(this);
     view.memo = (key, read) => this.memo(`${pluginId}\0${key}`, read);
     return view;
   }
