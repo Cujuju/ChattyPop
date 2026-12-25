@@ -22,8 +22,9 @@ const [saving, setSaving] = createSignal<ReadonlySet<string>>(new Set());
 const unconfirmed = new Set<string>();
 export const jevQuerySaving = (id: string): boolean => saving().has(id);
 
-/** Saves an edit (null = back to the default); throws with the reason when the app can't use it, or can't read the edits again. */
+/** Saves an edit (null = back to the default) and drops the draft it began with; throws the reason when the app can't use it or can't read the edits again. */
 export async function saveJevQuery(id: string, q: CustomJevQuestion | null): Promise<void> {
+  const sent = drafts()[id];
   setSaving(new Set([...saving(), id]));
   unconfirmed.add(id);
   try {
@@ -37,6 +38,7 @@ export async function saveJevQuery(id: string, q: CustomJevQuestion | null): Pro
   const { [id]: _replaced, ...others } = overrides();
   setOverrides(q ? { ...others, [id]: q } : others); // stored: true even if the read below is lost
   unconfirmed.delete(id);
+  if (drafts()[id] === sent) dropDrafts([id]); // each edit sets a new object, so later wording stays
   dropSavedDrafts();
   await jevQueryOverrides.refetch();
   if (jevQueryOverrides.failure) throw new Error(`Saved, but couldn't read it back: ${jevQueryOverrides.failure}`);
@@ -49,8 +51,12 @@ const [drafts, setDrafts] = createSignal<Readonly<Record<string, CustomJevQuesti
 export const jevQueryDraft = (id: string): CustomJevQuestion | undefined => drafts()[id];
 /** Keeps `q` as the query's unsaved wording, unless that is what is saved; undefined drops it. */
 export function setJevQueryDraft(id: string, q: CustomJevQuestion | undefined): void {
+  if (!q) return dropDrafts([id]);
   setDrafts({ ...drafts(), [id]: q });
   dropSavedDrafts();
+}
+function dropDrafts(ids: string[]): void {
+  if (ids.some((id) => id in drafts())) setDrafts(Object.fromEntries(Object.entries(drafts()).filter(([id]) => !ids.includes(id))));
 }
 /** Whether the query's draft differs from what is saved. Reactive. */
 export const jevQueryUnsaved = (d: JevQueryDef): boolean => {
@@ -60,8 +66,7 @@ export const jevQueryUnsaved = (d: JevQueryDef): boolean => {
 
 /** A draft known to equal what is saved is no draft: kept, it would hide wording saved elsewhere later. */
 function dropSavedDrafts(): void {
-  const saved = Object.keys(drafts()).filter((id) => !unconfirmed.has(id) && !jevQueryUnsaved(jevQueryDef(id)!));
-  if (saved.length) setDrafts(Object.fromEntries(Object.entries(drafts()).filter(([id]) => !saved.includes(id))));
+  dropDrafts(Object.keys(drafts()).filter((id) => !unconfirmed.has(id) && !jevQueryUnsaved(jevQueryDef(id)!)));
 }
 /** Takes an answer read from core: it confirms every query with no save under way. */
 function setAnswer(answer: () => JevQueryOverrides): JevQueryOverrides {

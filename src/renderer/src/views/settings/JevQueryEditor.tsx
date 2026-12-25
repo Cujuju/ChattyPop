@@ -6,7 +6,7 @@ import type { CustomJevQuestion } from '@shared/jevQuestion';
 import { jevQueryDraft, jevQueryOverrides, jevQuerySaving, jevQueryUnsaved, sameJevQuestion, saveJevQuery, setJevQueryDraft } from '@/state/jevQueries';
 import { jevFeatureLocked, toggleJevFeature } from '@/state/jevStatus';
 import { aiSettings } from '@/state/preferences';
-import { createAction, submitDraft } from '@/ui/action';
+import { createAction } from '@/ui/action';
 import { Switch } from '@/ui/Switch';
 import { JevQuestionField, conditionWording } from '@/ui/JevQuestionField';
 import { jevFeatureLabel } from './jevFeatures';
@@ -34,10 +34,9 @@ type Status = { kind: 'error' | 'saved'; text: string } | null;
 /** Query editors show usage/switch, read context, question/answers, conditions and optional past-message runs. Save/reset remain fixed below. */
 export function JevQueryEditor(props: { def: JevQueryDef }) {
   const d = props.def;
-  const unsaved = () => jevQueryDraft(d.id);
   const setUnsaved = (q: CustomJevQuestion | undefined): void => setJevQueryDraft(d.id, q);
   const saved = () => effectiveJevQuery(d, jevQueryOverrides());
-  const draft = () => unsaved() ?? saved();
+  const draft = () => jevQueryDraft(d.id) ?? saved();
   const action = createAction();
   const busy = () => jevQuerySaving(d.id);
   const [savedText, setSavedText] = createSignal<string | null>(null);
@@ -56,14 +55,12 @@ export function JevQueryEditor(props: { def: JevQueryDef }) {
 
   const save = async (q: CustomJevQuestion | null): Promise<void> => {
     setSavedText(null);
-    const sent = submitDraft(unsaved, setUnsaved);
     const done = await action.run(async () => {
       await saveJevQuery(d.id, q);
       return true;
     });
-    if (!done) return;
     // Edited meanwhile: those edits stay, and the status says they're unsaved.
-    if (!sent.settle(undefined) && dirty()) return;
+    if (!done || dirty()) return;
     setSavedText(q ? 'Saved. It applies to new messages and runs from now on.' : 'Back to the default.');
   };
 

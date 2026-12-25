@@ -288,6 +288,29 @@ it('keeps that wording when another query is saved before the edits are read aga
   }
 });
 
+it('drops the wording a reset discards when the default can’t be read back, but not wording typed since', async () => {
+  select(FIRST);
+  view = mount();
+  readFails = true;
+  type(DRAFT);
+  press('Reset to default');
+  await expect.poll(status).toContain('Core is restarting');
+  expect(draftOf(FIRST)).toBeUndefined();
+  expect(wording()).toBe(JEV_QUERIES[0]!.defaults.question);
+  type(DRAFT);
+  let stored!: () => void;
+  storing = new Promise((resolve) => { stored = resolve; });
+  press('Reset to default');
+  type(STORED);
+  stored();
+  await expect.poll(status).toContain('Core is restarting');
+  readFails = false;
+  await refetch();
+  expect(wording()).toBe(STORED);
+  expect(row(FIRST)).toContain('unsaved changes');
+  press('Undo changes');
+});
+
 // Guard: moving the draft to the store must not change what Save and Reset do.
 it('leaves no draft behind once it is saved or reset', async () => {
   select(FIRST);
