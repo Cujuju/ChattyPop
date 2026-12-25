@@ -67,6 +67,8 @@ describe('the text a pattern reads', () => {
   it.each([
     ['a long id or a number it happens to have', '/\\d{17,20}|42/', `hi ${BOB}`, 'hi'],
     ['an id as they start or a number it happens to have', '/[1-9]\\d{16,19}|42/', `hi ${BOB}`, 'hi'],
+    ['code or any mention', '/`[^`]+`|<@!?\\d+>/', `hi ${ALICE}`, 'hi'],
+    ['about so many or any mention', '/~\\d+|<@!?\\d+>/', `hi ${ALICE}`, 'hi'],
     ['a number or any mention', '/42|<@!?\\d+>/', `hi ${BOB}`, 'hi'],
     ['a number or one mention', words({ anyOf: ['42', STRANGER] }), `hi ${STRANGER}`, `hi ${BOB}`],
     ['a name and a role', words({ allOf: ['alice', ROLE] }), `${ALICE} ${ROLE}`, `${ALICE} ${OTHER_ROLE}`],
@@ -84,6 +86,7 @@ describe('the text a pattern reads', () => {
     ['every mention', '/^(?!.*<@).*selling/', ALICE, 'Bob'],
     ['every role, and a number the role happens to have', '/^(?!.*<@&\\d+>)(?!.*42).*selling/', ROLE, BOB],
     ['every role as their ids start, and a number', '/^(?!.*<@&[1-9]\\d+>)(?!.*42).*selling/', ROLE, BOB],
+    ['every role, and code', '/^(?!.*`)(?!.*<@&).*selling/', ROLE, BOB],
     ['every emoji, and a number the emoji happens to have', '/^(?!.*<a?:)(?!.*42).*selling/', COIN, STRANGER],
     ['every role beside a name', '/^(?=.*alice)(?!.*<@&)(?!.*42).*selling/i', `${ALICE} ${ROLE}`, ALICE],
     ['letters beyond ASCII', '/^(?!.*[^\\x00-\\x7f]).*selling/', JOSE, ALICE],

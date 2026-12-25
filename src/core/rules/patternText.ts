@@ -8,9 +8,8 @@ const MIN_ID_DIGITS = 15;
 const TOKEN_NUMBER = /-?\d+(?=(?::\w)?>$)/;
 /** What tells one kind of token from another and from plain text. */
 const TOKEN_SIGNS = /[@#&!:/]/g;
-/** Take a character's place in a decoy: ASCII as tokens are, no letter, digit or space, and rare in patterns. Two, so a pattern with one meets a decoy without it. */
-const BLANK = '`';
-const OTHER_BLANK = '^';
+/** What takes a character's place in a decoy: ASCII as tokens are, and no letter, digit, space or token's sign. A pattern gets one it doesn't name. */
+const BLANKS = ['`', '~', ';'] as const;
 /** A long word that is also a hex code, as hashes are. */
 const WORD = 'bd';
 
@@ -33,26 +32,24 @@ interface Written {
 }
 
 const asSent: Form = (sent) => sent;
-const decoy = (open: string, number: (sent: string) => string, close: string): Form => (sent) =>
-  open + sent.replace(TOKEN_NUMBER, number).slice(1, -1) + close;
-/** An id with the digit at `i` blanked, which leaves runs shorter than an id. */
-const cutId = (id: string, i: number): string => (id.length < MIN_ID_DIGITS ? id : id.slice(0, i) + BLANK + id.slice(i + 1));
-/** The two cuts are far apart, so any short run of digits is whole after one of them. */
-const cutEarly = (id: string): string => cutId(id, id.length - MIN_ID_DIGITS);
-const cutLate = (id: string): string => cutId(id, MIN_ID_DIGITS - 1);
-const asWord = (id: string): string => WORD.repeat(id.length).slice(0, id.length);
-const withoutSigns = (form: Form, blank: string): Form => (sent) => form(sent).replace(TOKEN_SIGNS, blank);
-
 /**
  * What a pattern that isn't about tokens can also meet inside one: a lone bracket, a sign and a number (`@45`, `#12`), digits
  * or a long word. Each is as long as the token, and none has an opening bracket with a sign, or a whole id.
  */
-const DECOYS: readonly Form[] = [
-  withoutSigns(decoy('<', cutEarly, BLANK), BLANK),
-  decoy(BLANK, cutLate, BLANK),
-  decoy(BLANK, cutEarly, '>'),
-  withoutSigns(decoy(OTHER_BLANK, asWord, OTHER_BLANK), OTHER_BLANK),
-];
+function decoysWith(blank: string): readonly Form[] {
+  const decoy = (open: string, number: (sent: string) => string, close: string): Form => (sent) =>
+    open + sent.replace(TOKEN_NUMBER, number).slice(1, -1) + close;
+  const withoutSigns = (form: Form): Form => (sent) => form(sent).replace(TOKEN_SIGNS, blank);
+  /** An id with the digit at `i` blanked, which leaves runs shorter than an id. */
+  const cutId = (id: string, i: number): string => (id.length < MIN_ID_DIGITS ? id : id.slice(0, i) + blank + id.slice(i + 1));
+  // The two cuts are far apart, so any short run of digits is whole after one of them.
+  const cutEarly = (id: string): string => cutId(id, id.length - MIN_ID_DIGITS);
+  const cutLate = (id: string): string => cutId(id, MIN_ID_DIGITS - 1);
+  const asWord = (id: string): string => WORD.repeat(id.length).slice(0, id.length);
+  return [withoutSigns(decoy('<', cutEarly, blank)), decoy(blank, cutLate, blank), decoy(blank, cutEarly, '>'), withoutSigns(decoy(blank, asWord, blank))];
+}
+const DECOYS = BLANKS.map((blank) => ({ blank, forms: decoysWith(blank) }));
+const decoysFor = (re: RegExp): readonly Form[] => (DECOYS.find(({ blank }) => !re.source.includes(blank)) ?? DECOYS[0]!).forms;
 
 /** The token with other digits, none that `re` names: a number an id happens to have must not hide that `re` is about the token. */
 function renumbered(re: RegExp): Form {
@@ -88,13 +85,14 @@ export class PatternText {
     const spelled = (t: Token) => t.number.length >= MIN_ID_DIGITS && re.source.includes(t.number);
     const nameless = (t: Token) => this.nameOf(t) === null;
     const mixed = () => this.tokens.some(nameless) && !this.tokens.every(nameless);
+    const decoys = decoysFor(re);
     for (const number of [asSent, renumbered(re)]) {
       // A pattern that wants a name can want a token without one too, as sent.
       for (const asked of [() => true, nameless]) {
         if (asked === nameless && !mixed()) continue;
         const write = (form: Form) => this.write((t) => (spelled(t) ? t.sent : asked(t) ? form(number(t.sent)) : null));
         const outcome = outcomeOf(re, write(asSent));
-        if (DECOYS.every((form) => outcomeOf(re, write(form)) !== outcome)) return this.write((t) => (spelled(t) || asked(t) ? t.sent : null)).text;
+        if (decoys.every((form) => outcomeOf(re, write(form)) !== outcome)) return this.write((t) => (spelled(t) || asked(t) ? t.sent : null)).text;
       }
     }
     return this.write((t) => (spelled(t) ? t.sent : null)).text;
