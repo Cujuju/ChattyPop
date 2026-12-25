@@ -132,6 +132,11 @@ body {
   gap: var(--cp-space-6);
 }
 
+/* Positioned, or the absolute placeholders below paint over them. */
+.skeleton-main > * {
+  position: relative;
+}
+
 /* Placeholder rows, drawn as repeating backgrounds: any window size fills without more markup. */
 .skeleton-side::before,
 .skeleton-main::before {

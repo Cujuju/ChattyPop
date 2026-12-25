@@ -42,10 +42,14 @@ export class PanelWindows {
     });
     app.on('before-quit', () => (this.ending = true));
     const wereOpen = this.readOpen();
-    const shown = owner.isVisible() ? Promise.resolve() : new Promise<void>((resolve) => owner.once('show', () => resolve()));
-    void Promise.all([shown, started]).then(() => {
-      if (this.ending || owner.isDestroyed()) return;
+    const reopen = (): void => {
       for (const id of wereOpen) this.show(id);
+    };
+    void started.then(() => {
+      if (this.ending || owner.isDestroyed()) return;
+      // Still or again in the tray: they wait for the main window.
+      if (owner.isVisible()) reopen();
+      else owner.once('show', reopen);
     });
   }
 
