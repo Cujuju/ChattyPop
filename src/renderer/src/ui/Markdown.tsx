@@ -1,8 +1,9 @@
-import { For, Match, Switch, createContext, createSignal, useContext, type Accessor, type JSX } from 'solid-js';
+import { For, Match, Switch, createContext, createMemo, createSignal, useContext, type Accessor, type JSX } from 'solid-js';
 import { SEARCH_MATCH_END, SEARCH_MATCH_START } from '@shared/contract';
 import { EmojiImage } from '@/ui/AnimatedImage';
 import { timeFormat } from '@shared/hourCycle';
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MIN, MS_PER_S } from '@shared/units';
+import { now } from '@/state/clock';
 import { channelById } from '@/state/directory';
 import { openPerson } from '@/state/person';
 import { personName } from '@/state/personNames';
@@ -34,7 +35,7 @@ function formatTime(unix: number, style: string): string {
       return timeFormat({ dateStyle: 'full', timeStyle: 'short' }).format(d);
     case 'R': {
       const rtf = new Intl.RelativeTimeFormat([], { numeric: 'auto' });
-      const mins = Math.round((d.getTime() - Date.now()) / MS_PER_MIN);
+      const mins = Math.round((d.getTime() - now()) / MS_PER_MIN);
       return Math.abs(mins) < MIN_PER_HOUR
         ? rtf.format(mins, 'minute')
         : Math.abs(mins) < MIN_PER_DAY
@@ -190,7 +191,9 @@ function Blocks(props: { blocks: MdBlock[]; mentions: Record<string, string>; ju
  * Rendered with spans so it can sit inside a <p>. `inert` for text inside a clickable row; `marks` for a search snippet.
  */
 export function Markdown(props: { text: string; mentions?: Record<string, string>; jumbo?: boolean; inert?: boolean; marks?: boolean }) {
-  const blocks = () => parseMarkdown(props.text);
+  // By value: each parse makes new nodes, so only changed text may parse again.
+  const text = createMemo(() => props.text);
+  const blocks = () => parseMarkdown(text());
   return (
     <MatchMarks.Provider value={props.marks ?? false}>
       <Blocks blocks={blocks()} mentions={props.mentions ?? {}} jumbo={props.jumbo ?? false} inert={props.inert} />
@@ -203,5 +206,6 @@ export function Markdown(props: { text: string; mentions?: Record<string, string
  * inside a clickable row.
  */
 export function InlineMarkdown(props: { text: string; mentions?: Record<string, string>; inert?: boolean }) {
-  return <Inline nodes={parseInline(props.text.replace(/\s*\n\s*/g, ' '))} mentions={props.mentions ?? {}} jumbo={false} inert={props.inert} />;
+  const line = createMemo(() => props.text.replace(/\s*\n\s*/g, ' '));
+  return <Inline nodes={parseInline(line())} mentions={props.mentions ?? {}} jumbo={false} inert={props.inert} />;
 }

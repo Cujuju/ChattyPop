@@ -1,5 +1,5 @@
 // Archive message rows, content, labels and attachment rendering.
-import { Show, children, createSignal, type JSX } from 'solid-js';
+import { Show, children, createMemo, createSignal, mergeProps, type JSX } from 'solid-js';
 import type { ArchiveMessage } from '@shared/contract';
 import { avatarUrl, decorationUrl } from '@shared/media';
 import type { ArchiveDensity } from '@/state/archive';
@@ -44,9 +44,12 @@ export interface MessageRowProps {
 
 /** One archived message, in the cozy (avatar, grouped) or compact (F2 time | author | body log) layout. */
 export function MessageRow(props: MessageRowProps) {
+  // By identity: a list rebuilds its row objects on every change, and only a changed message redraws.
+  const message = createMemo(() => props.message);
+  const row = mergeProps(props, { get message() { return message(); } });
   return (
-    <Show when={props.density === 'cozy'} fallback={<CompactRow {...props} />}>
-      <CozyRow {...props} />
+    <Show when={props.density === 'cozy'} fallback={<CompactRow {...row} />}>
+      <CozyRow {...row} />
     </Show>
   );
 }
