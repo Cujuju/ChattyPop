@@ -57,7 +57,7 @@ export interface PagedList<T> {
   /** Inserts read past the newest cursor; other changes reload the first page. */
   applyChange(change: ArchiveChangeSet, signal?: AbortSignal): Promise<void>;
   /** Replaces rows from fetch results; superseded reloads return false without changes. One cut short by hiding returns false, then repeats once shown. */
-  reload(fetch: (signal?: AbortSignal) => Promise<Loaded<T>>, signal?: AbortSignal): Promise<boolean>;
+  reload(fetch: (signal?: AbortSignal) => Promise<Loaded<T>>, signal?: AbortSignal, repeat?: () => Promise<void>): Promise<boolean>;
   /** Prepends the previous (older) page; resolves with how many rows were added (the view keeps its scroll anchor). */
   loadOlder(): Promise<number>;
   /** Appends newer pages and returns length; short pages reach newest. Returns null for missing fetchers, active loads or superseded reads. */
@@ -116,7 +116,7 @@ export function createPagedList<T extends { id: string | number }>(
           controller = new AbortController();
           const before = generation;
           queueMicrotask(() => {
-            if (stale && before === generation && shown() && lastReload) void reload(lastReload).catch(reportFailure);
+            if (stale && before === generation && shown() && lastReload) void lastReload().catch(reportFailure);
           });
         }
       });
@@ -124,9 +124,10 @@ export function createPagedList<T extends { id: string | number }>(
     onCleanup(() => { controller.abort(); generation++; });
   });
 
-  let lastReload: ((signal?: AbortSignal) => Promise<Loaded<T>>) | undefined;
-  const reload: PagedList<T>['reload'] = async (fetch, signal) => {
-    lastReload = fetch;
+  // Repeat the owner's whole operation when it tracks work around the fetch (the Archive window).
+  let lastReload: ((signal?: AbortSignal) => Promise<unknown>) | undefined;
+  const reload: PagedList<T>['reload'] = async (fetch, signal, repeat) => {
+    lastReload = repeat ?? ((nextSignal) => reload(fetch, nextSignal));
     if (!shown()) { stale = true; return false; }
     stale = false;
     controller.abort();
@@ -245,7 +246,7 @@ export function createPagedList<T extends { id: string | number }>(
     if (!insertOnly || changeOptions.chronological?.() === false || !newer || !state.items.length) {
       try {
         if (changeOptions.reload) await changeOptions.reload(signal);
-        else if (lastReload) await reload(lastReload, signal);
+        else if (lastReload) await lastReload(signal);
       } catch (error) {
         if (!signal?.aborted) throw error;
       }
