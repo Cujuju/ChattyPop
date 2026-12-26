@@ -1,5 +1,5 @@
 // A read of one app-wide answer (a list, a status) many views share. A bare resource throws from every reader once a read fails.
-import { createEffect, createMemo, createResource, createSignal, on, type Accessor, type Resource, type Setter } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, on, untrack, type Accessor, type Resource, type Setter } from 'solid-js';
 import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/desktopConnection';
 import { containedRoot, onCleanup, reportFailure } from './containment';
 import { failure } from './settled';
@@ -29,7 +29,7 @@ export interface KeptRead<T> {
   readonly loaded: boolean;
   /** Why the last read failed; null while it didn't. Reactive. */
   readonly failure: string | null;
-  /** Reads again; settles when that read does, failed or not. */
+  /** Changes during a read share one following read. Settles after that read succeeds or fails. */
   refetch(): Promise<void>;
 }
 
@@ -43,7 +43,7 @@ export function keptRead<T>(fetch: () => Promise<T>, initial?: T, storage: Answe
   return containedRoot(() => {
     // Read here, not through the resource, whose accessor throws after a failed read.
     const [value, setValue] = storage(initial as T);
-    const [read, { refetch }] = createResource<T>(async () => {
+    const load = async (): Promise<T> => {
       try {
         return await fetch();
       } catch (error) {
@@ -51,13 +51,30 @@ export function keptRead<T>(fetch: () => Promise<T>, initial?: T, storage: Answe
         if (!(error instanceof DesktopUnreachableError)) reportFailure(error);
         throw error;
       }
+    };
+    let flight: Promise<void>;
+    let queued: Promise<void> | undefined;
+    const [read, { refetch }] = createResource<T>(() => {
+      const answer = load();
+      // Both outcomes release queued callers after Solid has published the result.
+      flight = answer.then(() => undefined, () => undefined);
+      return answer;
     }, { storage: () => [value, setValue] });
+    const run = async (): Promise<void> => {
+      queued = undefined;
+      await refetch(false);
+    };
+    const refresh = (): Promise<void> => {
+      if (queued) return queued;
+      if (!untrack(() => read.loading)) return run();
+      return (queued = flight.then(run));
+    };
     const loaded = createMemo<boolean>((before) => before || read.state === 'ready', false);
-    rereadOnReconnect(read, refetch);
+    rereadOnReconnect(read, refresh);
     return Object.defineProperties(() => value(), {
       loaded: { get: loaded },
       failure: { get: () => failure(read) },
-      refetch: { value: () => Promise.resolve(refetch()).then(() => undefined) },
+      refetch: { value: refresh },
     }) as KeptRead<T>;
   });
 }
