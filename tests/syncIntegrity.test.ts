@@ -134,6 +134,18 @@ describe('a connection that drops while channels sync', () => {
     expect(await pass(h, MS_PER_HOUR, () => h.requests.length)).toEqual([]);
   });
 
+  it('starts at the shortest wait after an earlier retry became unnecessary', async () => {
+    const h = harness('complete');
+    const line = drop(h);
+    await drained(h, CHANNEL);
+    line.restore();
+    await drained(h, CHANNEL);
+    await vi.advanceTimersByTimeAsync(STEP_MS);
+    const next = drop(h);
+    await drained(h, CHANNEL);
+    expect(await pass(h, STEP_MS, next.tried)).toEqual([STEP_MS / MS_PER_S]);
+  });
+
   it("doesn't try again what Discord refused", async () => {
     const h = harness('complete');
     h.discord.failure = 'Discord 403';
@@ -245,11 +257,13 @@ describe('a connection that drops while channels sync', () => {
     expect(count(h, THREAD)).toBe(1);
   });
 
-  it('gives up a startup re-check Discord refused, and lists the threads at the next sync', async () => {
+  it('gives up a startup re-check Discord refused, and lists the threads in the same sync', async () => {
     const h = harness('complete');
     h.messages.set(CHANNEL, missed(CHANNEL));
     await h.run();
     h.set({ reverifyChannelIds: [CHANNEL], reverifyDays: REVERIFY_DAYS });
+    const listed = () => h.requests.filter((q) => q.path === `channels/${CHANNEL}/threads/search`).length;
+    const initial = listed();
     let rechecks = 0;
     h.discord.inFlight = (path, query) => {
       if (!path.endsWith('/messages') || query['after']) return;
@@ -260,7 +274,7 @@ describe('a connection that drops while channels sync', () => {
     await h.sync.syncAll();
     await done;
     expect(rechecks).toBe(2); // CHANNEL's re-check, and OTHER's first page
-    const listed = () => h.requests.filter((q) => q.path === `channels/${CHANNEL}/threads/search`).length;
+    expect(listed()).toBeGreaterThan(initial);
     const before = listed();
     await drained(h, CHANNEL);
     expect(rechecks).toBe(2);
