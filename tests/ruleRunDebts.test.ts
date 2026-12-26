@@ -1,5 +1,6 @@
 // Timed actions settle their claimed windows across failures and interrupted sessions.
-import { describe, expect, it } from 'vitest';
+import { setTaskReport } from '../src/core/coreTask';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { RuleAction } from '@shared/rules';
 import {
   TIMED_ATTEMPTS_MAX, TIMED_MAX_LOOKBACK_MS, TIMED_RETRY_DELAYS_MS, timedRetryDelayMs, type TimedTrigger,
@@ -338,6 +339,23 @@ describe('a timed run still owes each unsettled action', () => {
       expect(await schedule.retry(TYPE, f!.runId, f!.actionId)).toBe(false);
       expect(windows(h)).toHaveLength(1);
     });
+  });
+
+  it('reports a failed outcome write and leaves the debt payable', async () => {
+    const h = setup();
+    const report = vi.fn();
+    setTaskReport(report);
+    onTestFinished(() => setTaskReport(() => undefined));
+    h.db.exec("CREATE TRIGGER fail_record BEFORE INSERT ON rule_action_runs BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    h.setNow(at(24));
+    const schedule = h.session();
+    await schedule.tick();
+    expect(report).toHaveBeenCalledWith('core-task-failed', { task: 'timed rule outcome', message: 'disk full' });
+    expect(debtCount(h)).toBe(1);
+    h.db.exec('DROP TRIGGER fail_record');
+    h.setNow(at(24, 5));
+    await schedule.tick();
+    expect(debtCount(h)).toBe(0);
   });
 
   it('stops paying when the rule is deleted during an action, without claiming another window', async () => {

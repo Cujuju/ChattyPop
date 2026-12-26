@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setTaskReport } from '../src/core/coreTask';
 import * as readers from '../src/core/reads/archiveReads';
 import { defineChannels, definePlugin, MS_PER_DAY } from '@plugin-sdk/shared';
 import { defineCorePlugin, type Rollup, type RollupRow } from '@plugin-sdk/core';
@@ -337,6 +338,21 @@ describe('host rollup contract', () => {
       expect(t.db.prepare('SELECT zone FROM rollup_meta').pluck().get()).toBe(zone);
       expect(t.db.prepare(`SELECT DISTINCT bucket FROM ${rollup().view}`).pluck().all()).toEqual([zone]);
     } finally { if (oldZone === undefined) delete process.env.TZ; else process.env.TZ = oldZone; }
+  });
+
+  it('reports a failed drain and still retries it', async () => {
+    const report = vi.fn();
+    setTaskReport(report);
+    const reads = vi.spyOn(readers, 'readArchive').mockRejectedValueOnce(new Error('database is locked'));
+    try {
+      const { rollup } = start();
+      await vi.waitFor(() => expect(report).toHaveBeenCalledWith('core-task-failed', { task: 'rollup rollupprobe.counts', message: 'database is locked' }));
+      await expect.poll(() => rollup().status().maintaining, { timeout: SETTLE_TIMEOUT_MS }).toBe(false);
+      expect(rollup().status().error).toBeNull();
+    } finally {
+      reads.mockRestore();
+      setTaskReport(() => undefined);
+    }
   });
 
   it('rebuilds for a new time zone at the next check when recording it failed', async () => {

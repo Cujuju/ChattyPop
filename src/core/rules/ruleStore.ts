@@ -3,6 +3,7 @@ import { asksJev } from '@shared/ruleKinds';
 import type { Rule, RuleInput, RuleLimit, RuleOutcome, RuleRun, RuleSpec } from '@shared/rules';
 import { newRuleInput, parseRuleSpec, upgradeRuleSpec, validateRuleInput } from '@shared/ruleSpec';
 import { ruleUnavailable, switchState } from '@shared/ruleAvailability';
+import { taskFailed, taskSucceeded } from '../coreTask';
 import { getSetting } from '../db';
 import { TIMED_ATTEMPTS_MAX, TIMED_CATCH_UP_PREFIX, TIMED_RUN_ACTION_MARK, TIMED_RUN_PREFIX } from '@shared/ruleTime';
 import { textOrNull } from '@shared/normalize';
@@ -232,6 +233,18 @@ export function releaseInterruptedTimedRuns(db: Db): number {
          AND NOT EXISTS (SELECT 1 FROM rule_run_debts d WHERE d.run_id = rule_runs.id)`,
     )
     .run({ prefix: TIMED_RUN_PREFIX }).changes;
+}
+
+/** A deleted run is the only foreign key failure here. Other failures must reach diagnostics even when processing continues. */
+export function saveRunOutcome(task: string, write: () => void): boolean {
+  try {
+    write();
+    taskSucceeded(task);
+    return true;
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code !== 'SQLITE_CONSTRAINT_FOREIGNKEY') taskFailed(task, error);
+    return false;
+  }
 }
 
 /** Stores or replaces the outcome of one action in a claimed run; `satOut`: its plugin was off, so the run owes it still. */

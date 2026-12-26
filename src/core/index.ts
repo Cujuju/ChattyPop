@@ -443,7 +443,7 @@ process.parentPort.on('message', async ({ data }: { data: CoreInit | CoreRequest
       // After archive is set: aiSettings() reads through ready().
       watcher.requestCatchUp(); // judgments an earlier session didn't finish
       rederiveIfStale(db, () => pluginHost.linksRebuilt());
-      void new MentionFillJob(linkDb, noteChanged).run();
+      coreTask('mention fill', () => new MentionFillJob(linkDb, noteChanged).run())();
       links.start();
       judge.kick();
       applyAttachmentCap();
