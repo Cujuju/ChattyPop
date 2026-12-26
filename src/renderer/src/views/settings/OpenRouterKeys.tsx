@@ -2,6 +2,7 @@ import { api } from '@/api';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import type { ModelOption } from '@shared/contract';
 import { JEV_OPENROUTER_MODEL, type OpenRouterKeyBalance, type OpenRouterKeyInfo, type OpenRouterKeyRouting } from '@shared/openrouter';
+import { keyedById } from '@/state/paged';
 import { confirmDialog } from '@/state/dialogs';
 import { providerStatus, refetchProviderStatus } from '@/state/preferences';
 import { inCompanion, onServerScreen } from '@/state/ui';
@@ -25,10 +26,10 @@ function balanceText(b: OpenRouterKeyBalance | { error: string } | undefined): s
 /** OpenRouter keys fund listed models or unlisted fallbacks. Key caps are external; capped keys stop without switching payment keys. */
 export function OpenRouterKeys(props: { models: ModelOption[] | null }) {
   // Re-read whenever provider status refreshes, which every key change triggers.
-  const [keysResource] = createResource(providerStatus, () => api.core.openRouterKeys());
-  // Undefined while loading or failed: reading a failed resource throws.
-  const keys = () => (keysResource.error ? undefined : keysResource());
-  const [balancesResource] = createResource(keys, () => api.core.openRouterBalances());
+  const [keys, setKeys] = keyedById<OpenRouterKeyInfo>([]);
+  const [keysResource] = createResource(providerStatus, () => api.core.openRouterKeys(), { storage: () => [keys, setKeys] });
+  // A refresh can keep every row and still change the balances.
+  const [balancesResource] = createResource(() => keysResource.state === 'ready', () => api.core.openRouterBalances());
   const balances = () => (balancesResource.error ? undefined : balancesResource());
   const action = createAction();
   const { busy, error } = action;
@@ -43,10 +44,10 @@ export function OpenRouterKeys(props: { models: ModelOption[] | null }) {
       await refetchProviderStatus();
     });
   const update = (k: OpenRouterKeyInfo, patch: Partial<OpenRouterKeyRouting>): void =>
-    void run(() => api.openRouter.updateKey(k.id, { label: k.label, models: k.models, anyModel: k.anyModel, ...patch }));
+    void run(() => api.openRouter.updateKey(k.id, { label: k.label, models: [...k.models], anyModel: k.anyModel, ...patch }));
   /** Models no key lists yet: each model is paid by one key. */
   const unassigned = (): ModelOption[] => {
-    const taken = new Set((keys() ?? []).flatMap((k) => k.models));
+    const taken = new Set(keys().flatMap((k) => k.models));
     return catalog().filter((m) => !taken.has(m.id));
   };
 
@@ -56,7 +57,7 @@ export function OpenRouterKeys(props: { models: ModelOption[] | null }) {
         Each key pays for the models it lists; one key can also cover any other model. Set each key's spending cap on openrouter.ai. When a key reaches it, requests
         on that key stop and no other key is used.
       </Note>
-      <For each={keys() ?? []}>
+      <For each={keys()}>
         {(k) => (
           <Card title={k.label} meta={`${k.hint} · ${balanceText(balances()?.[k.id])}`}>
             <Row
@@ -122,7 +123,7 @@ export function OpenRouterKeys(props: { models: ModelOption[] | null }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const existing = keys() ?? [];
+            const existing = keys();
             const routing = { label: label().trim() || `OpenRouter key ${existing.length + 1}`, models: [], anyModel: !existing.some((k) => k.anyModel) };
             void run(async () => {
               await api.openRouter.addKey(pasted(), routing);
