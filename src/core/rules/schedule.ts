@@ -12,7 +12,7 @@ import type { ActionResult, RuleActions } from './actions';
 import type { CompiledRule } from './compile';
 import type { RuleEngine } from './engine';
 import type { WindowDue } from './kinds';
-import { lastScheduledRun, lastTimedRun, releaseInterruptedTimedRuns } from './ruleStore';
+import { lastScheduledRun, lastTimedRun, releaseInterruptedTimedRuns, saveRunOutcome } from './ruleStore';
 import { beginAttempt, claimTimedRun, forgiveDebts, laterTimedRuns, oldestOwedRun, retryDebtNow, settleAttempt } from './runDebts';
 
 /** How often due rules are checked; a daily rule starts within this of its time. */
@@ -256,11 +256,7 @@ export class RuleSchedule {
       } catch (err) {
         result = { outcome: 'failed', detail: errorMessage(err) };
       }
-      try {
-        settleAttempt(this.db, runId, a, result, this.now(), unavailable !== null);
-      } catch {
-        return false; // the rule was deleted meanwhile (its runs went with it)
-      }
+      if (!saveRunOutcome('timed rule outcome', () => settleAttempt(this.db, runId, a, result, this.now(), unavailable !== null))) return false;
     }
     return true;
   }
