@@ -155,7 +155,13 @@ export async function uploadFiles(channelId: string, accountId: string | null, f
       for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
         signal.throwIfAborted();
         if (dropped(offset)) return; // unread: a removed file may be gone from disk, and its failed read would end the batch
-        const bytes = new Uint8Array(await file.slice(offset, offset + UPLOAD_CHUNK_BYTES).arrayBuffer());
+        let bytes: Uint8Array;
+        try {
+          bytes = new Uint8Array(await file.slice(offset, offset + UPLOAD_CHUNK_BYTES).arrayBuffer());
+        } catch (error) {
+          if (dropped(offset)) return;
+          throw error;
+        }
         signal.throwIfAborted();
         if (dropped(offset)) return; // removed while it was read
         await unstalled(api.discord.uploadChunk(slot.token, offset, bytes), chunkTimeoutMs, signal);
