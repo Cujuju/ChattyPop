@@ -142,7 +142,10 @@ export class SyncService {
   enqueue(channelId: string): void {
     if (this.halted) return;
     if (!this.queue.includes(channelId)) this.queue.push(channelId);
-    this.unanswered.delete(channelId);
+    if (this.unanswered.delete(channelId) && !this.unanswered.size) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = undefined;
+    }
     void this.drain();
   }
 
@@ -242,15 +245,18 @@ export class SyncService {
     const kind = (await this.core.call('channelInfo', channelId))?.kind;
     const place = kind === FORUM_CHANNEL_TYPE ? null : await this.history.catchUp(channelId);
     try {
+      let refused: { error: unknown } | undefined;
       if (kind !== FORUM_CHANNEL_TYPE && this.reverifyDue.delete(channelId)) {
         await this.history.reverify(channelId).catch((err: unknown) => {
           if (err instanceof DiscordNoAnswerError) this.reverifyDue.add(channelId); // still due; an answer, even a refusal, settles it
-          throw err;
+          if (err instanceof DiscordNoAnswerError || err instanceof SyncStopped) throw err;
+          refused = { error: err };
         });
       }
       if (kind !== undefined && THREAD_PARENT_TYPES.has(kind)) {
         await this.history.discoverThreads(channelId, (id) => this.enqueue(id));
       }
+      if (refused) throw refused.error;
     } catch (err) {
       // Without an answer the channel is tried again, which finds its place; any other failure must not cost it its older history.
       if (!place || err instanceof SyncStopped || err instanceof DiscordNoAnswerError) throw err;
