@@ -3,10 +3,10 @@ import { optionsNote } from '@/plugins/featureWording';
 import { For, Show, createSignal } from 'solid-js';
 import { allowedTypes, effectiveJevQuery, type JevQueryDef, type JevQueryUse } from '@shared/jevQueries';
 import type { CustomJevQuestion } from '@shared/jevQuestion';
-import { jevQueryOverrides, saveJevQuery } from '@/state/jevQueries';
+import { jevQueryDraft, jevQueryOverrides, jevQuerySaving, jevQueryUnsaved, sameJevQuestion, saveJevQuery, setJevQueryDraft } from '@/state/jevQueries';
 import { jevFeatureLocked, toggleJevFeature } from '@/state/jevStatus';
 import { aiSettings } from '@/state/preferences';
-import { createAction, submitDraft } from '@/ui/action';
+import { createAction } from '@/ui/action';
 import { Switch } from '@/ui/Switch';
 import { JevQuestionField, conditionWording } from '@/ui/JevQuestionField';
 import { jevFeatureLabel } from './jevFeatures';
@@ -29,17 +29,16 @@ const LOCK_NOTE = (query: JevQueryDef): Record<JevQueryUse, string | null> => ({
 /** Names in backticks: what Jev reads, as the question may refer to it. */
 const BACKTICKED = /`([^`]+)`/g;
 
-const same = (a: CustomJevQuestion, b: CustomJevQuestion): boolean => JSON.stringify(a) === JSON.stringify(b);
-
 type Status = { kind: 'error' | 'saved'; text: string } | null;
 
 /** Query editors show usage/switch, read context, question/answers, conditions and optional past-message runs. Save/reset remain fixed below. */
 export function JevQueryEditor(props: { def: JevQueryDef }) {
   const d = props.def;
+  const setUnsaved = (q: CustomJevQuestion | undefined): void => setJevQueryDraft(d.id, q);
   const saved = () => effectiveJevQuery(d, jevQueryOverrides());
-  const [draft, setDraft] = createSignal<CustomJevQuestion>(saved());
+  const draft = () => jevQueryDraft(d.id) ?? saved();
   const action = createAction();
-  const { busy } = action;
+  const busy = () => jevQuerySaving(d.id);
   const [savedText, setSavedText] = createSignal<string | null>(null);
   const status = (): Status => {
     const error = action.error();
@@ -52,17 +51,16 @@ export function JevQueryEditor(props: { def: JevQueryDef }) {
   };
   const reads = [...new Set([...d.sees.matchAll(BACKTICKED), ...(d.vars ?? []).flatMap((v) => [...v.matchAll(BACKTICKED)])].map((m) => m[1]!))];
   const edited = () => d.id in jevQueryOverrides();
-  const dirty = () => !same(draft(), saved());
+  const dirty = () => jevQueryUnsaved(d);
 
   const save = async (q: CustomJevQuestion | null): Promise<void> => {
     setSavedText(null);
-    const sent = submitDraft(draft, setDraft);
     const done = await action.run(async () => {
       await saveJevQuery(d.id, q);
       return true;
     });
     // Edited meanwhile: those edits stay, and the status says they're unsaved.
-    if (!done || !sent.settle(saved())) return;
+    if (!done || dirty()) return;
     setSavedText(q ? 'Saved. It applies to new messages and runs from now on.' : 'Back to the default.');
   };
 
@@ -108,7 +106,7 @@ export function JevQueryEditor(props: { def: JevQueryDef }) {
           value={draft()}
           onChange={(q) => {
             if (!q) return;
-            setDraft(q);
+            setUnsaved(q);
             clearStatus();
           }}
           optional={false}
@@ -128,11 +126,11 @@ export function JevQueryEditor(props: { def: JevQueryDef }) {
           {status()?.text ?? idle()}
         </span>
         <Show when={dirty()}>
-          <button type="button" class={`cp-button ${settings.button}`} disabled={busy()} onClick={() => setDraft(saved())}>
+          <button type="button" class={`cp-button ${settings.button}`} disabled={busy()} onClick={() => setUnsaved(undefined)}>
             Undo changes
           </button>
         </Show>
-        <button type="button" class={`cp-button ${settings.button}`} disabled={busy() || (!edited() && same(draft(), d.defaults))} onClick={() => void save(null)}>
+        <button type="button" class={`cp-button ${settings.button}`} disabled={busy() || (!edited() && sameJevQuestion(draft(), d.defaults))} onClick={() => void save(null)}>
           Reset to default
         </button>
         <button type="button" class="cp-primary cp-primary-lg" disabled={busy() || !dirty()} onClick={() => void save(draft())}>
