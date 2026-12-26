@@ -7,7 +7,7 @@ import { acceptedMessage } from './postedMessageFixture';
 
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
 /** The channel's archived rows, oldest first, as core reads them. */
-const env = vi.hoisted(() => ({ rows: [] as ArchiveMessage[], listeners: new Map<string, (e: AppEvent) => Promise<void>>(), reread: [] as string[], setPageShown: (_shown: boolean): void => undefined }));
+const env = vi.hoisted(() => ({ rows: [] as ArchiveMessage[], listeners: new Map<string, (e: AppEvent) => Promise<void>>(), reread: [] as string[], windowGate: undefined as Promise<void> | undefined, setPageShown: (_shown: boolean): void => undefined }));
 
 function page(q: MessagePageQuery): ArchiveMessage[] {
   const rows = env.rows;
@@ -27,7 +27,9 @@ vi.mock('@/api', () => ({
       messagePage: async (q: MessagePageQuery) => page(q),
       messageWindow: async (q: MessagePageQuery): Promise<MessageWindow> => {
         const items = page(q);
-        return { items, reachesNewest: items.at(-1)?.id === env.rows.at(-1)?.id };
+        const reachesNewest = items.at(-1)?.id === env.rows.at(-1)?.id;
+        if (env.windowGate) await env.windowGate;
+        return { items, reachesNewest };
       },
       messagesByIds: async (ids: string[]) => (env.reread.push(...ids), env.rows.filter((m) => ids.includes(m.id))),
     },
@@ -166,6 +168,28 @@ describe('hiding the page while the Archive reads', () => {
     env.setPageShown(true);
     await new Promise((resolve) => setTimeout(resolve));
   };
+
+  it('waits for the repeated window before catching up on an arrival', async () => {
+    env.rows = rows(1, NEWEST);
+    await archive.openArchive(CHANNEL, '100');
+    expect(archive.atNewest()).toBe(false);
+    const gate = Promise.withResolvers<void>();
+    const opening = archive.openArchive(CHANNEL);
+    env.setPageShown(false);
+    await opening;
+    env.windowGate = gate.promise;
+    env.setPageShown(true);
+    await Promise.resolve();
+    env.rows.push(row(NEWEST + 1));
+    const arrival = change(true);
+    await new Promise((resolve) => setImmediate(resolve));
+    env.windowGate = undefined;
+    gate.resolve();
+    await arrival;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(shown().at(-1)).toBe(NEWEST + 1);
+    expect(archive.atNewest()).toBe(true);
+  });
 
   it('keeps the pages scrolled through when an older one is cut short', async () => {
     env.rows = rows(1, NEWEST);

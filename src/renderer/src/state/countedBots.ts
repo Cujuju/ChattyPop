@@ -6,7 +6,7 @@ import { SETTINGS_KEYS, normalizeCountedBots } from '@shared/settings';
 import { createSetting } from '@plugin-sdk/renderer/settings';
 import { onAppEvent, onArchiveChange } from './events';
 
-export const [countedBots, setCountedBots, { loaded: countedBotsLoaded }] = createSetting<string[]>(SETTINGS_KEYS.countedBots, [], normalizeCountedBots);
+export const [countedBots, setCountedBots, { loaded: countedBotsLoaded, ready: countedBotsReady }] = createSetting<string[]>(SETTINGS_KEYS.countedBots, [], normalizeCountedBots);
 
 /** Counts bot `id`'s messages as new, or stops; settles when the write does. */
 export function setBotCounted(id: string, on: boolean): Promise<void> {

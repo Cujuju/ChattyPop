@@ -133,7 +133,7 @@ async function loadWindow(channelId: string, around: string | null, limit = PAGE
         landed?.();
       },
     };
-  });
+  }, undefined, () => loadWindow(channelId, around, limit, landed));
   windowReads.set(channelId, read);
   try {
     loaded = await read;
@@ -282,7 +282,7 @@ async function inTurn(channelId: string, read: () => Promise<void>): Promise<voi
   const work = (rowReads.get(channelId) ?? Promise.resolve())
     .catch(() => undefined) // A failed read doesn't hold back later ones.
     .then(async () => {
-      await windowReads.get(channelId);
+      while (archiveChannelId() === channelId && windowReads.has(channelId)) await windowReads.get(channelId);
       if (archiveChannelId() === channelId) await read();
     });
   rowReads.set(channelId, work);

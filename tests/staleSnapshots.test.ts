@@ -17,7 +17,7 @@ const PHONE_API = '../src/plugin-sdk/renderer/shell/phoneApi';
 const SPELLING = '../src/renderer/src/state/spelling';
 
 type Pushed = { createPushedValue<T>(load: () => Promise<T>, type: AppEvent['type'], pick: (e: AppEvent) => T): { value(): T | null } };
-type Settings = { createSetting<T>(key: string, fallback: T, normalize: (v: unknown) => T): [() => T, (v: T) => Promise<void>, { patch(p: Partial<T>): Promise<void>; loaded: Promise<void> }] };
+type Settings = { createSetting<T>(key: string, fallback: T, normalize: (v: unknown) => T): [() => T, (v: T) => Promise<void>, { ready(): boolean; patch(p: Partial<T>): Promise<void>; loaded: Promise<void> }] };
 type PhoneApi = { createPhoneRendererApi(transport: { call(call: PhoneCall): Promise<unknown>; listen(deliver: (e: AppEvent) => void): void }): unknown };
 
 /** A preload API whose reads answer when the test says, and whose events the test pushes. */
@@ -126,17 +126,46 @@ describe('a setting whose read is lost on the phone', () => {
     vi.stubGlobal('window', page);
     const { createSetting } = (await import(SETTINGS)) as Settings;
     const [archive, , { patch, loaded }] = createSetting(SETTINGS_KEYS.archive, FALLBACK, asArchive);
-    const [searches, setSearches, { loaded: searchesLoaded }] = createSetting(SETTINGS_KEYS.savedSearches, [], asWords);
+    const [searches, setSearches, { loaded: searchesLoaded, ready }] = createSetting(SETTINGS_KEYS.savedSearches, [], asWords);
     const firstReads = Promise.allSettled([loaded, searchesLoaded]);
     const answered = async (): Promise<void> => {
       for (let turn = 0; turn < 4; turn++) await settled();
     };
     return {
-      stored, state, archive, patch, searches, setSearches, firstReads, answered,
+      stored, state, archive, patch, searches, setSearches, ready, firstReads, answered,
       push: (e: AppEvent) => deliver(e),
       reconnect: () => page.dispatchEvent(new Event(DESKTOP_CONNECTED_EVENT)),
     };
   }
+
+  it('refuses a replacement computed before the first read failed', async () => {
+    const p = await phone();
+    await expect(p.setSearches([...p.searches(), 'new'])).rejects.toThrow();
+    await p.firstReads;
+    expect(p.stored.get(SETTINGS_KEYS.savedSearches)).toEqual(['from:ann release', 'has:link rust']);
+    p.state.offline = false;
+    p.reconnect();
+    await p.answered();
+    expect(p.searches()).toEqual(['from:ann release', 'has:link rust']);
+  });
+
+  it('makes controls ready after a successful reconnect, even with an empty list', async () => {
+    const p = await phone();
+    p.stored.set(SETTINGS_KEYS.savedSearches, []);
+    await p.firstReads;
+    expect(p.ready()).toBe(false);
+    p.state.offline = false;
+    p.reconnect();
+    await p.answered();
+    expect(p.ready()).toBe(true);
+  });
+
+  it('refuses a replacement based on a fallback superseded by the first read', async () => {
+    const p = await phone();
+    p.state.offline = false;
+    await expect(p.setSearches(['new'])).rejects.toThrow('changed while loading');
+    expect(p.stored.get(SETTINGS_KEYS.savedSearches)).toEqual(['from:ann release', 'has:link rust']);
+  });
 
   it('keeps what is stored, and shows it once the desktop is back', async () => {
     const p = await phone();

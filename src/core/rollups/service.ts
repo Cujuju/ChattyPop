@@ -267,7 +267,10 @@ class MaintainedRollup implements Rollup {
       }
       this.error = null;
     } catch (error) {
-      if (!this.signal.aborted) { this.error = (error as Error).message; this.schedule(RETRY_MS); }
+      if (this.signal.aborted) return;
+      this.error = (error as Error).message;
+      this.schedule(RETRY_MS);
+      throw error;
     } finally {
       this.running = false;
       if (!this.signal.aborted && this.ready().open) this.progress(true);

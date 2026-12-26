@@ -12,17 +12,24 @@ export function setTaskReport(to: Report): void {
   report = to;
 }
 
+/** Work with its own recovery path reports here too. Success resets suppression for the next failure. */
+export function taskSucceeded(task: string): void {
+  failing.delete(task);
+}
+
+export function taskFailed(task: string, err: unknown): void {
+  const message = errorMessage(err);
+  if (failing.get(task) === message) return;
+  failing.set(task, message);
+  report('core-task-failed', { task, message });
+}
+
 /** Wraps `run` for a timer: a throw or rejection is reported under `task`, once until its message changes or the task succeeds. */
 export function coreTask<A extends unknown[]>(task: string, run: (...args: A) => unknown): (...args: A) => void {
-  const failed = (err: unknown): void => {
-    const message = errorMessage(err);
-    if (failing.get(task) === message) return;
-    failing.set(task, message);
-    report('core-task-failed', { task, message });
-  };
+  const failed = (err: unknown): void => taskFailed(task, err);
   return (...args) => {
     try {
-      Promise.resolve(run(...args)).then(() => failing.delete(task), failed);
+      Promise.resolve(run(...args)).then(() => taskSucceeded(task), failed);
     } catch (err) {
       failed(err);
     }

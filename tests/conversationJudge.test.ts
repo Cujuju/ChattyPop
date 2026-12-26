@@ -1,5 +1,6 @@
 // The judge job: Jev re-ranks the chooser's unsure links, never in local-AI-only channels or over the owner's marks; failures wait.
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { setTaskReport } from '@core/coreTask';
 import * as readers from '@core/reads/archiveReads';
 import { MS_PER_MIN } from '@shared/units';
 import { snowflakeFromMs, type RawMessage } from '@shared/discord';
@@ -114,6 +115,16 @@ describe('conversation judge job', () => {
     release();
     await running;
     expect(asked()).toEqual([restart.content]);
+  });
+
+  it('reports an unwritable judgment separately from unanswered requests', async () => {
+    calibrated();
+    const report = vi.fn();
+    setTaskReport(report);
+    onTestFinished(() => setTaskReport(() => undefined));
+    db.exec("CREATE TRIGGER fail_judge BEFORE INSERT ON conversation_judgments BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    judge.kick();
+    await vi.waitFor(() => expect(report).toHaveBeenCalledWith('core-task-failed', { task: 'conversation judge', message: 'disk full' }));
   });
 
   it('waits a day after a failure, and asks again when the texts it judged change', async () => {

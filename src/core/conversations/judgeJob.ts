@@ -59,7 +59,7 @@ export class ConversationJudgeJob {
   run(): Promise<void> {
     this.current ??= this.drain()
       .catch((err: unknown) => {
-        if (!this.abort?.signal.aborted) console.error('[conversations] judging stopped', err);
+        if (!this.abort?.signal.aborted) throw err;
       })
       .finally(() => { this.current = null; });
     return this.current;
@@ -109,14 +109,8 @@ export class ConversationJudgeJob {
     const m = messageInput(db, p.id);
     if (!m) return false;
     const candidates = contextInputs(db, p.channelId, m, channelReach(db, p.channelId), CANDIDATE_MAX);
-    try {
-      const answered = await judgeMessage(db, jev, m, p.channelId, candidates, signal);
-      if (answered) queueConversationLinks(db, p.channelId, m.ts);
-      return answered !== null;
-    } catch (err) {
-      signal.throwIfAborted();
-      console.warn('[conversations] judging a message failed', err);
-      return false;
-    }
+    const answered = await judgeMessage(db, jev, m, p.channelId, candidates, signal);
+    if (answered) queueConversationLinks(db, p.channelId, m.ts);
+    return answered !== null;
   }
 }

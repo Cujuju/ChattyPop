@@ -56,9 +56,7 @@ export class ConversationLinkJob {
 
   /** Links until the queue is empty; concurrent calls share one run. A failure (the archive closing) ends it until the next kick. */
   run(): Promise<void> {
-    this.current ??= this.drain()
-      .catch((err) => console.error('[conversations] linking stopped', err))
-      .finally(() => { this.current = null; });
+    this.current ??= this.drain().finally(() => { this.current = null; });
     return this.current;
   }
 
