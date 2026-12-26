@@ -2,7 +2,7 @@
 import { DESKTOP_CONNECTED_EVENT } from '@shared/desktopConnection';
 import { onCleanup, ownedOrContained } from './containment';
 import { api } from '@/api';
-import { createEffect, createSignal, on, type Accessor } from 'solid-js';
+import { createEffect, createSignal, on, untrack, type Accessor } from 'solid-js';
 import { onAppEvent } from './appEvents';
 import { holdFirstPaint } from './firstPaint';
 
@@ -18,6 +18,8 @@ export interface SettingExtras<T> {
   patch: (p: Partial<T>) => Promise<void>;
   /** Settles with the first read: once the stored value is adopted (and seeded), or with that read's failure. */
   loaded: Promise<void>;
+  /** A read or a pushed change supplied the stored value, including after recovery. */
+  ready: Accessor<boolean>;
 }
 
 /** Archive-persisted signal starts with fallback, adopts normalized stored values, then writes changes. normalize must accept any input and return a valid value. */
@@ -36,12 +38,17 @@ export function createSetting<T>(
     let changed = false;
     /** The read failed, so the value shown is not the stored one: writes are refused until a later read succeeds. */
     let unread = false;
-    /** Shows `v` at once; the returned promise settles with the stored write (callers that must know it landed await it). */
+    const [ready, setReady] = createSignal(false);
+    /** A replacement computed from the fallback is unsafe if the first read fails or replaces that fallback. */
     const set = (v: T): Promise<void> => {
       if (unread) {
         readAgain();
         return Promise.reject(new Error('Your saved settings haven’t loaded yet. Try again in a moment.'));
       }
+      if (reading && !changed) return reading.then(() => {
+        if (!Object.is(untrack(value), fallback)) throw new Error('Your saved settings changed while loading. Try again.');
+        return set(v);
+      });
       changed = true;
       unseeded = false;
       const next = normalize(v);
@@ -68,6 +75,7 @@ export function createSetting<T>(
       const next = stored === undefined ? fallback : normalize(stored);
       if (stored !== undefined) setValue(() => next);
       unseeded = next === fallback;
+      setReady(true);
     }, (error: unknown) => {
       unread = !changed;
       throw error;
@@ -95,10 +103,11 @@ export function createSetting<T>(
       unread = false;
       if (next !== fallback) unseeded = false;
       setValue(() => next);
+      setReady(true);
     });
     // Only the first read is waited for: a later one follows a failure, when `p` may be worked out from the fallback shown.
     const patch = (p: Partial<T>): Promise<void> => (reading && !changed && !unread ? reading.then(() => patch(p)) : set({ ...value(), ...p }));
-    return [value, set, { patch, loaded }];
+    return [value, set, { patch, loaded, ready }];
   });
 }
 
