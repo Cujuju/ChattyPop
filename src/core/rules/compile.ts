@@ -13,6 +13,7 @@ import { readableText } from '../queries/readableText';
 import { ruleText, type TextMessage } from '../arrival';
 import type { QuestionContext } from '../jev/messageQuestions';
 import type { RuleQuestion } from '../jev/questions';
+import { PatternText } from './patternText';
 import type { RuleKinds, PreparedMatch, PreparedFilter, MatchContext } from './kinds';
 import type { LoadedRule, RuleRow } from './ruleStore';
 
@@ -89,6 +90,7 @@ export class MessageFacts {
   private kinds?: Set<ContentKind>;
   private linkRows?: { platform: Platform; host: string }[];
   private readable?: string;
+  private patternText?: PatternText;
   private readonly text: string;
   private readonly memoized = new Map<string, unknown>();
 
@@ -134,14 +136,11 @@ export class MessageFacts {
     return this.readable;
   }
 
-  /** Use the same message-wide conditions in the editor and live rules, with raw or resolved mentions. */
+  /** The same conditions in the editor and live rules, over the text the pattern is about (PatternText). */
   checkText(pattern: PreparedText, now = Date.now()) {
     if (!this.text) return null;
-    const raw = pattern.check(this.text, now);
-    if (!raw.reason) return raw;
-    const readable = this.readableText();
-    if (readable === this.text) return null;
-    const result = pattern.check(readable, now);
+    this.patternText ??= new PatternText(this.text, (token) => readableText(this.db, this.m.channelId, token));
+    const result = pattern.check(this.patternText.readBy(pattern.re), now);
     return result.reason ? null : result;
   }
 
@@ -158,6 +157,7 @@ export class MessageFacts {
     view.contents = this.contents.bind(this);
     view.links = this.links.bind(this);
     view.readableText = this.readableText.bind(this);
+    view.checkText = this.checkText.bind(this);
     view.memo = (key, read) => this.memo(`${pluginId}\0${key}`, read);
     return view;
   }
