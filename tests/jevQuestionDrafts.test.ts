@@ -248,6 +248,14 @@ it('keeps the old wording typed again when a save was stored but its reply was l
   stored();
   await expect.poll(status).toContain('Connection lost');
   replyLost = readFails = false;
+  select(SECOND);
+  select(FIRST);
+  expect(status()).toBe('Unsaved changes');
+  expect(row(FIRST)).toContain('unsaved changes');
+  for (const label of ['Save', 'Undo changes']) {
+    const button = nodes(view!.root).find((node) => node.tag === 'button' && text(node) === label);
+    expect(button?.props.disabled).toBe(false);
+  }
   type(DRAFT);
   type(JEV_QUERIES[0]!.defaults.question);
   await refetch();
