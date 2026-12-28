@@ -58,15 +58,14 @@ export function setJevQueryDraft(id: string, q: CustomJevQuestion | undefined): 
 function dropDrafts(ids: string[]): void {
   if (ids.some((id) => id in drafts())) setDrafts(Object.fromEntries(Object.entries(drafts()).filter(([id]) => !ids.includes(id))));
 }
-/** Whether the query's draft differs from what is saved. Reactive. */
-export const jevQueryUnsaved = (d: JevQueryDef): boolean => {
-  const draft = jevQueryDraft(d.id);
-  return draft !== undefined && !sameJevQuestion(draft, effectiveJevQuery(d, jevQueryOverrides()));
-};
+/** A kept draft is unsaved even if it matches the last read before a lost reply. */
+export const jevQueryUnsaved = (d: JevQueryDef): boolean => jevQueryDraft(d.id) !== undefined;
 
 /** A draft known to equal what is saved is no draft: kept, it would hide wording saved elsewhere later. */
 function dropSavedDrafts(): void {
-  dropDrafts(Object.keys(drafts()).filter((id) => !unconfirmed.has(id) && !jevQueryUnsaved(jevQueryDef(id)!)));
+  dropDrafts(Object.keys(drafts()).filter((id) =>
+    !unconfirmed.has(id) && sameJevQuestion(drafts()[id]!, effectiveJevQuery(jevQueryDef(id)!, jevQueryOverrides())),
+  ));
 }
 /** Takes an answer read from core: it confirms every query with no save under way. */
 function setAnswer(answer: () => JevQueryOverrides): JevQueryOverrides {
