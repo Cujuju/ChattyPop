@@ -51,6 +51,29 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertTrue(condition(cover), "hidden \(cover.isHidden), \(cover.state)", line: line)
     }
 
+    func testRetryFollowsPairingRedirectBeforeTheAppResponds() throws {
+        let app = try XCTUnwrap(URL(string: "https://desktop.ts.net/"))
+        let pair = app.appendingPathComponent("pair")
+        let web = RetryWebView()
+        let container = UIView()
+        let launch = ShellLaunch()
+        launch.install(over: web, in: container, origin: app, ground: .black)
+        let cover = try XCTUnwrap(container.subviews.last as? ShellLaunchCover)
+        let retry = try XCTUnwrap(cover.subviews.flatMap(\.subviews).compactMap { $0 as? UIButton }.first)
+
+        web.provisionalURL = pair
+        launch.webView(web, didStartProvisionalNavigation: nil)
+        XCTAssertTrue(launch.refuses(502))
+        retry.sendActions(for: .touchUpInside)
+        XCTAssertEqual(web.requests, [pair])
+
+        web.provisionalURL = app
+        web.navigationDelegate?.webView?(web, didReceiveServerRedirectForProvisionalNavigation: nil)
+        XCTAssertTrue(launch.refuses(502))
+        retry.sendActions(for: .touchUpInside)
+        XCTAssertEqual(web.requests, [pair, app])
+    }
+
     func testTemporaryDesktopPageKeepsCenteredMarkUntilContentPaints() async throws {
         let prepared = expectation(description: "Deferred work runs after reveal")
         let (web, cover, launch) = try launch { prepared.fulfill() }
@@ -138,4 +161,15 @@ private final class TestPages: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+}
+
+private final class RetryWebView: WKWebView {
+    var provisionalURL: URL?
+    override var url: URL? { provisionalURL }
+    private(set) var requests: [URL] = []
+
+    override func load(_ request: URLRequest) -> WKNavigation? {
+        if let url = request.url { requests.append(url) }
+        return nil
+    }
 }

@@ -106,6 +106,12 @@ final class ShellLaunch: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         capacitor?.webView?(webView, didStartProvisionalNavigation: navigation)
     }
 
+    /// Pairing redirects to the app. Retry must follow it even if the app never answers.
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        target = webView.url ?? target
+        capacitor?.webView?(webView, didReceiveServerRedirectForProvisionalNavigation: navigation)
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         if response.isForMainFrame, let status = (response.response as? HTTPURLResponse)?.statusCode, refuses(status) {
