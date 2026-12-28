@@ -170,6 +170,53 @@ it("doesn't call a saved question's old wording saved when reading it back fails
   expect(jevQueryOverrides()).toEqual({});
 });
 
+async function slowList() {
+  const { keptRead } = (await import(KEPT_READ)) as { keptRead(fetch: () => Promise<number>): Shown<number> & { refetch(): Promise<void> } };
+  const reads: PromiseWithResolvers<number>[] = [];
+  const list = keptRead(() => {
+    const read = Promise.withResolvers<number>();
+    reads.push(read);
+    return read.promise;
+  });
+  return { list, reads };
+}
+
+it('publishes each slow answer and folds changes during it into one following read', async () => {
+  const { list, reads } = await slowList();
+  void list.refetch();
+  await settled();
+  const done = list.refetch();
+  reads[0]!.resolve(1);
+  await settled();
+  expect(list()).toBe(1);
+  expect(reads).toHaveLength(2);
+  const last = list.refetch();
+  reads[1]!.resolve(2);
+  await done;
+  expect(list()).toBe(2);
+  reads[2]!.resolve(3);
+  await last;
+  expect(list()).toBe(3);
+});
+
+it('waits for a second same-turn refetch to report its own failure', async () => {
+  const { list, reads } = await slowList();
+  reads[0]!.resolve(1);
+  await settled();
+  const first = list.refetch();
+  let done = false;
+  const second = list.refetch().then(() => { done = true; });
+  await settled();
+  expect(done).toBe(false);
+  reads[1]!.resolve(2);
+  await first;
+  expect(done).toBe(false);
+  reads[2]!.reject(new (await import('@shared/desktopConnection')).DesktopUnreachableError());
+  await second;
+  expect(list.failure).toBe(UNREACHABLE);
+  expect(list()).toBe(2);
+});
+
 it('reports a read core failed, but not one lost with the connection', async () => {
   const reported = vi.fn();
   vi.stubGlobal('reportError', reported);

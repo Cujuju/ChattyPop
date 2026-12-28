@@ -1,6 +1,7 @@
 // A run in progress follows its rule as it is now: deleting or turning it off stops further actions and due windows,
 // a removed action never starts, and each action gets the rule's current settings.
-import { describe, expect, it } from 'vitest';
+import { setTaskReport } from '../src/core/coreTask';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { newRuleAction } from '@shared/ruleSpec';
 import type { RuleInput } from '@shared/rules';
 import { MS_PER_HOUR } from '@shared/units';
@@ -47,6 +48,22 @@ describe('a message rule changed while its run waits on an action', () => {
       expect(started.map((r) => r.actionId)).toEqual(['first']);
     });
   }
+
+  it('reports a failed outcome write and continues to the next action', async () => {
+    const h = ruleHarness();
+    const report = vi.fn();
+    setTaskReport(report);
+    onTestFinished(() => setTaskReport(() => undefined));
+    const { started, release } = holdFirst(h);
+    h.rules.create(input());
+    h.say('news');
+    await settleAsync();
+    h.db.exec("CREATE TRIGGER fail_record BEFORE INSERT ON rule_action_runs BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    release();
+    await settleAsync();
+    expect(started.map((r) => r.actionId)).toEqual(['first', 'second']);
+    expect(report.mock.calls).toEqual([['core-task-failed', { task: 'message rule outcome', message: 'disk full' }]]);
+  });
 
   it('runs the next action with the rule as it is now', async () => {
     const h = ruleHarness();

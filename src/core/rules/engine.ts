@@ -19,7 +19,7 @@ import {
   type CompiledRule,
   type MessageFacts,
 } from './compile';
-import { claimRun, loadRule, pastLimit, recordOutcome, ruleRows } from './ruleStore';
+import { claimRun, loadRule, pastLimit, recordOutcome, ruleRows, saveRunOutcome } from './ruleStore';
 import { limitSkipped } from '@shared/ruleLimit';
 import type { ActionRun, RuleKinds, TriggerEvent } from './kinds';
 
@@ -159,12 +159,8 @@ export class RuleEngine {
     }
   }
   private record(runId: number, a: RuleAction, result: ActionResult): void {
-    try {
-      recordOutcome(this.db, runId, a.id, recordedKind(a), result.outcome, result.detail, this.now());
-    } catch {
-      return; // the rule was deleted meanwhile (its runs went with it)
-    }
-    this.changed();
+    const saved = saveRunOutcome('message rule outcome', () => recordOutcome(this.db, runId, a.id, recordedKind(a), result.outcome, result.detail, this.now()));
+    if (saved) this.changed();
   }
 
   private changed(): void {

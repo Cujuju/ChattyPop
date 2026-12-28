@@ -248,6 +248,22 @@ it('does not read on in a removed file, so one gone from disk leaves the rest of
   expect(env.finishUpload.mock.calls).toEqual([['t2']]);
 });
 
+it.each([true, false])('ignores a failed read only if removed during the read (removed=%s)', async (remove) => {
+  const gone = new File(['gone'], 'gone.txt');
+  const read = deferred();
+  const piece = { arrayBuffer: vi.fn(async () => { await read.promise; throw new Error('NotReadableError'); }) };
+  vi.spyOn(gone, 'slice').mockReturnValue(piece as unknown as Blob);
+  const files = [gone, new File(['kept'], 'kept.txt')].map((file) => ({ file, description: '', spoiler: false }));
+  let wanted = true;
+  const done = box.uploadFiles('any', 'owner', files, () => undefined, (i) => i !== 0 || wanted);
+  await vi.waitFor(() => expect(piece.arrayBuffer).toHaveBeenCalled());
+  wanted = !remove;
+  read.resolve();
+  if (!remove) return void await expect(done).rejects.toThrow('NotReadableError');
+  await done;
+  expect(env.finishUpload.mock.calls).toEqual([['t2']]);
+});
+
 it('counts progress without a file no longer wanted', async () => {
   const files: SavedDraftFile[] = ['dropped', 'kept'].map((name) => ({ file: new File([name], name), description: '', spoiler: false }));
   const progress = vi.fn();

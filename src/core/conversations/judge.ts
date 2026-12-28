@@ -81,9 +81,10 @@ function cachedJudgment(db: Db, id: string, key: string): Answered | null {
   return { responds: row.responds, relates: (JSON.parse(row.relates) as [number, number][]).map(([level, top]) => ({ level, top })) };
 }
 
-/** Asks Jev about `m` among `candidates` (or reuses a current judgment) and stores the answer. Null when it failed or was refused (nothing stored). */
+/** Reuses or stores a judgment. Unanswered requests return null. Storage failures reject so the job can report them. */
 export async function judgeMessage(
   db: Db, jev: DecisionProvider, m: LinkInput, channelId: string, candidates: readonly LinkInput[], signal?: AbortSignal,
+  requestFailed: (err: unknown) => void = (err) => console.warn('[conversations] judging a message failed', err),
 ): Promise<Answered | null> {
   const key = inputKey(jev.model, m, candidates);
   const cached = cachedJudgment(db, m.id, key);
@@ -97,8 +98,10 @@ export async function judgeMessage(
     reply = await askParent(jev, asked, candidates.map((c) => texts.get(c.id)!), { admit, ...(signal ? { signal } : {}) });
   } catch (err) {
     // A failure waits JUDGE_RETRY_MS before the judge job asks again; a cancel isn't a failure.
-    if (!signal?.aborted) storeJudgment(db, { id: m.id, ts: m.ts, channelId }, key, jev.model, null);
-    throw err;
+    signal?.throwIfAborted();
+    storeJudgment(db, { id: m.id, ts: m.ts, channelId }, key, jev.model, null);
+    requestFailed(err);
+    return null;
   }
   // Cancelled while the answer was read: not a failure to store.
   signal?.throwIfAborted();
@@ -154,11 +157,9 @@ export async function calibrateJudge(db: Db, jev: DecisionProvider, fit: StoredC
   if (cases.length < CALIBRATION_MIN) return 'too-few';
   let failed = 0;
   let failure: unknown = null;
-  const answered = await Promise.all(cases.map((c) => judgeMessage(db, jev, c.m, c.channelId, c.candidates, signal).catch((err: unknown) => {
-    signal?.throwIfAborted();
+  const answered = await Promise.all(cases.map((c) => judgeMessage(db, jev, c.m, c.channelId, c.candidates, signal, (err) => {
     failed++;
     failure = err;
-    return null;
   })));
   if (failed) console.warn(`[conversations] ${failed} of ${cases.length} judge calibration requests failed`, failure);
   const fitted = cases.flatMap((c, i) => {

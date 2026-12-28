@@ -95,9 +95,7 @@ export class MentionFillJob {
 
   /** Fills until every stored payload is read; concurrent calls share one run. A failure ends it until the next start. */
   run(): Promise<void> {
-    this.current ??= this.drain()
-      .catch((err) => console.error('[mentions] first fill stopped', err))
-      .finally(() => { this.current = null; });
+    this.current ??= this.drain().finally(() => { this.current = null; });
     return this.current;
   }
 

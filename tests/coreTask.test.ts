@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { changedMessages } from '@shared/archiveChanges';
 import { MS_PER_MIN, MS_PER_S } from '@shared/units';
 import { ChangeBatcher } from '../src/core/changeBatcher';
+import { ConversationLinkJob } from '../src/core/conversations/job';
+import { ConversationJudgeJob } from '../src/core/conversations/judgeJob';
+import { FakeJev } from './fakeJev';
 import { setTaskReport } from '../src/core/coreTask';
 import type { Db } from '../src/core/db';
 import { JevSpendLedger } from '../src/core/jevSpend';
@@ -46,6 +49,28 @@ function failing(db: Db, broken: () => string | null): Db {
 }
 
 describe("a failing write in core's own timers", () => {
+  it('reports the conversation jobs once per failure until they recover', async () => {
+    const db = tempDb();
+    let broken: string | null = LOCKED;
+    const current = () => failing(db, () => broken);
+    const links = new ConversationLinkJob(current);
+    const judge = new ConversationJudgeJob(current, () => new FakeJev(), () => undefined);
+    const kick = async () => {
+      links.kick();
+      judge.kick();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    await kick();
+    await kick();
+    const failures = ['conversation links', 'conversation judge'].map((task) => ['core-task-failed', { task, message: LOCKED }]);
+    expect(reports).toEqual(failures);
+    broken = null;
+    await kick();
+    broken = LOCKED;
+    await kick();
+    expect(reports).toEqual([...failures, ...failures]);
+  });
+
   it('the heartbeat reports one cause once, goes on, and reports it again after it recovered', async () => {
     const db = tempDb();
     let broken: string | null = null;

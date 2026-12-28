@@ -48,6 +48,30 @@ describe('a message sent while the desktop is unreachable', () => {
     expect(shown()).toEqual([]);
   });
 
+  it('keeps each channel’s own retry time', async () => {
+    const other = '200000000000000002';
+    app.desktop.send = offline;
+    enqueue([]);
+    await vi.advanceTimersByTimeAsync(FAIL_MS);
+    app.enqueue({ channelId: other, label: 'other', message: { ...message, channelId: other, nonce: 'other' }, files: [], mentions: {}, draft: null });
+    await vi.advanceTimersByTimeAsync(FAIL_MS);
+    app.desktop.send = async (m) => acceptedMessage(m);
+    await vi.advanceTimersByTimeAsync(AUTO_RETRY_MS - FAIL_MS);
+    expect(shown()).toEqual([]);
+    expect(app.outgoing(other)[0]?.status).toBe('failed');
+    await vi.advanceTimersByTimeAsync(FAIL_MS);
+    expect(app.outgoing(other)).toEqual([]);
+  });
+
+  it('remembers a reconnect while sending and retries only once for it', async () => {
+    app.desktop.send = offline;
+    enqueue([]);
+    app.online();
+    await vi.advanceTimersByTimeAsync(2 * FAIL_MS);
+    expect(calls).toBe(2);
+    expect(shown()).toEqual(['failed']);
+  });
+
   it('starts its upload no more often than that', async () => {
     app.desktop.uploadLimit = offline;
     enqueue([new File(['x'], 'a.txt')]);

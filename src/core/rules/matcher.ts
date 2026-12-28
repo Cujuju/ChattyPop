@@ -24,7 +24,7 @@ import { questionSignature } from './ruleStore';
 import { RuleCatchUp } from './catchUp';
 import { textMessage } from '../queries/messageText';
 import { CATCH_UP_TURN_ROWS } from './catchUpRead';
-import { errorMessage } from '@shared/errors';
+import { taskFailed, taskSucceeded } from '../coreTask';
 
 /** How a message came to a check, and what is still open about it. */
 interface CheckContext extends QuestionContext {
@@ -294,8 +294,12 @@ export class RuleMatcher {
 
   /** Coalesces catch-up until synchronous plugin activation and settings callbacks finish. */
   requestCatchUp(): void {
-    void this.catchUp.request(true).catch((error: unknown) => {
-      if (!this.ended && this.db.open) console.warn('[rules] catch-up interrupted:', errorMessage(error));
+    this.background('rule catch-up', this.catchUp.request(true));
+  }
+
+  private background(task: string, work: Promise<unknown>): void {
+    void work.then(() => taskSucceeded(task), (error: unknown) => {
+      if (!this.ended && this.db.open) taskFailed(task, error);
     });
   }
 
@@ -319,9 +323,7 @@ export class RuleMatcher {
         due.push({ m, req });
       } else this.engine.kinds.settle({ eventId, m, answers: null });
     }
-    void this.judgeAll(due).catch((error: unknown) => {
-      if (!this.ended && this.db.open) console.warn('[rules] catch-up judgment failed:', errorMessage(error));
-    });
+    if (due.length) this.background('rule catch-up judgments', this.judgeAll(due));
   }
 
   /** Batches past-message judgments and processes results as missed messages, a turn after the group `before` it: a limited rule takes messages in order. All feature questions share the first request’s provider route. */

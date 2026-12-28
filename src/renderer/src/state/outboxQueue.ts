@@ -134,7 +134,12 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
   const pumping = new Set<string>();
   let nextId = 0;
   let saveSeq = 0;
-  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  const retries = new Map<number, ReturnType<typeof setTimeout>>();
+  let connection = 0;
+  const cancelRetry = (id: number): void => {
+    clearTimeout(retries.get(id));
+    retries.delete(id);
+  };
   const [dismissed, setDismissed] = createSignal<ReadonlySet<string>>(new Set());
 
   /** The channel's messages not yet sent, oldest first; a failed one holds those behind it. */
@@ -174,6 +179,7 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
   /** Idempotent: a timed-out send that lands later and a retry that succeeds may both finish it. */
   function finish(channelId: string, id: number): void {
     if (!entries.delete(id)) return;
+    cancelRetry(id);
     setOutbox(channelId, (list) => list.filter((o) => o.id !== id));
     save();
   }
@@ -215,7 +221,7 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
     }
     save();
     for (const channelId of new Set(records.map((r) => r.channelId))) void pump(channelId);
-    retryUnreachable();
+    retryHeads();
   }
 
   /** `sent`, or 'timeout' once `ms` passes first; `sent` keeps running. */
@@ -261,6 +267,7 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
       for (let head = outgoing(channelId)[0]; head && head.status !== 'failed' && deps.unlocked(); head = outgoing(channelId)[0]) {
         const { id } = head;
         const e = entries.get(id)!;
+        const started = connection;
         const firstSentBefore = e.firstSentAt;
         /** Uploads from an earlier attempt: if the desktop let them go, this attempt uploads again. */
         let reused = e.uploads !== null;
@@ -322,7 +329,13 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
           e.confirmed = false;
           patch(channelId, id, { status: 'failed', error: failure, phase: null, progress: null });
           undismiss(channelId);
-          if (e.unreachable) scheduleRetry();
+          if (e.unreachable && entries.has(id) && deps.unlocked()) {
+            if (connection !== started) retryHead(channelId);
+            else retries.set(id, setTimeout(() => {
+              retries.delete(id);
+              retryHead(channelId);
+            }, AUTO_RETRY_MS));
+          }
         }
       }
     } finally {
@@ -330,38 +343,39 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
     }
   }
 
-  function scheduleRetry(): void {
-    clearTimeout(retryTimer);
-    retryTimer = setTimeout(retryUnreachable, AUTO_RETRY_MS);
+  function retryUnreachable(): void {
+    connection++;
+    retryHeads();
+  }
+
+  function retryHeads(): void {
+    for (const channelId of Object.keys(outbox)) retryHead(channelId);
   }
 
   /**
-   * Resends each channel's failed head that may not have reached Discord, while Discord still dedupes its nonce (on
+   * Resends the channel's failed head that may not have reached Discord, while Discord still dedupes its nonce (on
    * reconnect, and every AUTO_RETRY_MS while one waits); one whose post never went retries any time. Past that, only
    * the owner's Retry sends it, after a warning.
    */
-  function retryUnreachable(): void {
+  function retryHead(channelId: string): void {
     if (!deps.unlocked()) return;
-    let waiting = false;
-    for (const [channelId, list] of Object.entries(outbox)) {
-      const head = list[0];
-      const e = head?.status === 'failed' ? entries.get(head.id) : undefined;
-      if (!head || !e?.unreachable) continue;
-      if (e.firstSentAt === null || deps.now() - e.firstSentAt < NONCE_DEDUPE_MS) {
-        waiting = true;
-        resend(channelId, head.id, false);
-      } else {
-        e.unreachable = false;
-        patch(channelId, head.id, { error: CHECK_FIRST });
-      }
+    const head = outgoing(channelId)[0];
+    const e = head?.status === 'failed' ? entries.get(head.id) : undefined;
+    if (!head || !e?.unreachable) return;
+    if (e.firstSentAt === null || deps.now() - e.firstSentAt < NONCE_DEDUPE_MS) {
+      resend(channelId, head.id, false);
+    } else {
+      cancelRetry(head.id);
+      e.unreachable = false;
+      patch(channelId, head.id, { error: CHECK_FIRST });
     }
-    if (waiting) scheduleRetry();
   }
 
   /** Sends the channel's failed head again, then the rest behind it; `confirmed`: the owner asked (no nonce deadline). */
   function resend(channelId: string, id: number, confirmed: boolean): void {
     const e = entries.get(id);
     if (!e || e.job.files.length < e.fileCount) return;
+    cancelRetry(id);
     e.confirmed = confirmed;
     update(channelId, id, { status: 'queued', error: null });
     const before = saveSeq;
@@ -397,7 +411,7 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
 
   /** Posting locked: the automatic retry stops; pumps stop before their next send. */
   function suspend(): void {
-    clearTimeout(retryTimer);
+    for (const id of retries.keys()) cancelRetry(id);
   }
 
   /**
@@ -407,7 +421,7 @@ export function createOutbox<D>(deps: OutboxDeps<D>) {
   function resume(): void {
     untrack(() => {
       for (const [channelId, list] of Object.entries(outbox)) if (list[0]?.status === 'queued') void pump(channelId);
-      retryUnreachable();
+      retryHeads();
     });
   }
 

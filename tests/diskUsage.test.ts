@@ -71,15 +71,23 @@ describe('media folder size', () => {
   it('reads the files of a changed folder only: added, removed and replaced ones', async () => {
     const dir = media();
     const read = reader(dir);
+    // Give each mutation its own settled timestamp even when the filesystem clock hasn't ticked.
+    const changed = (folder: string): void => {
+      const stamp = new Date(Date.now() - MS_PER_HOUR);
+      utimesSync(folder, stamp, stamp);
+    };
     expect(await read()).toEqual({ bytes: 2 * FILE_BYTES, files: 2 });
     expect(await read()).toEqual({ bytes: 2 * FILE_BYTES, files: 0 });
 
     writeFileSync(join(dir, 'shard', 'added.bin'), Buffer.alloc(FILE_BYTES));
+    changed(join(dir, 'shard'));
     expect(await read()).toEqual({ bytes: 3 * FILE_BYTES, files: 2 });
     writeFileSync(join(dir, 'other.partial'), Buffer.alloc(3 * FILE_BYTES));
     renameSync(join(dir, 'other.partial'), join(dir, 'other.bin'));
+    changed(dir);
     expect(await read()).toEqual({ bytes: 5 * FILE_BYTES, files: 1 });
     rmSync(join(dir, 'shard'), { recursive: true });
+    changed(dir);
     expect(await read()).toEqual({ bytes: 3 * FILE_BYTES, files: 1 });
     expect(await read()).toEqual({ bytes: 3 * FILE_BYTES, files: 0 });
   });
