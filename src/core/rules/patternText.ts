@@ -42,11 +42,15 @@ function decoysWith(blank: string): readonly Form[] {
   const withoutSigns = (form: Form): Form => (sent) => form(sent).replace(TOKEN_SIGNS, blank);
   /** An id with the digit at `i` blanked, which leaves runs shorter than an id. */
   const cutId = (id: string, i: number): string => (id.length < MIN_ID_DIGITS ? id : id.slice(0, i) + blank + id.slice(i + 1));
-  // The two cuts are far apart, so any short run of digits is whole after one of them.
+  // The middle cut keeps both ends intact when a pattern requires a short number at each end.
   const cutEarly = (id: string): string => cutId(id, id.length - MIN_ID_DIGITS);
+  const cutMiddle = (id: string): string => cutId(id, Math.floor(id.length / 2));
   const cutLate = (id: string): string => cutId(id, MIN_ID_DIGITS - 1);
   const asWord = (id: string): string => WORD.repeat(id.length).slice(0, id.length);
-  return [withoutSigns(decoy('<', cutEarly, blank)), decoy(blank, cutLate, blank), decoy(blank, cutEarly, '>'), withoutSigns(decoy(blank, asWord, blank))];
+  return [
+    withoutSigns(decoy('<', cutEarly, blank)), decoy(blank, cutLate, blank), decoy(blank, cutEarly, '>'),
+    withoutSigns(decoy(blank, cutMiddle, blank)), withoutSigns(decoy(blank, asWord, blank)),
+  ];
 }
 const DECOYS = BLANKS.map((blank) => ({ blank, forms: decoysWith(blank) }));
 const decoysFor = (re: RegExp): readonly Form[] => (DECOYS.find(({ blank }) => !re.source.includes(blank)) ?? DECOYS[0]!).forms;
@@ -108,7 +112,12 @@ export class PatternText {
 
   /** A token as people read it: its name, or what is left without the brackets and number nobody sees. */
   private shown(token: Token): string {
-    return this.nameOf(token) ?? token.sent.replace(TOKEN_NUMBER, '').slice(1, -1);
+    const name = this.nameOf(token);
+    if (name !== null) return name;
+    const label = token.sent.replace(TOKEN_NUMBER, '').slice(1, -1);
+    // A bare mention prefix must not join the following word into a name like @here.
+    const next = this.text[token.at + token.sent.length];
+    return /^[@#]/.test(label) && next && /\S/.test(next) ? label + ' ' : label;
   }
 
   /** The message with each token in the form given, or as people read it for null. */

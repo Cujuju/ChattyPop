@@ -20,6 +20,17 @@ const matches = (pattern: string, text: string) => !!prepareText({ pattern, spec
 const words = (spec: Partial<PatternSpec>) => buildPattern({ ...EMPTY_PATTERN_SPEC, ...spec });
 
 describe('the text a pattern reads', () => {
+  it('ignores required numbers split across both ends of the same id', () => {
+    const both = words({ allOf: ['*42*', '*99*'] });
+    expect(matches(both, 'hi <@137993856894514280>')).toBe(false);
+    expect(matches(both, '42 99')).toBe(true);
+  });
+
+  it('keeps an unknown mention separate from the following word', () => {
+    expect(matches('@here', `${STRANGER}here`)).toBe(false);
+    expect(matches('@here', `${STRANGER}@here`)).toBe(true);
+  });
+
   it.each([
     '42', '/42/', '/.*42.*/', '/(?=.*42)hi/', '/\\d+/', '/\\D*\\d+\\D*/', '/\\b\\d{3,}\\b/', '/\\d{10}/', '/[^\\w\\s]\\d+/',
     '/42|<3/', '/42|a < b/', '/42|<\\s*50/', '/42|<(?:\\s|5)/', '/42|<[\\d ]/', '/42|</', '/@\\d+/', '/#\\d+/', '/\\w:\\d+/', '/@.*42/', '/>\\s*\\d+/', '/~\\d+/', '/\\d+\\s*</',
