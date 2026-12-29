@@ -26,8 +26,8 @@
   "packageManager": "pnpm@12.29.0",
   "dependencies": {
     "@cujuju/electron-updates": "link:../solidjs-toolkit/packages/electron-updates",
-    "@cujuju/solid-reorder-list": "github:Cujuju/solid-reorder-list#v0.3.0-rc.4",
-    "@cujuju/solidjs-color-picker": "0.3.0",
+    "@cujuju/solidjs-reorder-list": "link:../solidjs-toolkit/packages/reorder-list",
+    "@cujuju/solidjs-color-picker": "link:../solidjs-toolkit/packages/color-picker",
     "@cujuju/solidjs-hold-action": "0.1.0",
     "@cujuju/solidjs-hooks": "link:../solidjs-toolkit/packages/hooks",
     "@cujuju/solidjs-pattern-workshop": "link:../solidjs-toolkit/packages/pattern-workshop",
