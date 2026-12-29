@@ -4,66 +4,70 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChattyPop</title>
-<meta name="description" content="ChattyPop is a free desktop app for Windows and macOS that archives the Discord channels you choose, then helps you search, summarize and act on them.">
+<meta name="description" content="Archive, search and automate your Discord. Free for Windows and macOS.">
 <meta property="og:title" content="ChattyPop">
-<meta property="og:description" content="Archive, search and automate your Discord. A free desktop app for the channels you choose.">
+<meta property="og:description" content="Archive, search and automate your Discord. Free for Windows and macOS.">
 <meta property="og:type" content="website">
+<meta name="color-scheme" content="dark">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/AtkinsonHyperlegibleNext-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="site.js"></script>
 </head>
 <body>
-<a class="skip" href="#features">Skip to the features</a>
-
 <header class="bar">
-  <a class="brand" href="#top"><img src="icon.svg" alt="" width="32" height="32">ChattyPop</a>
-  <nav aria-label="Features" id="nav"></nav>
+  <a class="brand" href="#top"><img src="icon.svg" alt="" width="34" height="34">ChattyPop</a>
+  <nav aria-label="Page"><a href="#rules">Rules</a><a href="#features">Features</a><a href="#plugins">Plugins</a></nav>
   <a class="button" href="#install">Install</a>
 </header>
 
 <main id="top">
-  <section class="intro">
+  <section class="hero">
     <h1>Archive, search and automate your Discord</h1>
-    <div class="intro-text">
-      <p>ChattyPop is a desktop app that archives the channels you choose, then helps you search, summarize and act on them. It is built from plugins, so you can add your own.</p>
-      <p class="fine">Free and open source, for Windows and macOS. An unofficial client: <a href="#risk">know the risk</a>.</p>
-    </div>
-    <p class="actions"><a class="button" href="#install">Install ChattyPop</a> <a class="quiet" href="#features">See the features</a></p>
-    <figure>
-      <a class="picture" href="shots/home.webp" title="Open full size"><img src="shots/home.webp" width="1440" height="864" fetchpriority="high" alt="ChattyPop: channels on the left, a chat below, and panels for the summary, alerts and links above it."></a>
-      <figcaption class="fine">The app, with made-up people and messages.</figcaption>
-    </figure>
+    <p>Free for Windows and macOS.</p>
+    <a class="shot" href="shots/home.webp" title="Open full size"><img src="shots/home.webp" width="1440" height="864" fetchpriority="high" alt="ChattyPop: channels on the left, a chat below, and panels for the summary, alerts and links above it."></a>
   </section>
 
-  <div id="features"></div>
-  <noscript><p class="noscript">This list needs JavaScript. The same features are in the <a href="https://github.com/Cujuju/ChattyPop#readme">README</a>.</p></noscript>
+  <section id="rules">
+    <h2>Rules</h2>
+    <p>Pick what to watch for. Pick what happens.</p>
+    <div class="pair">
+      <a class="shot" href="shots/rules.webp" title="Open full size"><img src="shots/rules.webp" width="1010" height="921" loading="lazy" alt="The rule editor. The rule Crash reports looks for crash words in messages with an image, then alerts, tags the message and writes it to a file."></a>
+      <ul id="examples"></ul>
+    </div>
+  </section>
 
-  <section class="install" id="install">
-    <h2>Install ChattyPop</h2>
+  <section id="features">
+    <h2>Features</h2>
+    <div id="cards"></div>
+    <ul id="more"></ul>
+    <p class="fine">* Needs a plugin that isn’t in the public marketplace. People and messages shown are made up.</p>
+    <noscript><p>The features need JavaScript to show. They are also in the <a href="https://github.com/Cujuju/ChattyPop#readme">README</a>.</p></noscript>
+  </section>
+
+  <section id="plugins">
+    <h2>Plugins</h2>
+    <p>Most features are plugins. Switch them on or off, or write your own.</p>
+    <div class="pair">
+      <a class="shot" href="shots/plugins.webp" title="Open full size"><img src="shots/plugins.webp" width="800" height="571" loading="lazy" alt="Plugins in Settings: each with its version, what it does and a switch."></a>
+      <div class="code"><h3>A whole plugin</h3><div id="source"></div></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
     <div class="downloads">
-      <div>
-        <h3>Windows</h3>
-        <p>For Windows 10 and 11. Run the Setup file. If SmartScreen warns you, choose More info, then Run anyway.</p>
-        <a class="button" href="https://github.com/Cujuju/ChattyPop/releases/latest">Get the Windows installer</a>
-      </div>
-      <div>
-        <h3>macOS</h3>
-        <p>For Apple silicon (arm64) and Intel (x64). macOS blocks the first open; allow it in System Settings, under Privacy &amp; Security.</p>
-        <a class="button" href="https://github.com/Cujuju/ChattyPop/releases/latest">Get the macOS disk image</a>
-      </div>
+      <div><a class="button" href="https://github.com/Cujuju/ChattyPop/releases/latest">Windows</a><p>If SmartScreen warns you: More info, Run anyway.</p></div>
+      <div><a class="button" href="https://github.com/Cujuju/ChattyPop/releases/latest">macOS</a><p>If it’s blocked: allow it in Privacy &amp; Security.</p></div>
     </div>
-    <div class="risk" id="risk">
-      <h3>Know the risk</h3>
-      <p>ChattyPop is not made by, affiliated with or endorsed by Discord. It reads Discord with your own account. Automating a user account is against Discord’s Terms of Service, and Discord may suspend or ban accounts that do it. You use it at your own risk, without warranty.</p>
-    </div>
+    <p class="risk"><strong>Unofficial.</strong> ChattyPop isn’t made or endorsed by Discord. It uses your own account, which is against Discord’s terms and could get you banned. Use it at your own risk.</p>
   </section>
 </main>
 
 <footer>
-  <a href="https://github.com/Cujuju/ChattyPop">Source code</a>
+  <a href="https://github.com/Cujuju/ChattyPop">Source</a>
   <a href="https://github.com/Cujuju/ChattyPop-Plugins-Public">Plugins</a>
-  <a href="https://github.com/Cujuju/ChattyPop/issues">Report a problem</a>
+  <a href="https://github.com/Cujuju/ChattyPop/issues">Issues</a>
   <a href="https://github.com/Cujuju/ChattyPop/blob/main/LICENSE">MIT license</a>
 </footer>
 </body>
