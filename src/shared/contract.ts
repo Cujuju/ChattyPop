@@ -263,7 +263,8 @@ export interface CoreMethods {
   rules(): Rule[];
   /** Main reports successful automatic message sends, independent of rule and plugin lifetimes. */
   recordAutomaticPost(messageId: string): void;
-  automaticPostsThisHour(): number;
+  claimAutomaticPost(): void;
+  automaticPostsThisHour(): { attempts: number; posted: number };
   /** Throws with a message for the editor. Returns the new rule's id. */
   createRule(input: RuleInput): number;
   updateRule(id: number, input: RuleInput): void;

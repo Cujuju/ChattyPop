@@ -77,7 +77,7 @@ export const testMainPlugin: TestMainPluginFn = async (main, core, o = {}) => {
     diag,
     core: coreClient,
     // Shares both Discord lanes without automatic-post waits. Posting starts unlocked; separate posting-lock tests cover the unlocking contract.
-    discord: { paced: o.discord ?? NO_DISCORD, prompt: o.discord ?? NO_DISCORD, humanPause: async () => undefined, posting: { unlocked: async () => true }, posted: () => undefined, spacer: new ActionSpacer(async () => 0) },
+    discord: { paced: o.discord ?? NO_DISCORD, prompt: o.discord ?? NO_DISCORD, humanPause: async () => undefined, posting: { unlocked: async () => true }, claimPost: async () => undefined, posted: () => undefined, spacer: new ActionSpacer(async () => 0) },
     emojiIndex: { all: () => Object.values(emojis).flat(), forGuild: async (_api, guildId) => [...(emojis[guildId] ?? [])] },
     mediaDir: side.mediaDir,
     sync: {

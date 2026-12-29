@@ -1,5 +1,6 @@
 // Rule event identities and settlement across live, catch-up, rejudge and nested trigger paths.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DISCORD_POSTS_PER_HOUR_MAX } from '@shared/discord';
 import { MS_PER_HOUR } from '@shared/units';
 import type { JevFeature } from '@shared/settings';
 import { ARRIVAL } from '../src/core/arrival';
@@ -12,6 +13,22 @@ import { hostRuleStack, ruleInput } from './hostRules';
 import { activateProbe, includeProbe, probeAction } from './pluginRuleProbe';
 
 includeProbe();
+
+it('retains pending and failed attempts across rule services until the rolling hour expires', () => {
+  const db = tempDb();
+  let at = Date.now();
+  const service = () => hostRuleStack(db, () => undefined, () => null, undefined, () => at).rules;
+  const first = service();
+  first.claimAutomaticPost();
+  at++;
+  for (let i = 1; i < DISCORD_POSTS_PER_HOUR_MAX; i++) first.claimAutomaticPost();
+  const next = service();
+  expect(() => next.claimAutomaticPost()).toThrow('limit');
+  expect(next.automaticPostAttempts()).toBe(DISCORD_POSTS_PER_HOUR_MAX);
+  at += MS_PER_HOUR - 1;
+  next.claimAutomaticPost();
+  expect(() => first.claimAutomaticPost()).toThrow('limit');
+});
 
 it('counts distinct automatic posts across rules until their rolling hour expires', () => {
   const db = tempDb();

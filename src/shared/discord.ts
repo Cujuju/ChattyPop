@@ -165,6 +165,9 @@ export function snowflakeArg(v: unknown, what: string): string {
 /** Directory group holding DMs; also Discord's route segment for them (/channels/@me/<id>). */
 export const DM_GUILD_ID = '@me';
 
+/** Rolling hour of automated message and reaction attempts across plugins. */
+export const DISCORD_POSTS_PER_HOUR_MAX = 60;
+
 /** Characters in one message for an account without Nitro. */
 export const DISCORD_TEXT_MAX = 2000;
 /** Attachments one message can carry. */

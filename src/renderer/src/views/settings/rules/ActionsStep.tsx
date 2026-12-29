@@ -1,4 +1,5 @@
 // Ordered rule actions and compatible kind selection.
+import { DISCORD_POSTS_PER_HOUR_MAX } from '@shared/discord';
 import { createAutomaticPostCount } from '@/state/rules';
 import { coverageText } from '@/plugins/presentation';
 import { For, Index, Show, createSignal, untrack } from 'solid-js';
@@ -19,7 +20,13 @@ import styles from './Rules.module.css';
 
 function AutomaticPostCount() {
   const posts = createAutomaticPostCount();
-  return <span class={styles.hint}>{posts() === undefined ? posts.failure : `${posts()} automatic posts in the last hour across all plugins`}</span>;
+  return (
+    <span class={styles.hint}>
+      <Show when={posts()} fallback={posts.failure}>
+        {(count) => <>{count().posted} messages posted · {count().attempts} of {DISCORD_POSTS_PER_HOUR_MAX} attempts in the last hour across all plugins. Includes reactions and failed sends. Edits are free.</>}
+      </Show>
+    </span>
+  );
 }
 
 /** Ordered actions followed by the rule-wide limit and posting permission. */

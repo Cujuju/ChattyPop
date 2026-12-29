@@ -29,6 +29,7 @@ export interface PluginDiscordDeps {
   posting: PostingGate;
   /** Shared by every plugin: one automatic action at a time, each a pause after the last. */
   spacer: ActionSpacer;
+  claimPost(): Promise<void>;
   posted(messageId: string): void;
 }
 
@@ -58,14 +59,19 @@ export class ActionSpacer {
 const ACTION_PART = /^channels\/\d+\/(attachments|messages\/\d+\/ack)$/;
 
 /** `client` checking each route plugins may call, and waiting its turn before each action. Read per call: a plugin without Discord never touches them. */
-function pluginRoutes(lane: () => DiscordClient, spacer: () => ActionSpacer): DiscordClient {
+function pluginRoutes(lane: () => DiscordClient, spacer: () => ActionSpacer, claimPost: () => Promise<void>): DiscordClient {
   const checked = <T>(method: Parameters<typeof assertPluginRoute>[0], path: string, send: () => Promise<T>, action = true): Promise<T> => {
     try {
       assertPluginRoute(method, path);
     } catch (err) {
       return Promise.reject(err);
     }
-    return action ? spacer().turn().then(send) : send();
+    if (!action) return send();
+    return spacer().turn().then(async () => {
+      // The route allowlist admits only reaction additions for PUT. Retries inside the client share the claim.
+      if (method === 'PUT' || (method === 'POST' && isMessagePost(path))) await claimPost();
+      return send();
+    });
   };
   return {
     get: <T>(path: string, query?: DiscordQuery, opts?: RequestOptions) => checked('GET', path, () => lane().get<T>(path, query, opts), false),
@@ -90,10 +96,10 @@ export interface GuildEmojis {
 
 /** Plugin `plugin`'s view of Discord: only `get` unless it declares Discord writes; no member reaches the API itself. */
 export function pluginDiscord<D extends PluginDescriptor>(plugin: D, d: PluginDiscordDeps): PluginDiscord<D> {
-  const routed = pluginRoutes(() => d.paced, () => d.spacer);
+  const routed = pluginRoutes(() => d.paced, () => d.spacer, () => d.claimPost());
   const reader: DiscordReader = { get: <T>(path: string, query?: DiscordQuery) => routed.get<T>(path, query) };
   if (plugin.discord?.write !== true) return reader as PluginDiscord<D>;
-  const writer = postingClient(pluginRoutes(() => d.prompt, () => d.spacer), d.posting);
+  const writer = postingClient(pluginRoutes(() => d.prompt, () => d.spacer, () => d.claimPost()), d.posting);
   const post = async <T>(method: 'post' | 'postOnce', path: string, json: unknown, opts?: WriteOptions): Promise<T> => {
     const result = await writer[method]<T>(path, json, opts);
     if (isMessagePost(path) && isObj(result) && typeof result['id'] === 'string') d.posted(result['id']);

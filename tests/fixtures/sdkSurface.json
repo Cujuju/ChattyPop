@@ -1,5 +1,5 @@
 {
-  "version": "4.21.0",
+  "version": "4.22.0",
   "modules": {
     "@plugin-sdk/shared": [
       "ACCOUNT_AUTHS",
@@ -22,6 +22,7 @@
       "DEFAULT_DISCORD_CHAT_SETTINGS",
       "DEFAULT_PHONE_LOOK",
       "DISCORD_FILES_PER_MESSAGE_MAX",
+      "DISCORD_POSTS_PER_HOUR_MAX",
       "DISCORD_TEXT_MAX",
       "DISCORD_UPLOAD_BYTES_MAX",
       "DM_CHANNEL_TYPE",

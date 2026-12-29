@@ -1,5 +1,6 @@
 // Rule handlers: storage, the engine's reload, Alert history, Jev re-asks and the change events, kept together
 // so every path does all of them.
+import { DISCORD_POSTS_PER_HOUR_MAX } from '@shared/discord';
 import { MS_PER_HOUR } from '@shared/units';
 import type { AppEvent } from '@shared/contract';
 import { ruleSubject, type Rule, type RuleInput, type RulePreview, type RuleRun, type RuleSpec } from '@shared/rules';
@@ -32,6 +33,20 @@ export class RuleService {
       ruleId: (key) => managedRuleId(db, key),
     });
     engine.kinds.bindWrites(this);
+  }
+
+  /** The core writer reserves synchronously before dispatch. Failed and pending writes keep their slots. */
+  claimAutomaticPost(): void {
+    const at = this.now();
+    this.db.prepare('DELETE FROM automatic_post_attempts WHERE at <= ?').run(at - MS_PER_HOUR);
+    if (this.automaticPostAttempts(at) >= DISCORD_POSTS_PER_HOUR_MAX)
+      throw new Error(`Automatic Discord posting limit reached (${DISCORD_POSTS_PER_HOUR_MAX} attempts in the last hour across all plugins).`);
+    this.db.prepare('INSERT INTO automatic_post_attempts (at) VALUES (?)').run(at);
+    this.emit({ type: 'rules-changed' });
+  }
+
+  automaticPostAttempts(at = this.now()): number {
+    return this.db.prepare('SELECT count(*) FROM automatic_post_attempts WHERE at > ?').pluck().get(at - MS_PER_HOUR) as number;
   }
 
   recordAutomaticPost(id: string): void {

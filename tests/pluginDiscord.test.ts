@@ -44,7 +44,7 @@ function host(gap = 0) {
   const pauses: number[] = [];
   const posted = vi.fn();
   const spacer = new ActionSpacer(async () => gap);
-  return { paced, prompt, pauses, discord: { posted, paced, prompt, humanPause: async () => void pauses.push(pauses.length), posting: { unlocked: async () => true }, spacer } };
+  return { paced, prompt, pauses, discord: { claimPost: vi.fn(async () => undefined), posted, paced, prompt, humanPause: async () => void pauses.push(pauses.length), posting: { unlocked: async () => true }, spacer } };
 }
 
 const contextFor = <D extends PluginDescriptor>(plugin: D, h: ReturnType<typeof host>) =>
@@ -102,6 +102,21 @@ describe('main ctx.discord', () => {
     h.prompt.post = async () => { throw new Error('refused'); };
     await expect(first.post(`channels/${C}/messages`, {})).rejects.toThrow('refused');
     expect(h.discord.posted.mock.calls).toEqual([[M], [M]]);
+    expect(h.discord.claimPost).toHaveBeenCalledTimes(3);
+  });
+
+  it('shares the last attempt across concurrent plugins and still allows edits', async () => {
+    const h = host();
+    h.discord.claimPost.mockRejectedValue(new Error('limit')).mockResolvedValueOnce(undefined);
+    const writer = (id: string) => contextFor(definePlugin({ manifest: manifest(id), discord: { write: true } }), h).discord;
+    const first = writer('first');
+    const second = writer('second');
+    const path = `channels/${C}/messages`;
+    const results = await Promise.allSettled([first.post(path, {}), second.postOnce(path, {})]);
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    await expect(second.put(`${path}/${M}/reactions/x/@me`)).rejects.toThrow('limit');
+    await first.patch(`${path}/${M}`, {});
+    expect(h.prompt.sent).toEqual([`post ${path}`, `patch ${path}/${M}`]);
   });
 
   it("refuses routes the client doesn't send for plugins, and paths outside the API, before anything goes", async () => {
