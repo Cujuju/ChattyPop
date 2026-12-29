@@ -2,6 +2,7 @@
 import { acceptedMessage } from './postedMessageFixture';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
+import { POSTING_PLUGIN_ID } from '@shared/posting';
 
 // Uses Solid’s browser runtime so reactive state runs as in a window.
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
@@ -12,8 +13,8 @@ const env = vi.hoisted(() => ({
   setOn: (_ids: string[]): void => undefined,
   idbReads: [] as string[],
 }));
-vi.mock('virtual:bundled-plugins/shared', () => ({
-  default: [{ manifest: env.manifest('unlocker'), unlocks: { posting: true } }, { manifest: env.manifest('plain') }],
+vi.mock('virtual:bundled-plugins/shared', async () => ({
+  default: [(await import('./postingPlugin')).postingPlugin, { manifest: env.manifest('plain') }],
   catalog: null,
 }));
 vi.mock('../src/renderer/src/state/plugins', async () => {
@@ -60,7 +61,7 @@ const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve
 
 describe('the posting lock in a window', () => {
   it('locked until the list arrives, unlocked while the unlocking plugin is on, locked again when it turns off', async () => {
-    env.setOn(['unlocker']);
+    env.setOn([POSTING_PLUGIN_ID]);
     expect(postingUnlocked()).toBe(false);
     env.setOn(['plain']);
     env.setLoaded(true);
@@ -68,14 +69,14 @@ describe('the posting lock in a window', () => {
     await settled();
     // The outbox hasn't taken over left-over queues while locked.
     expect(env.idbReads).toEqual([]);
-    env.setOn(['plain', 'unlocker']);
+    env.setOn(['plain', POSTING_PLUGIN_ID]);
     expect(postingUnlocked()).toBe(true);
     await settled();
     expect(env.idbReads).toEqual(['outbox:']);
     env.setOn(['plain']);
     expect(postingUnlocked()).toBe(false);
     // Once per page: unlocking again takes nothing over a second time.
-    env.setOn(['unlocker']);
+    env.setOn([POSTING_PLUGIN_ID]);
     await settled();
     expect(env.idbReads).toEqual(['outbox:']);
   });

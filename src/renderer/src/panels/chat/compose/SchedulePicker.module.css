@@ -1,0 +1,105 @@
+/* Calendar and typed time fields; appearance comes from the host's look vocabulary. */
+.header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cp-space-6);
+  height: calc(var(--cp-panel-header-h) + var(--cp-safe-top));
+  padding: var(--cp-safe-top) var(--cp-space-4) 0 var(--cp-panel-pad-x);
+}
+
+.iconButton {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: var(--cp-btn-h);
+  height: var(--cp-btn-h);
+  padding: 0;
+}
+
+.icon {
+  width: var(--cp-text-xl);
+  height: var(--cp-text-xl);
+}
+
+.calendar {
+  padding: var(--cp-space-4);
+}
+
+.month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cp-space-4);
+  margin-bottom: var(--cp-space-4);
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--cp-space-1);
+}
+
+.weekday,
+.day {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  text-align: center;
+}
+
+.weekday {
+  padding-block: var(--cp-space-2);
+}
+
+.day {
+  min-height: var(--cp-touch-h);
+  padding: 0;
+}
+
+.time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--cp-space-6);
+  margin: 0;
+  padding: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-2);
+}
+
+.number {
+  width: calc(2 * var(--cp-btn-h));
+  min-height: var(--cp-btn-h);
+  text-align: center;
+}
+
+.period {
+  display: flex;
+  gap: var(--cp-space-1);
+}
+
+.periodButton {
+  min-width: var(--cp-btn-h);
+  min-height: var(--cp-btn-h);
+  padding: 0 var(--cp-space-4);
+}
+
+.footer {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: end;
+  gap: var(--cp-space-4);
+  padding: var(--cp-space-6);
+  padding-bottom: max(var(--cp-space-6), var(--cp-safe-bottom));
+}
+
+.action {
+  min-height: var(--cp-btn-h);
+  padding: var(--cp-space-3) var(--cp-space-6);
+}

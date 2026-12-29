@@ -1,0 +1,10 @@
+/* Structure only; the host vocabulary owns the details window's look. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-6);
+}
+
+.description {
+  min-height: var(--cp-alt-text-h);
+}

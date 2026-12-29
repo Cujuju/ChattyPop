@@ -1,0 +1,111 @@
+/* Full-width slash-command popover, within the room above the box (popoverRoom.ts). CommandBar.module.css styles option
+   entry. Structure only; theme supplies appearance. */
+.menu {
+  position: absolute;
+  right: var(--cp-composer-inset-right);
+  bottom: 100%;
+  left: var(--cp-composer-inset-left);
+  z-index: var(--cp-z-popover);
+  display: flex;
+  max-height: min(var(--cp-command-menu-max-h), calc(var(--popover-room, var(--cp-command-menu-max-h)) - var(--cp-space-4)));
+  margin-bottom: var(--composer-popover-lift);
+  overflow: hidden;
+}
+
+/* The groups' rail on the left: one mark per group; the group holding the selected command is lit. */
+.rail {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--cp-space-3);
+  padding: var(--cp-space-4) var(--cp-space-3);
+  overflow-y: auto;
+}
+
+.railItem {
+  display: grid;
+  place-items: center;
+  padding: var(--cp-space-1);
+}
+
+/* Phone: each group mark is a standard-size tap target. */
+:global(html[data-surface='companion']) .railItem {
+  width: var(--cp-btn-h-sm);
+  height: var(--cp-btn-h-sm);
+}
+
+.menuList {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 var(--cp-space-2) var(--cp-space-2);
+  overflow-y: auto;
+}
+
+.menuHeading {
+  position: sticky;
+  top: 0;
+  z-index: var(--cp-z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-3);
+  margin: 0;
+  padding: var(--cp-space-4) var(--cp-space-3) var(--cp-space-3);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-5);
+  padding: var(--cp-space-3) var(--cp-space-4);
+}
+
+.appIcon,
+.appMark,
+.clock {
+  flex: 0 0 auto;
+  width: var(--cp-command-app-icon);
+  height: var(--cp-command-app-icon);
+}
+
+.railMark {
+  width: var(--cp-command-rail-mark);
+  height: var(--cp-command-rail-mark);
+}
+
+.headingMark {
+  width: var(--cp-icon-lg);
+  height: var(--cp-icon-lg);
+}
+
+.appMark {
+  display: grid;
+  place-items: center;
+}
+
+.menuText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.menuNameLine {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cp-space-4);
+}
+
+.menuOptional {
+  padding-left: var(--cp-space-4);
+}
+
+.menuDescription {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuEmpty {
+  margin: 0;
+  padding: var(--cp-space-4);
+}

@@ -1,0 +1,146 @@
+/* The draft stash: Stash, and the pile of stashed sheets behind the box. Structure only; the theme supplies the look. */
+
+/* Nothing stashed: Stash alone, in the typing line's slot at the box's end, clear of the log's jump control. */
+.root {
+  position: absolute;
+  right: var(--cp-typing-inset-end, 0px);
+  bottom: 100%;
+  left: 0;
+  z-index: var(--cp-z-popover);
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--stash-flag-drop);
+  pointer-events: none;
+}
+
+.root > * {
+  pointer-events: auto;
+}
+
+/* A pile: in the bar's flow over the box, so the footer grows by it and the log clears it. No z-index here, so the
+   sheets' own stack in the bar (under the box, over its glass) holds. Its end stays clear of the box's round corner.
+   It paints over the sheets it holds, so it and the pile let the pointer through to them. */
+.root[data-piled='true'] {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  z-index: auto;
+  align-items: flex-end;
+  gap: var(--cp-space-4);
+  margin-bottom: 0;
+  padding-right: var(--cp-composer-radius);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  height: var(--cp-stash-sheet-strip);
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cp-space-1);
+  height: 100%;
+  padding: 0 var(--cp-space-3);
+}
+
+.icon {
+  flex: none;
+  width: var(--cp-text-xs);
+  height: var(--cp-text-xs);
+}
+
+/* As wide as its widest draft's line, up to the cap; longer lines end in an ellipsis. */
+.pile {
+  display: flex;
+  flex-direction: column;
+  width: fit-content;
+  max-width: min(var(--cp-stash-sheet-w), 60%);
+  min-width: 0;
+}
+
+.root > .pile {
+  pointer-events: none;
+}
+
+/* Each sheet shows a strip above the one in front; its foot runs under that one (the front's under the box). Its
+   z-index sits it under the box, which paints in flow, and over the bar's glass (also -1, earlier in the bar). */
+.sheet {
+  position: relative;
+  z-index: -1;
+  display: flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+  height: calc(var(--cp-stash-sheet-strip) + var(--cp-stash-sheet-tuck));
+  margin-bottom: calc(-1 * var(--cp-stash-sheet-tuck));
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.sheet:nth-last-child(2) {
+  margin-inline: var(--cp-stash-sheet-step);
+}
+
+.sheet:nth-last-child(3) {
+  margin-inline: calc(2 * var(--cp-stash-sheet-step));
+}
+
+.sheetText {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-2);
+  min-width: 0;
+  text-align: start;
+  height: var(--cp-stash-sheet-strip);
+  padding: 0 var(--cp-space-4);
+}
+
+.drop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: var(--cp-stash-sheet-strip);
+  padding: 0 var(--cp-space-4);
+}
+
+/* Every stashed draft, from "+N more": across the box's width, like the box's other popovers. */
+.list {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  z-index: var(--cp-z-popover);
+  display: flex;
+  flex-direction: column;
+  max-height: var(--cp-command-menu-max-h);
+  margin-bottom: var(--cp-space-2);
+  padding: var(--cp-space-2);
+  overflow-y: auto;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.restore {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-1);
+  min-width: 0;
+  padding: var(--cp-space-3) var(--cp-space-4);
+  text-align: start;
+}
+
+.line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

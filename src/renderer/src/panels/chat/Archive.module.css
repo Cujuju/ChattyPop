@@ -54,7 +54,7 @@
 }
 
 /* The footer column over the log's bottom: the typing line in its slot (--cp-composer-typing-slot), then the footer
-   items (a posting plugin's message box). Item popovers place against it. */
+   items (the message box, and plugins'). Item popovers place against it. */
 .footer {
   position: absolute;
   inset: auto 0 var(--cp-footer-room);

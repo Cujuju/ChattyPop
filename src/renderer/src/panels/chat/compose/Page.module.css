@@ -1,0 +1,129 @@
+/* The "+" pages (New Thread, Create Poll), as Discord iOS's: full-screen on the phone, a dialog on the desktop. Structure
+   only; the theme supplies the look. */
+
+/* A modal dialog filling the screen: header, scrolling body, then what sits on the bottom edge. */
+.page {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+}
+
+.page[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* On the desktop, from the "+" menu: a centred dialog at a bot form's width, as tall as its content allows (fixed: % is of the window). */
+:global(html:not([data-surface='companion'])) .page {
+  width: min(var(--cp-bot-modal-w), calc(100% - 2 * var(--cp-dialog-inset)));
+  height: fit-content;
+  max-height: calc(100% - 2 * var(--cp-dialog-inset));
+  margin: auto;
+}
+
+/* Back or close, the title, then the page's action (Post); the title column takes what's left. */
+.header {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: var(--cp-touch-h) 1fr var(--cp-touch-h);
+  align-items: center;
+  gap: var(--cp-space-4);
+  padding: calc(var(--cp-safe-top) + var(--cp-space-4)) var(--cp-space-6) var(--cp-space-4);
+}
+
+.headerButton {
+  display: grid;
+  place-items: center;
+  width: var(--cp-touch-h);
+  height: var(--cp-touch-h);
+  padding: 0;
+}
+
+.headerIcon {
+  width: var(--cp-thumb-icon);
+  height: var(--cp-thumb-icon);
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title[data-centred='true'] {
+  align-items: center;
+  text-align: center;
+}
+
+.headerAction {
+  justify-self: end;
+  min-height: var(--cp-touch-h);
+  padding: 0;
+  white-space: nowrap;
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--cp-space-6);
+  min-height: 0;
+  padding: var(--cp-space-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* New Thread: its fields sit at the bottom, over the message box, as Discord's. */
+.body[data-end='true'] {
+  justify-content: flex-end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-3);
+}
+
+.input {
+  width: 100%;
+  min-height: var(--cp-touch-h);
+}
+
+.threadMark {
+  display: grid;
+  place-items: center;
+  width: var(--cp-attach-action-disc);
+  height: var(--cp-attach-action-disc);
+}
+
+.threadIcon {
+  width: var(--cp-thumb-icon);
+  height: var(--cp-thumb-icon);
+}
+
+/* A labelled switch in a card: its title over its note, the switch at the end. */
+.switchCard {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-6);
+  padding: var(--cp-space-6);
+}
+
+.switchText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--cp-space-1);
+  min-width: 0;
+}
+
+/* New Thread's message box on the bottom edge. */
+.composer {
+  flex: 0 0 auto;
+  padding: var(--cp-space-4) var(--cp-space-6) max(var(--cp-space-6), var(--cp-safe-bottom));
+}

@@ -1,0 +1,178 @@
+/* Wrapping command bar with name, option pills and trailing field. Replaces the composer textarea and uses its scroll cap. */
+/* The bar and the list above it, as one focus region; it adds no box of its own. */
+.region {
+  display: contents;
+}
+
+.bar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cp-space-2);
+  min-width: 0;
+  min-height: var(--cp-composer-btn);
+  max-height: var(--cp-composer-input-max-h);
+  padding: var(--cp-space-3) var(--cp-space-2);
+  overflow-y: auto;
+}
+
+.barName {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--cp-space-2);
+  white-space: nowrap;
+}
+
+.clear {
+  flex: 0 0 auto;
+}
+
+/* An option: its name, then its value field or file button, then × for an optional one. */
+.pill {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--cp-space-2);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--cp-command-pill-h);
+  padding: 0 var(--cp-space-3);
+}
+
+.pillName {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.pillName::after {
+  content: ':';
+}
+
+/* The value field reads as part of the pill (look.inlineField). */
+.pillInput,
+.barTail {
+  height: auto;
+  padding: 0;
+}
+
+.pillInput {
+  min-width: var(--cp-command-pill-input-min-w);
+  max-width: 100%;
+  field-sizing: content;
+}
+
+.pillFile {
+  min-width: 0;
+  max-width: var(--cp-command-pill-file-max-w);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pillRemove {
+  flex: 0 0 auto;
+}
+
+/* Trailing option-name field fills remaining width. */
+.barTail {
+  flex: 1 1 var(--cp-command-tail-min-w);
+  min-width: 0;
+}
+
+/* Option values and optional fields appear above the bar, within the room there (popoverRoom.ts). */
+.popup {
+  position: absolute;
+  right: var(--cp-composer-inset-right);
+  bottom: 100%;
+  left: var(--cp-composer-inset-left);
+  z-index: var(--cp-z-popover);
+  display: flex;
+  flex-direction: column;
+  max-height: min(var(--cp-command-menu-max-h), calc(var(--popover-room, var(--cp-command-menu-max-h)) - var(--cp-space-4)));
+  margin-bottom: var(--composer-popover-lift);
+  padding: var(--cp-space-2);
+  overflow-y: auto;
+}
+
+.popupHead {
+  position: sticky;
+  top: 0;
+  z-index: var(--cp-z-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cp-space-1) var(--cp-space-4);
+  padding: var(--cp-space-3) var(--cp-space-4);
+}
+
+.popupDescription {
+  min-width: 0;
+}
+
+.popupHeading {
+  margin: 0;
+  padding: var(--cp-space-3) var(--cp-space-4);
+}
+
+.popupList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.popupItem {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-5);
+  padding: var(--cp-space-3) var(--cp-space-4);
+}
+
+.popupLabel,
+.popupHint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popupLabel {
+  flex: 0 1 auto;
+}
+
+.popupHint {
+  flex: 1 1 0;
+}
+
+.popupStatus {
+  margin: 0;
+  padding: var(--cp-space-4);
+}
+
+/* Unfilled optional fields follow value suggestions as labeled chips. */
+.popupOptional {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cp-space-3);
+  padding: var(--cp-space-3) var(--cp-space-4);
+}
+
+.popupOptional .popupHeading {
+  padding: 0;
+}
+
+.popupChip {
+  min-height: var(--cp-command-chip-h);
+  padding: 0 var(--cp-space-4);
+}
+
+/* Phone: the pills' × grow for a thumb (the chips follow --cp-seg-h, phone.css). */
+:global(html[data-surface='companion']) .pillRemove,
+:global(html[data-surface='companion']) .clear {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--cp-command-pill-h);
+  min-height: var(--cp-command-pill-h);
+}

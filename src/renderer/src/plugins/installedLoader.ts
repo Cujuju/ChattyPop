@@ -4,6 +4,7 @@ import type { PluginDescriptor } from '@shared/bundledTypes';
 import { hostModules, publishHostModules } from '@shared/hostModules';
 import { INSTALLED_INDEX, INSTALLED_PAGE_ENTRY_META, INSTALLED_PHONE_PATH, INSTALLED_SCHEME, PHONE_INDEX_ID, pageSectionKey } from '@shared/installedBrowser';
 import { acceptInstalled, missingImportsFrom } from '@shared/installedCheck';
+import { withoutOwnPostingUi } from '@shared/hostPosting';
 import { HOST_MODULES, parseInstalledManifest, type HostModuleId, type InstalledManifest, type TierHostModules } from '@shared/installedPlugins';
 import { checkSlotViews, type SlotViewsOf } from '@shared/slots';
 import { windowSurface } from '@/api';
@@ -129,7 +130,7 @@ export async function loadRenderers(io: LoaderIo, shared: readonly SharedLoaded[
       const mod = await io.load(io.url(manifest.id, manifest.browser.renderer));
       const entry = ownDefault<RendererPlugin>(mod, manifest.id, (e) => e.plugin?.manifest?.id, 'renderer.js');
       checkSlotViews(manifest.id, entry.plugin.slots, entry.contributions as SlotViewsOf);
-      return { value: entry };
+      return { value: withoutOwnPostingUi(manifest.sdk, entry) };
     } catch (err) {
       removeStyles();
       return { error: err };

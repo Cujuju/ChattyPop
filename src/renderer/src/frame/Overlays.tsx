@@ -13,6 +13,7 @@ import { PersonView } from '@/views/person/PersonView';
 import { ConversationView } from '@/views/conversation/ConversationView';
 import { ForwardWindow } from '@/views/forward/ForwardWindow';
 import { PollVotesWindow } from '@/views/pollVotes/PollVotesWindow';
+import { CreatePollWindows } from '@/views/createPoll/CreatePollWindows';
 import { NewMessageWindow } from '@/views/newMessage/NewMessageWindow';
 import { DmDialog } from '@/views/dmDialog/DmDialog';
 import { DeleteMessageDialog } from '@/views/deleteMessage/DeleteMessageDialog';
@@ -33,6 +34,7 @@ export function Overlays() {
       <Show when={postingUnlocked()}>
         <ReminderDialog />
         <NewMessageWindow />
+        <CreatePollWindows />
         <DmDialog />
         <DeleteMessageDialog />
         <ModifyAttachmentDialog />

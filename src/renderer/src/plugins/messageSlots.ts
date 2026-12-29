@@ -1,7 +1,7 @@
 // The message slots (docs/plugin-architecture.md §3): the Archive view's footer and unread banner, and a hovered message's bar, placed
 // independent of renderer startup.
 import type { Component } from 'solid-js';
-import { HOST_HOVER_ACTIONS, type HostChatFooterItemId, type HostHoverActionId, type HostHoverEmojiItemId } from '@shared/anchors';
+import { type HostChatFooterItemId, type HostHoverActionId, type HostHoverEmojiItemId } from '@shared/anchors';
 import type { ArchiveAttachment, ArchiveMessage, DirectoryChannel } from '@shared/contract';
 import type { PluginDescriptor } from '@shared/bundledTypes';
 import { declaredItems, placeSlot, type SlotAnchorOf, type SlotItem } from './slotItems';
@@ -65,8 +65,6 @@ export type HostChatFooterItem = SlotItem<ChatFooterView> & { id: HostChatFooter
 export type HostHoverEmojiItem = SlotItem<HoverBarView> & { id: HostHoverEmojiItemId };
 export type HostHoverAction = SlotItem<HoverBarView> & { id: HostHoverActionId };
 
-/** The host's hover actions: anchors only, drawing nothing; a posting plugin places its Edit, Reply and Forward at them. */
-export const HOST_HOVER_ACTION_ANCHORS: readonly HostHoverAction[] = HOST_HOVER_ACTIONS.map((id) => ({ id, Component: () => null }));
 /** A descriptor paired with its message-slot contributions. */
 export interface MessageSlotEntry {
   plugin: PluginDescriptor;

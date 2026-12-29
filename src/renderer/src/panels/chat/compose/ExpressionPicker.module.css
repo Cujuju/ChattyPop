@@ -1,0 +1,179 @@
+/* The expression picker: a popover over the box on the desktop, a sheet under it on the phone. Structure only. */
+
+/* Right-aligned popover at the theme's size or the owner's (pickerResize.ts), bounded by the panel's width and the room
+   above the typing line (popoverRoom.ts) minus a gap. */
+.root {
+  --picker-room-w: calc(100% - var(--cp-composer-inset-left) - var(--cp-composer-inset-right));
+  --picker-room-h: calc(var(--popover-room, var(--cp-picker-h)) - var(--cp-space-4));
+  position: absolute;
+  right: var(--cp-composer-inset-right);
+  bottom: 100%;
+  z-index: var(--cp-z-popover);
+  display: flex;
+  flex-direction: column;
+  width: min(var(--picker-size-w, var(--cp-picker-w)), var(--picker-room-w));
+  min-width: min(var(--cp-picker-min-w), var(--picker-room-w));
+  height: var(--picker-size-h, var(--cp-picker-h));
+  min-height: min(var(--cp-picker-min-h), var(--picker-room-h));
+  max-height: var(--picker-room-h);
+  margin-bottom: var(--composer-popover-lift);
+}
+
+/* Resize grips (pickerResize.ts) over the free edges, the top and the left, and their corner. */
+.grip {
+  position: absolute;
+  z-index: var(--cp-z-resize);
+}
+
+.grip[data-edge='n'] {
+  inset: 0 0 auto var(--cp-window-grip-corner);
+  height: var(--cp-window-grip);
+}
+
+.grip[data-edge='w'] {
+  inset: var(--cp-window-grip-corner) auto 0 0;
+  width: var(--cp-window-grip);
+}
+
+.grip[data-edge='nw'] {
+  inset: 0 auto auto 0;
+  width: var(--cp-window-grip-corner);
+  height: var(--cp-window-grip-corner);
+}
+
+/* Phone: a sheet in the keyboard's place under the box, behind the keyboard while that is up: the theme's
+   --cp-sheet-place-h tall. The Archive view keeps the box and the log above it (ChatFooterProps.holdSheetPlace). */
+.sheet {
+  /* As tall as it goes, from the screen's bottom up to the app's top bar. The keyboard takes none of it here: the
+     sheet lies behind a raised one, as tall as the view's room for it. */
+  --expression-sheet-max-h: calc(
+    var(--visible-h, var(--cp-screen-visible-h)) - env(safe-area-inset-top) - var(--cp-header-stripe-h) - var(--cp-thumb-btn) - 2 * var(--cp-space-2)
+  );
+  /* The tabs' own height clears the search under them. */
+  --cp-picker-search-top: 0;
+  position: fixed;
+  inset: auto 0 0;
+  z-index: var(--cp-z-popover);
+  display: flex;
+  flex-direction: column;
+  height: var(--cp-sheet-place-h);
+  max-height: var(--expression-sheet-max-h);
+  padding: 0 env(safe-area-inset-right) var(--cp-safe-bottom) env(safe-area-inset-left);
+}
+
+/* The emoji tab's rail is glass over its list, down to the screen's edge: it takes the home-bar inset from the sheet. */
+.sheet[data-tab='emoji'] {
+  --cp-picker-inset-bottom: var(--cp-safe-bottom);
+  padding-bottom: 0;
+}
+
+/* Pulled up: over the log and the box, and above the keyboard a search raises. */
+.sheet[data-expanded='true'] {
+  bottom: var(--cp-keyboard-inset);
+  height: calc(var(--expression-sheet-max-h) - var(--cp-keyboard-inset));
+}
+
+/* The grabber (phone) over the tabs. */
+.head {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+}
+
+/* The sheet's grip (pullToClose): a touch that starts on it pulls the sheet, never the page. Its thumb-tall tabs
+   start at the sheet's top, the grabber lying in the air over their labels: the height saved goes to the list.
+   Without tabs the head is the grabber's strip. */
+.sheet .head {
+  position: relative;
+  min-height: calc(var(--cp-sheet-grabber-h) + 2 * var(--cp-space-2));
+  touch-action: none;
+}
+
+.sheet .tabs {
+  padding-top: 0;
+}
+
+.grabber {
+  position: absolute;
+  top: var(--cp-space-2);
+  left: 50%;
+  width: var(--cp-sheet-grabber-w);
+  height: var(--cp-sheet-grabber-h);
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.tabs {
+  display: flex;
+  flex: 0 0 auto;
+  padding: var(--cp-space-4) var(--cp-space-4) 0;
+}
+
+.segments {
+  gap: 0;
+  padding: 0;
+}
+
+:root .segments > :global(.csb-btn):nth-child(n) {
+  height: var(--cp-btn-h);
+  padding-inline: var(--cp-space-4);
+}
+
+.segments > :global(.csb-btn) + :global(.csb-btn)::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc((100% - var(--cp-icon-sm)) / 2);
+  width: var(--cp-border-w);
+  height: var(--cp-icon-sm);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 var(--cp-space-4) var(--cp-space-4);
+  overflow-y: auto;
+}
+
+.stickerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--cp-picker-sticker), 1fr));
+  gap: var(--cp-space-2);
+}
+
+.sticker,
+.gif {
+  display: grid;
+  place-items: center;
+}
+
+.sticker {
+  aspect-ratio: 1;
+  padding: var(--cp-space-2);
+}
+
+.stickerArt {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  object-fit: contain;
+}
+
+/* GIFs in balanced columns, each at its own aspect ratio (Discord's masonry). */
+.gifGrid {
+  columns: var(--cp-picker-gif-cols);
+  column-gap: var(--cp-space-2);
+}
+
+.gif {
+  width: 100%;
+  margin-bottom: var(--cp-space-2);
+  overflow: hidden;
+  break-inside: avoid;
+}
+
+.gifVideo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
