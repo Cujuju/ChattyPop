@@ -1,5 +1,6 @@
 // Rule handlers: storage, the engine's reload, Alert history, Jev re-asks and the change events, kept together
 // so every path does all of them.
+import { MS_PER_HOUR } from '@shared/units';
 import type { AppEvent } from '@shared/contract';
 import { ruleSubject, type Rule, type RuleInput, type RulePreview, type RuleRun, type RuleSpec } from '@shared/rules';
 import type { Db } from '../db';
@@ -31,6 +32,17 @@ export class RuleService {
       ruleId: (key) => managedRuleId(db, key),
     });
     engine.kinds.bindWrites(this);
+  }
+
+  recordAutomaticPost(id: string): void {
+    const at = this.now();
+    this.db.prepare('DELETE FROM automatic_posts WHERE posted_at <= ?').run(at - MS_PER_HOUR);
+    const inserted = this.db.prepare('INSERT OR IGNORE INTO automatic_posts (message_id, posted_at) VALUES (?, ?)').run(id, at);
+    if (inserted.changes) this.emit({ type: 'rules-changed' });
+  }
+
+  automaticPostsThisHour(): number {
+    return this.db.prepare('SELECT count(*) FROM automatic_posts WHERE posted_at > ?').pluck().get(this.now() - MS_PER_HOUR) as number;
   }
 
   /** Tells rule-kind owners a stored rule changed, with its spec after the edit. */

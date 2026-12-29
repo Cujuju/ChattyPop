@@ -180,7 +180,7 @@ describe('plugins’ ctx.discord writes', () => {
   function writer() {
     const state = { list: LOCKED };
     const prompt = owner();
-    const ctx = pluginDiscord(writerPlugin as { manifest: typeof writerPlugin.manifest; discord: { write: true } }, { paced: owner(), prompt, humanPause: async () => undefined, posting: postingGate(async () => state.list), spacer: new ActionSpacer(async () => 0) });
+    const ctx = pluginDiscord(writerPlugin as { manifest: typeof writerPlugin.manifest; discord: { write: true } }, { paced: owner(), prompt, humanPause: async () => undefined, posting: postingGate(async () => state.list), posted: () => undefined, spacer: new ActionSpacer(async () => 0) });
     return { state, prompt, ctx };
   }
 

@@ -1,11 +1,12 @@
 // Exposes embedded-session reads to all plugins. Writes require declared permission in types/runtime and an unlocked posting state.
 // Every call must be a route the live client itself sends (discordRoutes.ts); automatic actions are spaced like a person's.
+import { isObj } from '@shared/normalize';
 import { sleep } from '@shared/async';
 import type { PluginDescriptor } from '@shared/bundledTypes';
 import type { GuildEmoji } from '@shared/emoji';
 import type { DiscordClient, DiscordQuery, DiscordReader, RequestOptions, WriteOptions } from '../discord/client';
 import type { GuildEmojiIndex } from '../discord/guildEmojis';
-import { assertPluginRoute } from './discordRoutes';
+import { assertPluginRoute, isMessagePost } from './discordRoutes';
 import { postingClient, type PostingGate } from './posting';
 
 /** Posting on the owner's behalf: writes aren't paced, so a post's one wait is this pause. */
@@ -28,6 +29,7 @@ export interface PluginDiscordDeps {
   posting: PostingGate;
   /** Shared by every plugin: one automatic action at a time, each a pause after the last. */
   spacer: ActionSpacer;
+  posted(messageId: string): void;
 }
 
 /** Spaces automatic actions (posts, edits, deletes, reactions) across all plugins: each waits `gap` after the previous one. */
@@ -92,10 +94,15 @@ export function pluginDiscord<D extends PluginDescriptor>(plugin: D, d: PluginDi
   const reader: DiscordReader = { get: <T>(path: string, query?: DiscordQuery) => routed.get<T>(path, query) };
   if (plugin.discord?.write !== true) return reader as PluginDiscord<D>;
   const writer = postingClient(pluginRoutes(() => d.prompt, () => d.spacer), d.posting);
+  const post = async <T>(method: 'post' | 'postOnce', path: string, json: unknown, opts?: WriteOptions): Promise<T> => {
+    const result = await writer[method]<T>(path, json, opts);
+    if (isMessagePost(path) && isObj(result) && typeof result['id'] === 'string') d.posted(result['id']);
+    return result;
+  };
   const client: DiscordClient & AutomaticPosting = {
     ...reader,
-    post: <T>(path: string, json: unknown, opts?: WriteOptions) => writer.post<T>(path, json, opts),
-    postOnce: <T>(path: string, json: unknown, opts?: WriteOptions) => writer.postOnce<T>(path, json, opts),
+    post: <T>(path: string, json: unknown, opts?: WriteOptions) => post<T>('post', path, json, opts),
+    postOnce: <T>(path: string, json: unknown, opts?: WriteOptions) => post<T>('postOnce', path, json, opts),
     put: (path, opts) => writer.put(path, opts),
     putJson: <T>(path: string, json: unknown, opts?: WriteOptions) => writer.putJson<T>(path, json, opts),
     patch: <T>(path: string, json: unknown, opts?: WriteOptions) => writer.patch<T>(path, json, opts),

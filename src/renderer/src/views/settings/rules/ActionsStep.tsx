@@ -1,4 +1,5 @@
 // Ordered rule actions and compatible kind selection.
+import { createAutomaticPostCount } from '@/state/rules';
 import { coverageText } from '@/plugins/presentation';
 import { For, Index, Show, createSignal, untrack } from 'solid-js';
 import { NEW_RULE_LIMIT } from '@shared/ruleLimit';
@@ -15,6 +16,11 @@ import { ActionBody } from './ActionBody';
 import { Field, Step } from './fields';
 import { AddPicker } from './pickers';
 import styles from './Rules.module.css';
+
+function AutomaticPostCount() {
+  const posts = createAutomaticPostCount();
+  return <span class={styles.hint}>{posts() === undefined ? posts.failure : `${posts()} automatic posts in the last hour across all plugins`}</span>;
+}
 
 /** Ordered actions followed by the rule-wide limit and posting permission. */
 export function ActionsStep(props: {
@@ -150,6 +156,7 @@ export function ActionsStep(props: {
             <Field label="Post to Discord as you" for="rule-discord-send">
               <div class={styles.inline}>
                 <Switch id="rule-discord-send" checked={props.discordSend} onChange={props.onDiscordSend} />
+                <AutomaticPostCount />
                 <For each={actsAsYouNotes()}>{(Note) => <Note />}</For>
               </div>
               <p class={styles.warn} role="note">

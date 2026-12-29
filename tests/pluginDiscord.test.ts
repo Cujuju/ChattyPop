@@ -42,8 +42,9 @@ function host(gap = 0) {
   const paced = hostClient();
   const prompt = hostClient();
   const pauses: number[] = [];
+  const posted = vi.fn();
   const spacer = new ActionSpacer(async () => gap);
-  return { paced, prompt, pauses, discord: { paced, prompt, humanPause: async () => void pauses.push(pauses.length), posting: { unlocked: async () => true }, spacer } };
+  return { paced, prompt, pauses, discord: { posted, paced, prompt, humanPause: async () => void pauses.push(pauses.length), posting: { unlocked: async () => true }, spacer } };
 }
 
 const contextFor = <D extends PluginDescriptor>(plugin: D, h: ReturnType<typeof host>) =>
@@ -86,6 +87,21 @@ describe('main ctx.discord', () => {
       'upload https://upload.example/slot',
     ]);
     expect(ctx.discord).not.toBe(h.prompt);
+  });
+
+  it('counts only successful message posts across writers and both send methods', async () => {
+    const h = host();
+    const writer = (id: string) => contextFor(definePlugin({ manifest: manifest(id), discord: { write: true } }), h).discord;
+    h.prompt.post = h.prompt.postOnce = async <T>() => ({ id: M }) as T;
+    const first = writer('first');
+    await first.post(`channels/${C}/messages`, {});
+    await writer('second').postOnce(`channels/${C}/messages?foo=1`, {});
+    await first.post(`channels/${C}/attachments`, {});
+    await first.post(`channels/${C}/messages/${M}/ack`, {});
+    await first.patch(`channels/${C}/messages/${M}`, {});
+    h.prompt.post = async () => { throw new Error('refused'); };
+    await expect(first.post(`channels/${C}/messages`, {})).rejects.toThrow('refused');
+    expect(h.discord.posted.mock.calls).toEqual([[M], [M]]);
   });
 
   it("refuses routes the client doesn't send for plugins, and paths outside the API, before anything goes", async () => {

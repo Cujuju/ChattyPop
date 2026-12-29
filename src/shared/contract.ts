@@ -261,6 +261,9 @@ export interface CoreMethods {
   rankSearch(text: string, hits: SearchHit[]): Promise<SearchHit[] | null>;
   /** The owner's rules, in run order. */
   rules(): Rule[];
+  /** Main reports successful automatic message sends, independent of rule and plugin lifetimes. */
+  recordAutomaticPost(messageId: string): void;
+  automaticPostsThisHour(): number;
   /** Throws with a message for the editor. Returns the new rule's id. */
   createRule(input: RuleInput): number;
   updateRule(id: number, input: RuleInput): void;

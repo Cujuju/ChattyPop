@@ -20,8 +20,10 @@ import { rankSearch } from './searchRankers';
 
 export const ruleHandlers = (
   rules: () => RuleService,
-): Pick<CoreMethods, 'rules' | 'createRule' | 'updateRule' | 'deleteRule' | 'setRuleGroup' | 'ruleRuns' | 'rulePreview'> => ({
+): Pick<CoreMethods, 'rules' | 'recordAutomaticPost' | 'automaticPostsThisHour' | 'createRule' | 'updateRule' | 'deleteRule' | 'setRuleGroup' | 'ruleRuns' | 'rulePreview'> => ({
   rules: () => rules().list(),
+  recordAutomaticPost: (id) => rules().recordAutomaticPost(id),
+  automaticPostsThisHour: () => rules().automaticPostsThisHour(),
   createRule: (input) => rules().create(input),
   updateRule: (id, input) => rules().update(id, input),
   deleteRule: (id) => rules().remove(id),

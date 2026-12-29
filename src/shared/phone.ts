@@ -50,6 +50,7 @@ export const PHONE_CORE_METHODS = [
   'ownCommands',
   'rules',
   'ruleRuns',
+  'automaticPostsThisHour',
   'lastSeenAt',
   'plugins',
   // The owner's own Discord id: their messages are theirs to edit, their typing isn't shown to them.
