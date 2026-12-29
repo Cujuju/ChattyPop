@@ -196,12 +196,9 @@ importers:
       '@cujuju/electron-updates':
         specifier: link:../solidjs-toolkit/packages/electron-updates
         version: link:../solidjs-toolkit/packages/electron-updates
-      '@cujuju/solid-reorder-list':
-        specifier: github:Cujuju/solid-reorder-list#v0.3.0-rc.4
-        version: https://codeload.github.com/Cujuju/solid-reorder-list/tar.gz/d7b9502b6b79df8f045446836c761b9f53274919(solid-js@1.9.18)
       '@cujuju/solidjs-color-picker':
-        specifier: 0.3.0
-        version: 0.3.0(solid-js@1.9.18)
+        specifier: link:../solidjs-toolkit/packages/color-picker
+        version: link:../solidjs-toolkit/packages/color-picker
       '@cujuju/solidjs-hold-action':
         specifier: 0.1.0
         version: 0.1.0(solid-js@1.9.18)
@@ -214,6 +211,9 @@ importers:
       '@cujuju/solidjs-pill-number-picker':
         specifier: 0.6.1
         version: 0.6.1(@cujuju/solidjs-hooks@solidjs-toolkit+packages+hooks)(solid-js@1.9.18)
+      '@cujuju/solidjs-reorder-list':
+        specifier: link:../solidjs-toolkit/packages/reorder-list
+        version: link:../solidjs-toolkit/packages/reorder-list
       '@cujuju/solidjs-seg-buttons':
         specifier: 0.3.0
         version: 0.3.0(solid-js@1.9.18)
@@ -437,17 +437,6 @@ packages:
     resolution: {integrity: sha512-hfk/eZ6B6BolsfbR6mtZmzf/5gNoCKsMb2Bn0gg8fDNLcCLoxETOFv5LcWH9VnptlkNQNrPcdGlYv+vdTc8eng==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
-
-  '@cujuju/solid-reorder-list@https://codeload.github.com/Cujuju/solid-reorder-list/tar.gz/d7b9502b6b79df8f045446836c761b9f53274919':
-    resolution: {gitHosted: true, integrity: sha512-L5lzXJ8/JYJXwNuV7ManxKcu+qmEENY4GE8puJBFrPAdf0AY3bCNirGRWDXVU6GnmZkx+dy5Gr48MfDze9O02w==, tarball: https://codeload.github.com/Cujuju/solid-reorder-list/tar.gz/d7b9502b6b79df8f045446836c761b9f53274919}
-    version: 0.3.0-rc.4
-    peerDependencies:
-      solid-js: ^1.8.0
-
-  '@cujuju/solidjs-color-picker@0.3.0':
-    resolution: {integrity: sha512-ETPit9BjLft6QkiKyx1DERheAJylpaF0cjgbE6/OwTmzxZHUrKfEYFGLO55u9EQGLUISinKVbu/GfecdHUcnpw==}
-    peerDependencies:
-      solid-js: '>=1.7.0'
 
   '@cujuju/solidjs-hold-action@0.1.0':
     resolution: {integrity: sha512-rYBrqjeHk5puTbd55xRKDLe0BCUkufFl1xl6Y8ubiPINpGEMTSnnP22OF5bYRLMoFUgWPX7C98PWM3ayqrXd3g==}
@@ -3133,14 +3122,6 @@ snapshots:
   '@capacitor/status-bar@9.0.2(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
-
-  '@cujuju/solid-reorder-list@https://codeload.github.com/Cujuju/solid-reorder-list/tar.gz/d7b9502b6b79df8f045446836c761b9f53274919(solid-js@1.9.18)':
-    dependencies:
-      solid-js: 1.9.18
-
-  '@cujuju/solidjs-color-picker@0.3.0(solid-js@1.9.18)':
-    dependencies:
-      solid-js: 1.9.18
 
   '@cujuju/solidjs-hold-action@0.1.0(solid-js@1.9.18)':
     dependencies:

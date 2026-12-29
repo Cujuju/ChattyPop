@@ -1,4 +1,4 @@
-/* @cujuju/solid-reorder-list: in place of its default CSS. The primitive owns transform, transition, z-index and position. */
+/* @cujuju/solidjs-reorder-list: in place of its default CSS. The primitive owns transform, transition, z-index and position. */
 
 /* A row that drags: its text doesn't select, and the pointer says it can be picked up. */
 [data-reorder-id] {
