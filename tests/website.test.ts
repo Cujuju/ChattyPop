@@ -1,67 +1,47 @@
-// The brochure's content (website/): its themes match the app's, and every screenshot and link has its target.
+// The website: links, screenshots and icons resolve, and its sample plugin works.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PLUGIN_API_VERSION } from '@shared/plugins';
-import { BUILT_IN_THEME_IDS, THEME_LABELS } from '@shared/settings';
+import { BUILT_IN_THEME_IDS } from '@shared/settings';
 import { ARRIVAL } from '../src/core/arrival';
 import { PluginHost } from '../src/core/plugins/host';
 import { tempDb, tempDir } from './helpers';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const THEME_DIR = resolve(ROOT, 'src/renderer/src/theme');
 
-interface Theme { id: string; name: string; scheme: string; colors: Record<string, string> }
-interface Feature { id: string; shot?: string }
-interface Section { id: string; lead?: Feature; features: Feature[] }
+interface Feature { id: string; text: string; icon: string; color: string; shot?: string }
 
 /** The site is plain JavaScript outside every tsconfig, so its modules load by path. */
 const load = async <T>(file: string): Promise<T> => (await import(pathToFileURL(resolve(ROOT, 'website', file)).href)) as T;
-const { THEMES } = await load<{ THEMES: Theme[] }>('content/themes.js');
-const { SECTIONS, HOME_THEME } = await load<{ SECTIONS: Section[]; HOME_THEME: string }>('content/features.js');
+const { FEATURES, RULES } = await load<{ FEATURES: Feature[]; RULES: { then: { color: string }[] }[] }>('content/features.js');
 const { SAMPLE_PLUGIN } = await load<{ SAMPLE_PLUGIN: Record<string, string> }>('content/samplePlugin.js');
-
-const featuresOf = (section: Section): Feature[] => [...(section.lead ? [section.lead] : []), ...section.features];
-/** The introduction's screenshot, which index.html names. */
-const HOME_SHOT = 'home';
-
-const TOKENS: Record<string, string> = {
-  page: 'surface-4', lit: 'surface-5', deep: 'ground', ink: 'text-1', ink2: 'text-2', muted: 'text-muted', accent: 'accent',
-  violet: 'section-summary', rose: 'section-alerts', sky: 'section-links',
-  orchid: 'section-tags', yellow: 'section-stats',
-};
-
-/** A theme file's tokens from its first block: the ones for the whole theme. */
-function tokensOf(file: string): Record<string, string> {
-  const css = readFileSync(resolve(THEME_DIR, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const block = css.slice(css.indexOf('{') + 1, css.indexOf('}'));
-  return Object.fromEntries([...block.matchAll(/--cp-([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value!.trim()]));
-}
+const { icon } = await load<{ icon: (name: string) => string }>('icons.js');
+const html = readFileSync(resolve(ROOT, 'website/index.html'), 'utf8');
+const css = readFileSync(resolve(ROOT, 'website/styles.css'), 'utf8');
 
 describe('website', () => {
-  it('has every built-in theme, under the name Settings shows', () => {
-    expect(THEMES.map((t) => [t.id, t.name]).sort()).toEqual(BUILT_IN_THEME_IDS.map((id) => [id, THEME_LABELS[id]]).sort());
-  });
-
-  it.each(THEMES.map((t) => [t.id, t] as const))('paints %s in the app’s colours', (id, theme) => {
-    const tokens = { ...tokensOf('tokens.css'), ...(id === 'night' ? {} : tokensOf(`themes/${id}.css`)) };
-    expect(theme.scheme).toBe(tokens['color-scheme']);
-    expect(theme.colors).toEqual(Object.fromEntries(Object.entries(TOKENS).map(([name, token]) => [name, tokens[token]])));
-  });
-
-  it('opens in a known theme and gives every link one target', () => {
-    expect(THEMES.map((t) => t.id)).toContain(HOME_THEME);
-    const html = readFileSync(resolve(ROOT, 'website/index.html'), 'utf8');
-    const page = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
-    const ids = [...page, ...SECTIONS.flatMap((section) => [section.id, ...featuresOf(section).map((feature) => feature.id)])];
+  it('gives every link one target', () => {
+    const ids = [...[...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id!), ...FEATURES.map((feature) => feature.id)];
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
-    expect([...html.matchAll(/ href="#([^"]+)"/g)].map(([, id]) => id).filter((id) => !ids.includes(id))).toEqual([]);
+    expect([...html.matchAll(/ href="#([^"]+)"/g)].map(([, id]) => id!).filter((id) => !ids.includes(id))).toEqual([]);
   });
 
-  it('has a screenshot for every feature that shows one, and no others', () => {
-    const shown = SECTIONS.flatMap(featuresOf).filter((feature) => feature.shot).map((feature) => feature.id);
-    expect(readdirSync(resolve(ROOT, 'website/shots')).sort()).toEqual([HOME_SHOT, ...shown].map((id) => `${id}.webp`).sort());
+  it('has every screenshot it shows, and no others', () => {
+    const page = [...html.matchAll(/ src="shots\/([^"]+)"/g)].map(([, file]) => file!);
+    const shown = FEATURES.filter((feature) => feature.shot).map((feature) => `${feature.id}.webp`);
+    expect(readdirSync(resolve(ROOT, 'website/shots')).sort()).toEqual([...page, ...shown].sort());
+  });
+
+  it('has every icon and colour it names', () => {
+    for (const feature of FEATURES) expect(icon(feature.icon)).toContain('<svg');
+    const colors = [...FEATURES, ...RULES.flatMap((rule) => rule.then)].map((item) => item.color);
+    expect(colors.filter((color) => !css.includes(`--${color}: #`))).toEqual([]);
+  });
+
+  it('counts the built-in themes right', () => {
+    expect(FEATURES.find((feature) => feature.id === 'themes')!.text).toContain(`${BUILT_IN_THEME_IDS.length} built in`);
   });
 
   it('shows a plugin that works as its label says', async () => {
