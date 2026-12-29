@@ -285,6 +285,9 @@ export const LATER_MIGRATIONS: readonly Migration[] = [
   `,
   // Author-sorted reads, per-author channel ranking, covering notable lookups, and normalized owner reactions.
   ownReactionsAndIndexes,
+  `CREATE TABLE automatic_posts (message_id TEXT PRIMARY KEY, posted_at INTEGER NOT NULL) WITHOUT ROWID;
+   CREATE INDEX automatic_posts_time ON automatic_posts(posted_at);`,
+  `CREATE TABLE automatic_post_attempts (at INTEGER NOT NULL);`,
 ];
 
 /**

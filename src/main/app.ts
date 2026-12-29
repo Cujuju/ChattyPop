@@ -364,7 +364,7 @@ void app.whenReady().then(() => {
     secrets: SECRET_FILES,
     diag,
     core,
-    discord: { paced: discordApi, prompt: discordApi.prompt, humanPause: () => pace.humanPause(), posting, spacer: new ActionSpacer(() => pace.automaticPauseMs()) },
+    discord: { paced: discordApi, prompt: discordApi.prompt, humanPause: () => pace.humanPause(), posting, claimPost: () => core.call('claimAutomaticPost'), posted: (id) => core.tell('recordAutomaticPost', id), spacer: new ActionSpacer(() => pace.automaticPauseMs()) },
     emojiIndex,
     mediaDir: media.media,
     sync,

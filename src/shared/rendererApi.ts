@@ -308,6 +308,7 @@ export const RENDERER_CORE_METHODS = [
   'deleteRule',
   'setRuleGroup',
   'ruleRuns',
+  'automaticPostsThisHour',
   'rulePreview',
   'lastSeenAt',
   'selfId',

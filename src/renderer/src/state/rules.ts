@@ -1,8 +1,9 @@
 // Rule editing, run history and managed switches supplied by active plugins.
 import { onCleanup } from '@plugin-sdk/renderer/containment';
 import { keptRead } from '@plugin-sdk/renderer/keptRead';
+import { now } from './clock';
 import { api } from '@/api';
-import { createSignal } from 'solid-js';
+import { createEffect, createSignal, on } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import type { PersonMatch } from '@shared/contract';
 import type { Rule, RuleInput, RulePreview, RuleRun, RuleSpec } from '@shared/rules';
@@ -25,6 +26,15 @@ export const [rulesFilter, setRulesFilter] = createSetting<string>(SETTINGS_KEYS
 /** Runs listed under the open rule. */
 const RUN_PAGE_SIZE = 50;
 const core = api.core;
+
+/** Refresh while the posting controls are visible, including when an old post ages out. */
+export function createAutomaticPostCount() {
+  const count = keyedResource(() => true, () => core.automaticPostsThisHour());
+  const refresh = () => { void count.refetch(); };
+  onCleanup(onAppEvent('rules-changed', refresh));
+  createEffect(on(now, refresh, { defer: true }));
+  return count;
+}
 
 export const rules = keptRead<Rule[]>(() => core.rules(), [], keyedById);
 
