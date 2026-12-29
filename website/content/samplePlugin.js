@@ -1,4 +1,4 @@
-// The plugin the Expand room shows, whole. tests/website.test.ts runs it in the app's plugin host.
+// The plugin the Expand section shows, whole. tests/website.test.ts runs it in the app's plugin host.
 export const SAMPLE_PLUGIN = {
   'plugin.json': `{ "id": "questions", "version": "1.0.0",
   "apiVersion": "3.0.0", "main": "main.mjs" }`,
