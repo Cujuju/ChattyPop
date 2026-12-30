@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppEvent } from '@shared/contract';
 import { DESKTOP_CONNECTED_EVENT, DesktopUnreachableError } from '@shared/desktopConnection';
 import { PHONE_SETTINGS_READ, type PhoneCall } from '@shared/phone';
+import { POSTING_PLUGIN_ID } from '@shared/posting';
 
 // Uses Solid's browser runtime so resources load as in a window.
 vi.mock('solid-js', () => createRequire(import.meta.url)('solid-js/dist/solid.cjs') as Record<string, unknown>);
 vi.mock('solid-js/store', () => createRequire(import.meta.url)('solid-js/store/dist/store.cjs') as Record<string, unknown>);
-vi.mock('virtual:bundled-plugins/shared', () => ({
-  default: [{ manifest: { id: 'unlocker', name: 'unlocker', version: '1.0.0', description: '' }, unlocks: { posting: true } }],
+vi.mock('virtual:bundled-plugins/shared', async () => ({
+  default: [(await import('./postingPlugin')).postingPlugin],
   catalog: null,
 }));
 // What the rules store asks for beside its reads: dialogs and navigation, which need a page.
@@ -29,7 +30,7 @@ type Rules = { rules: Shown; ruleRuns: Shown<{ id: number }[] | undefined>; setO
 type Plugins = { plugins: Shown; pluginsLoaded(): boolean; pluginActive(id: string): boolean };
 
 const UNREACHABLE = new DesktopUnreachableError().message;
-const PLUGIN = { id: 'unlocker', bundled: true, status: 'active', name: 'unlocker', commands: [] };
+const PLUGIN = { id: POSTING_PLUGIN_ID, bundled: true, status: 'active', name: POSTING_PLUGIN_ID, commands: [] };
 
 /** A phone page whose calls the desktop answers from `answers`, except the ones in `lost`. */
 async function phone(lost: string[]) {
@@ -86,11 +87,11 @@ describe('the plugin list', () => {
     p.state.lost.add('plugins');
     p.answers['plugins'] = [{ ...PLUGIN, status: 'disabled' }];
     await p.push({ type: 'plugins-changed' } as AppEvent);
-    expect(pluginActive('unlocker')).toBe(true);
+    expect(pluginActive(POSTING_PLUGIN_ID)).toBe(true);
     expect(plugins.failure).toBe(UNREACHABLE);
     p.state.lost.clear();
     await p.reconnect();
-    expect(pluginActive('unlocker')).toBe(false);
+    expect(pluginActive(POSTING_PLUGIN_ID)).toBe(false);
     expect(plugins.failure).toBeNull();
 
     // An answered read isn't repeated by the next reconnect.

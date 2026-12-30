@@ -1,0 +1,296 @@
+/* Archive composer with attachment, text and expression controls. Structure only; theme supplies appearance. */
+
+/* Its popovers' containing block: they sit on the host's typing line over the box, clear of the Stash flag in its slot
+   (--composer-popover-lift). No stacking context, so their z-index clears the log's jump control. Side insets use
+   --cp-composer-inset-*. */
+.root {
+  --stash-flag-drop: calc((var(--cp-composer-typing-slot) - var(--cp-typing-h)) / 2);
+  --composer-popover-lift: max(
+    calc(var(--cp-typing-h) + var(--cp-typing-gap-below, 0px)),
+    calc(var(--stash-flag-drop) + var(--cp-stash-sheet-strip))
+  );
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* Under the box (the theme's --cp-composer-pad-bottom, the home-bar inset on the phone); the glass fills it. */
+  padding: 0 var(--cp-composer-inset-right) var(--cp-composer-pad-bottom) var(--cp-composer-inset-left);
+}
+
+/* The box, its reply bar inside: what the glass lies under. */
+.bar {
+  position: relative;
+  isolation: isolate; /* keeps the glass's z-index inside the bar */
+  display: flex;
+  flex-direction: column;
+}
+
+/* The glass (look.frost): from --cp-frost-reach above the bar's top (over the host's typing line while it shows), out to
+   the panel's edges and down through the root's bottom padding. */
+.bar::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--cp-frost-reach)) calc(-1 * var(--cp-composer-inset-right)) calc(-1 * var(--cp-composer-pad-bottom))
+    calc(-1 * var(--cp-composer-inset-left));
+  z-index: -1;
+  pointer-events: none;
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Centers buttons and the first text line within --cp-composer-h. */
+.row {
+  --cp-composer-row-pad-block: calc((var(--cp-composer-h) - var(--cp-composer-btn)) / 2 - var(--cp-stroke-w));
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cp-space-1);
+  padding: var(--cp-composer-row-pad-block) var(--cp-space-3);
+}
+
+/* With Send showing, it keeps the same gap to the box's right edge as to its top and bottom. */
+.row:has(.sendButton) {
+  padding-inline-end: var(--cp-composer-send-inset);
+}
+
+/* Picker buttons and Send, after the text: Send first in the markup, so the row runs from its right end. */
+.trailing {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row-reverse;
+  gap: var(--cp-space-1);
+}
+
+/* Desktop text taller than a button (Composer's stackRows, --stack-rows): the buttons wrap under Send, top down (Send,
+   emoji, sticker, GIF), each column as tall as the text holds, further columns to the left; at the box's top, as the row. */
+.row[data-stacked='true'] .trailing {
+  flex-direction: column;
+  flex-wrap: wrap-reverse;
+  max-height: calc(var(--stack-rows) * var(--cp-composer-btn) + (var(--stack-rows) - 1) * var(--cp-space-1));
+}
+
+/* Phone text that wraps: one column of every button, the emoji button on top and Send under it at the thumb, pinned to
+   the box's bottom. */
+:global(html[data-surface='companion']) .row[data-stacked='true'] .trailing {
+  flex-direction: column-reverse;
+  flex-wrap: nowrap;
+  align-self: flex-end;
+  max-height: none;
+}
+
+/* Phone: attach pinned there too. Send's slot is a button's height, so their centres share a line. */
+:global(html[data-surface='companion']) .row[data-stacked='true'] > .iconButton {
+  align-self: flex-end;
+}
+
+/* Centers Send below emoji with equal right and bottom gaps. */
+.row[data-stacked='true']:has(.sendButton) {
+  padding-inline-end: var(--cp-composer-row-pad-block);
+}
+
+/* Send centred in a button-sized slot. */
+.row[data-stacked='true'] .sendButton {
+  margin-block: calc((var(--cp-composer-btn) - var(--cp-composer-send)) / 2);
+}
+
+/* The editable text and inline emoji grow together up to the field's cap. */
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--cp-composer-btn);
+  max-height: var(--cp-composer-input-max-h);
+  padding: calc((var(--cp-composer-btn) - var(--cp-composer-line-h)) / 2) var(--cp-space-2);
+}
+
+.iconButton {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: var(--cp-composer-btn);
+  height: var(--cp-composer-btn);
+}
+
+.iconButton svg {
+  width: var(--cp-composer-icon);
+  height: var(--cp-composer-icon);
+}
+
+/* Reply bar: the box's top band, as in Discord, inside its stroke so one edge runs round both. */
+.replyBar {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-4);
+  padding: var(--cp-space-3) var(--cp-space-6);
+}
+
+.replyTo {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The scheduling band's leading mark, sized as the band's text. */
+.bandMark {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+}
+
+.bandIcon {
+  width: var(--cp-icon-lg);
+  height: var(--cp-icon-lg);
+}
+
+/* Scheduling actions become touch targets on the phone. */
+:global(html[data-surface='companion']) .scheduleAction {
+  min-height: var(--cp-touch-h);
+  padding: 0 var(--cp-space-2);
+}
+
+:global(html[data-surface='companion']) .scheduleCancel {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: var(--cp-touch-h);
+  height: var(--cp-touch-h);
+}
+
+/* A composer button carrying a count in its top corner (pending scheduled messages). */
+.badged {
+  position: relative;
+}
+
+.cornerBadge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: var(--cp-badge-line-h);
+  height: var(--cp-badge-line-h);
+  display: grid;
+  place-items: center;
+  padding: 0 var(--cp-space-1);
+}
+
+/* Attached files: a row of tiles above the text, each with its preview, name and a remove button. */
+.files {
+  display: flex;
+  gap: var(--cp-space-4);
+  margin: 0;
+  padding: var(--cp-space-6) var(--cp-space-6) var(--cp-space-2);
+  overflow-x: auto;
+  list-style: none;
+}
+
+.file {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--cp-space-2);
+  width: var(--cp-composer-file);
+  padding: var(--cp-space-3);
+}
+
+/* The tile's preview and name: a tap opens its file sheet. */
+.fileOpen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-2);
+  width: 100%;
+  text-align: start;
+}
+
+.filePreview,
+.fileIcon {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.fileName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fileRemove {
+  position: absolute;
+  top: var(--cp-space-1);
+  right: var(--cp-space-1);
+  display: grid;
+  place-items: center;
+  width: var(--cp-btn-h-sm);
+  height: var(--cp-btn-h-sm);
+}
+
+.root > :global(.cp-error) {
+  margin: var(--cp-space-2) 0 0;
+}
+
+/* Send: shown once files are attached, as in Discord. */
+.sendButton {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  /* Centred among the taller buttons beside it (phone). */
+  align-self: center;
+  width: var(--cp-composer-send);
+  height: var(--cp-composer-send);
+}
+
+.sendButton svg {
+  width: var(--cp-composer-send-icon);
+  height: var(--cp-composer-send-icon);
+}
+
+/* `:name` and `@name` suggestions: a popover above the box, like the command menu, within the room there (popoverRoom.ts). */
+.suggest {
+  position: absolute;
+  right: var(--cp-composer-inset-right);
+  bottom: 100%;
+  left: var(--cp-composer-inset-left);
+  z-index: var(--cp-z-popover);
+  max-height: min(var(--cp-command-menu-max-h), calc(var(--popover-room, var(--cp-command-menu-max-h)) - var(--cp-space-4)));
+  margin-bottom: var(--composer-popover-lift);
+  padding: var(--cp-space-2);
+  overflow-y: auto;
+}
+
+.suggestTitle {
+  margin: 0;
+  padding: var(--cp-space-3) var(--cp-space-4);
+}
+
+.suggestItem {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-4);
+  padding: var(--cp-space-2) var(--cp-space-4);
+}
+
+/* In a private thread: a line above the list saying a mention adds the person. */
+.suggestNote {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-2);
+  margin: 0;
+  padding: var(--cp-space-3) var(--cp-space-4);
+}
+
+.suggestNoteIcon {
+  width: var(--cp-icon-sm);
+  height: var(--cp-icon-sm);
+}
+
+.suggestAvatar {
+  width: var(--cp-reaction-h);
+  height: var(--cp-reaction-h);
+}
+
+/* A person's username, or what @everyone and @here do, at the row's end. */
+.suggestHint {
+  margin-left: auto;
+}

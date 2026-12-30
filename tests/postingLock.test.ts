@@ -5,16 +5,17 @@ import { MAIN_INVOKE } from '@shared/contract';
 import { PHONE_DISCORD_METHODS } from '@shared/phone';
 import type { PluginInfo } from '@shared/plugins';
 import { MS_PER_S } from '@shared/units';
-import { POSTING_CALLS, PostingLocked, isPostingCall, isPostingLocked, keepPostingLocked } from '@shared/posting';
+import { POSTING_CALLS, POSTING_PLUGIN_ID, PostingLocked, postingUnlockedIn, isPostingCall, isPostingLocked, keepPostingLocked } from '@shared/posting';
 import type { DiscordClient, RequestOptions } from '../src/main/discord/client';
 import { gatewayOwner } from './helpers';
+import { postingDeclaration } from './postingPlugin';
 
 const env = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
   manifest: (id: string) => ({ id, name: id, version: '1.0.0', description: '' }),
 }));
-vi.mock('virtual:bundled-plugins/shared', () => ({
-  default: [{ manifest: env.manifest('unlocker'), unlocks: { posting: true } }, { manifest: env.manifest('writer'), discord: { write: true } }],
+vi.mock('virtual:bundled-plugins/shared', async () => ({
+  default: [(await import('./postingPlugin')).postingPlugin, { manifest: env.manifest('writer'), discord: { write: true } }],
   catalog: null,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => '' }, ipcMain: { handle: (channel: string, fn: never) => void env.handlers.set(channel, fn) } }));
@@ -40,8 +41,8 @@ const READS = ['savedMessages', 'savedBookmarks', 'refreshDirectory', 'customThe
 
 const info = (id: string, status: PluginInfo['status']): PluginInfo =>
   ({ key: id, conflict: false, id, name: id, version: '1.0.0', description: null, dir: '', bundled: true, origin: 'bundled', status, error: null, commands: [], renderer: null }) as PluginInfo;
-const LOCKED = [info('unlocker', 'disabled'), info('writer', 'active')];
-const UNLOCKED = [info('unlocker', 'active'), info('writer', 'active')];
+const LOCKED = [info(POSTING_PLUGIN_ID, 'disabled'), info('writer', 'active')];
+const UNLOCKED = [info(POSTING_PLUGIN_ID, 'active'), info('writer', 'active')];
 
 /** The host's client: as DiscordApi does, it runs each request's guard after `queued` (the queue wait), then records it. */
 function owner(queued: () => void = () => undefined): DiscordClient & { sent: string[] } {
@@ -114,7 +115,14 @@ describe('the host posting calls', () => {
     await vi.waitFor(() => expect(api.sent).toEqual([`post ${ACK}`]));
   });
 
-  it('a plugin declaring the unlock unlocks while it is on; turning it off locks again', async () => {
+  it('only the posting plugin unlocks: another plugin declaring the same is ignored, and so is its id without the declaration', () => {
+    const unlocked = (id: string, declared: object) => postingUnlockedIn([{ manifest: env.manifest(id), ...declared }], [info(id, 'active')]);
+    expect(unlocked(POSTING_PLUGIN_ID, postingDeclaration)).toBe(true);
+    expect(unlocked('other', postingDeclaration)).toBe(false);
+    expect(unlocked(POSTING_PLUGIN_ID, {})).toBe(false);
+  });
+
+  it('the posting plugin unlocks while it is on; turning it off locks again', async () => {
     const { state, api, invoke, phone } = setup();
     const edit = { ...ref, text: 'fixed' };
     state.list = UNLOCKED;
@@ -124,7 +132,7 @@ describe('the host posting calls', () => {
     state.list = LOCKED;
     await expect(invoke('edit', edit)).rejects.toBeInstanceOf(PostingLocked);
     // An unlocking plugin that failed to start doesn't unlock.
-    state.list = [info('unlocker', 'error')];
+    state.list = [info(POSTING_PLUGIN_ID, 'error')];
     await expect(phone.call('discord', 'send', [ref])).rejects.toBeInstanceOf(PostingLocked);
     expect(api.sent).toHaveLength(2);
   });

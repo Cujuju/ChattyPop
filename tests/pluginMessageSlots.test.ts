@@ -1,4 +1,4 @@
-// Active plugin message items interleave with host slots; posting plugins fill empty host posting anchors.
+// Active plugin message items interleave with the host's, its posting items among them while posting is unlocked.
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import type { ArchiveMessage } from '@shared/contract';
@@ -41,6 +41,15 @@ vi.mock('../src/renderer/src/state/ui', () => ({
   setJevCheckFor: () => undefined,
 }));
 
+/** Whether posting is unlocked: the host's posting items are postingActions.test.ts's. */
+const posting = vi.hoisted(() => ({ unlocked: false }));
+vi.mock('../src/renderer/src/state/postingActions', () => {
+  const item = (label: string) => ({ label, icon: 'text', run: () => undefined });
+  return {
+    postingMenuItems: (group: string) => (posting.unlocked ? (group === 'delete' ? ['Delete'] : ['Edit', 'Reply', 'Forward']).map(item) : []),
+    attachmentPostingItem: (id: string) => (posting.unlocked ? item(id === 'edit' ? 'Edit attachment' : 'Delete attachment') : null),
+  };
+});
 vi.mock('../src/renderer/src/state/savedMessages', () => ({ savedMenuItems: () => savedMenu.items }));
 
 // Renderer modules: imported by path so the node type-check doesn't follow them (they name DOM types).
@@ -50,10 +59,8 @@ const tallestPath = '../src/renderer/src/ui/tallestBox';
 type Item = { id: string };
 type Entry = { plugin: PluginDescriptor; contributions: Record<string, Record<string, object>> };
 type Placed = <T extends Item>(host: readonly T[]) => T[];
-type HoverItem = Item & { Component(p: { message: ArchiveMessage }): unknown };
-const { messageSlots, HOST_HOVER_ACTION_ANCHORS } = (await import(slotsPath)) as {
+const { messageSlots } = (await import(slotsPath)) as {
   messageSlots(entries: () => readonly Entry[], enabled: (id: string) => boolean, anchorOf: unknown): { chatFooter: Placed; hoverEmoji: Placed; hoverActions: Placed; archiveUnread(): Item[] };
-  HOST_HOVER_ACTION_ANCHORS: readonly HoverItem[];
 };
 const { openMessageMenu } = (await import(actionsPath)) as { openMessageMenu(e: unknown, m: ArchiveMessage): void };
 const { createTallestBox } = (await import(tallestPath)) as { createTallestBox(): { height(): number; observe(el: object): void } };
@@ -132,41 +139,24 @@ describe('posting actions', () => {
     vi.unstubAllGlobals();
     return menus.at(-1)!.map((items) => items.map((i) => i.label));
   };
-  const item = (label: string) => ({ label, icon: 'text' as const, run: () => undefined });
-  /** A posting plugin declaring what discord-client declares: Reply/Forward before `saved`, Delete after `delete`. */
-  const poster = definePlugin({
-    manifest: { id: 'poster', name: 'poster', version: '1', description: '' },
-    slots: {
-      hoverActions: [{ id: 'edit', before: 'edit' }, { id: 'reply', before: 'reply' }, { id: 'forward', before: 'forward' }],
-      messageMenu: [{ id: 'lead', before: 'saved' }, { id: 'delete', after: 'delete' }],
-    },
-  });
 
-  it('are absent without a plugin: the bar draws nothing between its reactions and More, the menu offers none', () => {
-    const placed = slotsOf([], () => true).hoverActions(HOST_HOVER_ACTION_ANCHORS);
-    expect(ids(placed)).toEqual(['edit', 'reply', 'forward']);
-    expect(placed.map((a) => a.Component({ message: message() }))).toEqual([null, null, null]);
+  it('are absent from the menu while posting is locked', () => {
     expect(menuOf(message(), [])).toEqual([['View conversation', 'View A'], ['Text', 'Message link', 'Message ID']]);
   });
 
-  it("put a pressed attachment's Download, then Edit and Delete at their anchors, after what was pressed", () => {
+  it("put a pressed attachment's Download, then Edit and Delete around the local spoiler action, after what was pressed", () => {
     const attachments = [{ id: 'a1', status: 'stored', sha256: 'h' }, { id: 'a2', status: 'pending', sha256: null }];
     const m = message({ attachments } as unknown as Partial<ArchiveMessage>);
-    const changer = definePlugin({
-      manifest: { id: 'poster', name: 'poster', version: '1', description: '' },
-      slots: { attachmentMenu: [{ id: 'modify', before: 'modify' }, { id: 'delete', before: 'delete' }] },
-    });
-    const menu: ReadSlotEntry = {
-      plugin: changer,
-      contributions: { attachmentMenu: { modify: { calls: [], item: () => item('Edit attachment') }, delete: { calls: [], item: () => item('Delete attachment') } } },
-    };
+    posting.unlocked = true;
     const views = ['View conversation', 'View A'];
     const copies = ['Text', 'Message link', 'Message ID'];
-    expect(menuOf(m, [menu], 'a1')).toEqual([['Download', 'Edit attachment', 'Mark as spoiler locally', 'Delete attachment'], views, copies]);
+    const respond = ['Edit', 'Reply', 'Forward'];
+    expect(menuOf(m, [], 'a1')).toEqual([['Download', 'Edit attachment', 'Mark as spoiler locally', 'Delete attachment'], respond, views, copies, ['Delete']]);
     // Not held here: no Download.
-    expect(menuOf(m, [menu], 'a2')).toEqual([['Edit attachment', 'Mark as spoiler locally', 'Delete attachment'], views, copies]);
+    expect(menuOf(m, [], 'a2')[0]).toEqual(['Edit attachment', 'Mark as spoiler locally', 'Delete attachment']);
     // Pressed elsewhere: no attachment's items.
-    expect(menuOf(m, [menu])).toEqual([views, copies]);
+    expect(menuOf(m, [])).toEqual([respond, views, copies, ['Delete']]);
+    posting.unlocked = false;
   });
 
   it("put a playing attachment's speed first, its choices Chromium's, the current one checked, a choice applying to that player", () => {
@@ -209,22 +199,16 @@ describe('posting actions', () => {
     localSpoilers.clear();
   });
 
-  it("land at the host's anchors: Edit, Reply, Forward on the bar; Reply, Forward before bookmarks and reminders, Delete last", () => {
-    const bar = slotsOf([entry('poster', poster.slots!, { hoverActions: { edit: view, reply: view, forward: view } })], () => true);
-    expect(ids(bar.hoverActions(HOST_HOVER_ACTION_ANCHORS))).toEqual(['poster.edit', 'edit', 'poster.reply', 'reply', 'poster.forward', 'forward']);
-    const menu: ReadSlotEntry = {
-      plugin: poster,
-      contributions: {
-        messageMenu: { lead: { calls: [], menu: () => [item('Edit'), item('Reply'), item('Forward')] }, delete: { calls: [], menu: () => [item('Delete')] } },
-      },
+  it('sit before bookmarks and reminders, Delete last, and take plugins\' groups at their anchors', () => {
+    posting.unlocked = true;
+    savedMenu.items = [{ label: 'Bookmarks and reminders' }];
+    const probe: ReadSlotEntry = {
+      plugin: definePlugin({ manifest: { id: 'probe', name: 'probe', version: '1', description: '' }, slots: { messageMenu: [{ id: 'menu', after: 'respond' }] } }),
+      contributions: { messageMenu: { menu: { calls: [], menu: () => [{ label: 'Probe', icon: 'text', run: () => undefined }] } } },
     };
-    savedMenu.items = [item('Bookmarks and reminders')];
-    expect(menuOf(message(), [menu])).toEqual([['Edit', 'Reply', 'Forward'], ['Bookmarks and reminders'], ['View conversation', 'View A'], ['Text', 'Message link', 'Message ID'], ['Delete']]);
-    const withAttachment = message({ attachments: [{ id: 'a1', spoiler: false }] } as unknown as Partial<ArchiveMessage>);
-    expect(menuOf(withAttachment, [menu], 'a1')[0]).toEqual(['Mark as spoiler locally']);
-    expect(menuOf(withAttachment, [menu], 'a1').at(-1)).toEqual(['Delete']);
-    expect(menuOf(message(), [menu], undefined, null, { localSpoilerKey: 'link:m:one' })[0]).toEqual(['Mark as spoiler locally']);
+    expect(menuOf(message(), [probe])).toEqual([['Edit', 'Reply', 'Forward'], ['Probe'], ['Bookmarks and reminders'], ['View conversation', 'View A'], ['Text', 'Message link', 'Message ID'], ['Delete']]);
     savedMenu.items = [];
+    posting.unlocked = false;
   });
 });
 

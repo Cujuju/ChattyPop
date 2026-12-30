@@ -1,4 +1,4 @@
-// Posting requires enabled unlocking plugins for host/plugin writes. Reads, reactions and acknowledgments are exempt.
+// Posting requires the enabled posting plugin for host/plugin writes. Reads, reactions and acknowledgments are exempt.
 import type { PluginDescriptor } from './bundledTypes';
 import { pluginOn, type PluginInfo } from './plugins';
 import type { RendererApi } from './rendererApi';
@@ -38,10 +38,13 @@ const postingCalls = new Set<string>(POSTING_CALLS);
 /** Whether Discord call `name` is one the lock refuses. */
 export const isPostingCall = (name: string): name is PostingCall => postingCalls.has(name);
 
-/** Whether descriptor `p` declares the posting unlock. */
-export const unlocksPosting = (p: PluginDescriptor): boolean => p.unlocks?.posting === true;
+/** The one plugin whose posting unlock counts; any other's declaration is ignored. */
+export const POSTING_PLUGIN_ID = 'discord-client';
 
-/** Posting is unlocked iff a plugin among `descriptors` that is on in core's list `list` declares the unlock. */
+/** Whether descriptor `p` is the posting plugin's and declares the posting unlock. */
+export const unlocksPosting = (p: PluginDescriptor): boolean => p.manifest.id === POSTING_PLUGIN_ID && p.unlocks?.posting === true;
+
+/** Posting is unlocked iff the posting plugin is among `descriptors`, declares the unlock and is on in core's list `list`. */
 export const postingUnlockedIn = (descriptors: readonly PluginDescriptor[], list: readonly PluginInfo[]): boolean =>
   descriptors.some((p) => unlocksPosting(p) && pluginOn(list, p.manifest.id));
 

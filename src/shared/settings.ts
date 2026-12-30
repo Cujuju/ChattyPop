@@ -21,6 +21,8 @@ export const SETTINGS_KEYS = {
   savedSearches: 'savedSearches',
   /** Recent emoji picks, newest first; orders the mirrored Discord favorites (state/expressions.ts). */
   recentEmoji: 'emoji.recent',
+  /** The desktop expression picker's size as the owner resized it (panels/chat/compose/pickerResize.ts). */
+  expressionPickerSize: 'composer.pickerSize',
   /** The owner's added spelling words, shared by desktop and phone (state/spelling.ts). */
   spellingWords: 'spelling.words',
   /** Archive search results' order (normalizeSearchSort). */
@@ -76,6 +78,23 @@ export const SETTINGS_KEYS = {
 /** Bot ids only: defaults to none, drops malformed entries and duplicates. */
 export const normalizeCountedBots = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((id): id is string => typeof id === 'string' && id.length > 0))] : [];
+
+/** The desktop expression picker's size as the owner last resized it, px; null keeps the theme's. */
+export interface PickerSize {
+  width: number;
+  height: number;
+}
+
+const positive = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+
+/** A stored size with a positive width and height, else null. */
+export function normalizePickerSize(v: unknown): PickerSize | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const { width, height } = v as Record<string, unknown>;
+  const w = positive(width);
+  const h = positive(height);
+  return w !== null && h !== null ? { width: w, height: h } : null;
+}
 
 /** The Chat area's sources (SETTINGS_KEYS.chatSource). */
 export const CHAT_SOURCES = ['live', 'archive'] as const;

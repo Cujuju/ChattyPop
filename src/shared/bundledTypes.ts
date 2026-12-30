@@ -171,7 +171,7 @@ export interface PluginDescriptor {
   };
   /** Its main side writes to Discord (posts, edits, reactions) as the owner: ctx.discord gets its write methods. */
   discord?: { write?: true };
-  /** Host features it turns on while it is on: `posting`, the host's own posting calls (shared/posting.ts). */
+  /** Host features it turns on while it is on; each counts only from the plugin the host names for it (shared/posting.ts). */
   unlocks?: { posting?: true };
   /**
    * The phone: `transport` carries it (at most one per build, main ctx.phone.connect); `routes` its main side serves

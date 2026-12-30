@@ -1,5 +1,5 @@
-// A message's right-click menu: what was pressed (an attachment's Download), copies, views, Jev and plugin groups; posting
-// items come from a posting plugin.
+// A message's right-click menu: what was pressed (an attachment's Download), copies, views, Jev and plugin groups, and
+// while posting is unlocked the message's and attachment's posting items (postingActions.ts).
 import { api } from '@/api';
 import { savedMenuItems } from './savedMessages';
 import { HOST_ATTACHMENT_MENU_ITEMS } from '@shared/anchors';
@@ -10,6 +10,7 @@ import { channelGuildId } from './directory';
 import { openConversation } from './conversation';
 import { canReact } from './reactions';
 import { openPerson } from './person';
+import { attachmentPostingItem, postingMenuItems } from './postingActions';
 import { aiSettings } from './preferences';
 import { attachmentMenuItems, messageMenuGroups, type MessageMenuScope } from '@/plugins/slots';
 import type { HostAttachmentMenuItem } from '@/plugins/readSlots';
@@ -82,12 +83,13 @@ const speedItem = (player: HTMLMediaElement): MenuItem => ({
   }],
 });
 
-/** The host's attachment items: speed, Download and the local spoiler toggle between plugins' Edit and Delete. */
+/** The host's attachment items: speed, Download, Edit, the local spoiler toggle and Delete. */
 const hostAttachmentItems = (player: HTMLMediaElement | null, spoiler: MenuItem | null): HostAttachmentMenuItem[] =>
   HOST_ATTACHMENT_MENU_ITEMS.map((id) => ({
     id,
-    item: (_m, a) => {
+    item: (m, a) => {
       if (id === 'speed') return player && speedItem(player);
+      if (id === 'edit' || id === 'delete') return attachmentPostingItem(id, m, a);
       if (id === 'modify') return spoiler;
       return id === 'download' && canSave(a) ? { label: 'Download', icon: 'download', run: () => saveAttachment(a) } : null;
     },
@@ -98,8 +100,8 @@ const FULL_ROW: MessageMenuScope = { drawsAttachments: true };
 
 /**
  * Opens a message's right-click menu: what was right-clicked (selection, a note's text), the pressed attachment's items,
- * quick reactions, views, copies (the pressed image's too), plugins' groups and Jev. A posting plugin adds Edit, Reply and Forward before bookmarks and reminders, Delete last,
- * and an attachment's Edit and Delete around its local spoiler toggle.
+ * quick reactions, views, copies (the pressed image's too), plugins' groups and Jev. While posting is unlocked:
+ * Edit, Reply and Forward before bookmarks and reminders, Delete last, and an attachment's Edit and Delete around its local spoiler toggle.
  */
 export function openMessageMenu(e: MouseEvent, m: ArchiveMessage, scope: MessageMenuScope = FULL_ROW): void {
   const target: MenuItem[] = [];
@@ -140,11 +142,12 @@ export function openMessageMenu(e: MouseEvent, m: ArchiveMessage, scope: Message
   openContextMenu(e, messageMenuGroups(m, scope, [
     { id: 'selection', items: target },
     { id: 'attachment', items: attachment },
+    { id: 'respond', items: postingMenuItems('respond', m) },
     { id: 'saved', items: savedMenuItems({ channelId: m.channelId, messageId: m.id, summary: m.content }) },
     { id: 'views', items: views },
     { id: 'copy', heading: 'Copy', items: copy },
     { id: 'jev', items: jev.length ? [{ label: 'Jev', icon: 'jev', submenu: [{ items: jev }] }] : [] },
-    { id: 'delete', items: [] },
+    { id: 'delete', items: postingMenuItems('delete', m) },
   ]), { reactTo: canReact(m) ? m : undefined, messageId: m.id });
 }
 

@@ -28,7 +28,7 @@ export type AttachmentMenuView = MenuActions & {
   item(message: ArchiveMessage, attachment: ArchiveAttachment): MenuItem | null;
 };
 
-/** A host item of that group, at its anchor; null where it doesn't apply (the anchors modify and delete, always). */
+/** A host item of that group, at its anchor; null where it doesn't apply. */
 export interface HostAttachmentMenuItem {
   id: HostAttachmentMenuItemId;
   item(message: ArchiveMessage, attachment: ArchiveAttachment): MenuItem | null;

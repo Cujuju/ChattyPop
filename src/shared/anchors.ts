@@ -44,13 +44,13 @@ export const HOST_RULE_TEMPLATES = ['links'] as const;
 export type HostRuleTemplateId = (typeof HOST_RULE_TEMPLATES)[number];
 
 /**
- * Fixed message-menu groups, including groups whose items may be empty; `delete` is always empty, an anchor. `attachment`:
- * the pressed attachment's items (attachmentMenu).
+ * Fixed message-menu groups, including groups whose items may be empty. `attachment`: the pressed attachment's items
+ * (attachmentMenu). `respond` (Edit, Reply, Forward) and `delete` are empty while posting is locked.
  */
-export const HOST_MESSAGE_MENU_GROUPS = ['selection', 'attachment', 'saved', 'views', 'copy', 'jev', 'delete'] as const;
+export const HOST_MESSAGE_MENU_GROUPS = ['selection', 'attachment', 'respond', 'saved', 'views', 'copy', 'jev', 'delete'] as const;
 export type HostMessageMenuGroupId = (typeof HOST_MESSAGE_MENU_GROUPS)[number];
 
-/** The Archive view's footer under the log: the message box. */
+/** The Archive view's footer under the log: the message box, drawn while posting is unlocked. */
 export const HOST_CHAT_FOOTER_ITEMS = ['composer'] as const;
 export type HostChatFooterItemId = (typeof HOST_CHAT_FOOTER_ITEMS)[number];
 
@@ -58,17 +58,17 @@ export type HostChatFooterItemId = (typeof HOST_CHAT_FOOTER_ITEMS)[number];
 export const HOST_HOVER_EMOJI_ITEMS = ['reactions'] as const;
 export type HostHoverEmojiItemId = (typeof HOST_HOVER_EMOJI_ITEMS)[number];
 
-/** Anchors in the message hover bar, between its reaction group and More, in order; the host draws nothing at them. */
+/** The message hover bar's actions, between its reaction group and More, in order; each draws nothing while posting is locked. */
 export const HOST_HOVER_ACTIONS = ['edit', 'reply', 'forward'] as const;
 export type HostHoverActionId = (typeof HOST_HOVER_ACTIONS)[number];
 /** Deprecated (SDK 2.34; removed at 3): the attachment hover bar's anchors. The bar is gone; its items draw nowhere. */
 export const HOST_ATTACHMENT_ACTIONS = ['modify', 'delete', 'download'] as const;
 export type HostAttachmentActionId = (typeof HOST_ATTACHMENT_ACTIONS)[number];
 /**
- * A pressed attachment's menu items: speed, Download, then modify (the local spoiler action, after plugins' Edit),
- * and the empty delete anchor (plugins' Delete goes before it).
+ * A pressed attachment's menu items: speed, Download, edit (the owner's own attachment), modify (the local spoiler action)
+ * and delete. Edit and delete are absent while posting is locked.
  */
-export const HOST_ATTACHMENT_MENU_ITEMS = ['speed', 'download', 'modify', 'delete'] as const;
+export const HOST_ATTACHMENT_MENU_ITEMS = ['speed', 'download', 'edit', 'modify', 'delete'] as const;
 export type HostAttachmentMenuItemId = (typeof HOST_ATTACHMENT_MENU_ITEMS)[number];
 
 /** The Archive's selection bar: Copy text, before plugins' actions on the selected messages. */

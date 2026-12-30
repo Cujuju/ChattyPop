@@ -1,5 +1,5 @@
-// One attachment's frame in the log: its spoiler cover and its removed mark. Its actions (Download, a posting plugin's
-// Modify and Delete) are in its message's menu, found by data-attachment-id (state/messageActions.ts).
+// One attachment's frame in the log: its spoiler cover and its removed mark. Its actions (Download, and while
+// posting is unlocked Edit and Delete) are in its message's menu, found by data-attachment-id (state/messageActions.ts).
 import { Show, createEffect, type JSX } from 'solid-js';
 import type { ArchiveAttachment } from '@shared/contract';
 import { attachmentSpoilerKey } from '@shared/localSpoilers';

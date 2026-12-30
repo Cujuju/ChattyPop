@@ -1,0 +1,102 @@
+/* Structure only; the host vocabulary owns the file sheet's look. */
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: var(--cp-sheet-max-w);
+  max-height: var(--cp-sheet-max-h);
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-4);
+  padding: var(--cp-space-3) var(--cp-space-6) max(var(--cp-space-6), var(--cp-safe-bottom));
+  max-height: var(--cp-sheet-max-h);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.grabber {
+  flex: 0 0 auto;
+  align-self: center;
+  width: var(--cp-sheet-grabber-w);
+  height: var(--cp-sheet-grabber-h);
+}
+
+.title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.preview img, .preview video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.fileIcon {
+  width: var(--cp-thumb-icon);
+  height: var(--cp-thumb-icon);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cp-space-4);
+  min-height: var(--cp-touch-h);
+  padding: var(--cp-space-3) 0;
+  text-align: start;
+}
+
+.value {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-2);
+  min-width: 0;
+}
+
+.description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field {
+  width: 100%;
+  min-height: var(--cp-composer-file);
+  resize: vertical;
+}
+
+.action, .remove {
+  min-height: var(--cp-touch-h);
+  padding: var(--cp-space-3) var(--cp-space-6);
+}
+
+
+.sheet[data-editing="true"] {
+  inset: 0;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+}
+
+.sheet[data-editing="true"] .body {
+  max-height: 100%;
+  padding-top: calc(var(--cp-safe-top) + var(--cp-space-4));
+}
+

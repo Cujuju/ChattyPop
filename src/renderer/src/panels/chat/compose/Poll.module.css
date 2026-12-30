@@ -1,0 +1,130 @@
+/* Create Poll: the answers both layouts share, the desktop window's form and foot, and the phone page's settings rows.
+   Structure only; the theme supplies the look. */
+
+.answers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-3);
+}
+
+/* An answer: its emoji button, its text, then its remove button. */
+.answerRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-3);
+}
+
+/* Square at a field's height: a body control on the desktop, a touch target on the phone. */
+.answerButton {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: var(--cp-btn-h);
+  height: var(--cp-btn-h);
+  padding: 0;
+}
+
+.answerIcon {
+  width: var(--cp-icon-lg);
+  height: var(--cp-icon-lg);
+}
+
+/* The phone's: a thumb icon, as its page's other buttons hold. */
+:global(html[data-surface='companion']) .answerIcon {
+  width: var(--cp-thumb-icon);
+  height: var(--cp-thumb-icon);
+}
+
+.answerInput {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.addAnswer {
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-4);
+  min-height: var(--cp-btn-h);
+  padding: 0 var(--cp-space-5);
+  text-align: start;
+}
+
+/* Desktop window: the form scrolls under the title bar; Cancel and Post stay on the foot. */
+.window {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--cp-space-7);
+  min-height: 0;
+  padding: var(--cp-space-7) var(--cp-panel-pad-x);
+  overflow-y: auto;
+}
+
+.question {
+  width: 100%;
+}
+
+/* Length beside multiple choice, wrapping under it in a narrow window. */
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--cp-space-4) var(--cp-space-8);
+}
+
+.duration {
+  flex: 0 1 auto;
+}
+
+.multiple {
+  min-height: var(--cp-btn-h);
+}
+
+.foot {
+  flex: 0 0 auto;
+  padding: var(--cp-space-6) var(--cp-panel-pad-x);
+}
+
+.actions {
+  justify-content: flex-end;
+  padding-top: 0;
+}
+
+/* Phone page: the poll's settings on the bottom edge, the last clear of the home indicator. */
+.settings {
+  flex: 0 0 auto;
+  padding-bottom: var(--cp-safe-bottom);
+}
+
+.settingRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--cp-space-4);
+  min-height: var(--cp-touch-h);
+  padding: var(--cp-space-4) var(--cp-space-6);
+}
+
+.settingRow > :first-child {
+  flex: 1 1 auto;
+}
+
+/* The native control laid over a value row, so a tap anywhere on it opens the picker. */
+.cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.chevron {
+  width: var(--cp-thumb-icon);
+  height: var(--cp-thumb-icon);
+}

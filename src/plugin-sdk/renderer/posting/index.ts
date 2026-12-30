@@ -1,5 +1,5 @@
-// Plugin SDK, posting tier (docs/plugin-architecture.md §4): public state and host UI a posting plugin's message box,
-// hover actions and menu items use. Writes still meet main's posting lock.
+// Plugin SDK, posting tier (docs/plugin-architecture.md §4): public state and host UI behind the message box, hover
+// actions and menu items, for plugins adding to them. Writes still meet main's posting lock.
 
 // The draft, its send paths and the outbox.
 export {
